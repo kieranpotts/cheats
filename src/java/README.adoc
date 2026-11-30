@@ -18,6 +18,7 @@ basics of the Java platform, and how to compile and run Java programs.
 
 === Basics
 
+* link:./language/basics/pros-cons.adoc[Pros and cons]
 * link:./language/basics/platform.adoc[Overview of the Java platform]
 * link:./language/basics/compilation-execution.adoc[Compilation and execution]
 * link:./language/basics/jshell.adoc[JShell] (9)

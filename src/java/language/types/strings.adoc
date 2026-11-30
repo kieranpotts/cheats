@@ -26,7 +26,7 @@ System.out.println(name4); // "Kieran"
 ----
 
 String instances have a number of methods for querying and manipulating the
-data, such as:
+data, such as the following.
 
 [source,java]
 ----

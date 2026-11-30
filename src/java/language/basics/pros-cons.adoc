@@ -1,0 +1,128 @@
+= Java: Pros and cons
+
+Java is a general-purpose language, often used for back-end services, business
+systems, and data processing. Many of its pros and cons come from the same
+design choices, such as static typing, running on a virtual machine, and
+staying compatible with older code.
+
+== Pros
+
+* *Portability.* The same bytecode can run on any platform that has a compatible
+  JVM, unless the program depends on native code or platform-specific behavior.
+
+* *Backward compatibility.* Old code often works on new versions of Java with
+  few or no changes. Features are usually deprecated long before they're
+  removed.
+
+* *Static typing.* The compiler finds many mistakes before the program runs.
+  Types also help IDEs to complete, navigate, and refactor code.
+
+* *Memory safety.* Java checks array bounds and casts at runtime, and has a
+  garbage collector. This prevents many of the memory errors that are common in
+  C and C++, unless the program uses native code or unsafe APIs.
+
+* *Performance.* The JIT compilers optimize code based on how it's used. Java is
+  usually much faster than interpreted languages for long-running programs that
+  do a lot of processing.
+
+* *Concurrency.* Java has built-in support for threads, a well-defined memory
+  model, and many concurrency APIs. Virtual threads (21) make it practical to
+  use one thread per task, even with many thousands of tasks that spend most of
+  their time waiting.
+
+* *Ecosystem.* Java has a large standard library, and many third-party libraries
+  and frameworks. It can also use code written in other JVM languages, such as
+  Kotlin and Scala.
+
+* *Tools.* There are mature IDEs, build tools, debuggers, and profilers. The JDK
+  includes tools for monitoring programs while they're running, such as `jcmd`
+  and JDK Flight Recorder.
+
+* *Choice of vendors.* OpenJDK is open source. Several vendors provide free
+  builds, and some offer long-term support.
+
+== Cons
+
+* *Startup time.* The JVM needs to start, load classes, and warm up. This can be
+  a problem for command-line tools and serverless functions. Class data sharing
+  can help. GraalVM Native Image compiles programs to native executables, which
+  start faster. But builds are slower, and features such as reflection often
+  need extra configuration.
+
+* *Memory use.* The JVM, the JIT compilers, and the garbage collector all use
+  memory. Each object also has a header, and collections can't store primitives
+  directly. Small programs often use more memory than they would in languages
+  such as C, Go, or Rust.
+
+* *Less control.* Java gives you less control over memory layout than languages
+  such as C, C++, and Rust. Garbage collection pauses can also be a problem for
+  programs that need predictable response times. Some collectors have very short
+  pauses, but can use more memory and processor time.
+
+* *Deployment size.* Programs need a Java runtime, which is often included in
+  container images. You can make it smaller with `jlink` (9).
+
+* *Dependencies.* Large projects can have many indirect dependencies. These can
+  have security vulnerabilities, or need different versions of the same library.
+  The module system doesn't choose between versions, so this is usually left to
+  build tools.
+
+* *Licensing.* Different JDK builds have different licenses and support periods.
+  Oracle has changed the license for its own JDK several times, so check the
+  terms for the version you use. Other vendors' builds might be a better choice.
+
+== Common criticisms
+
+The following are common criticisms of the language and how it's used. Newer
+versions of Java have addressed some of them, at least in part.
+
+* *Verbosity.* Java often needs more code than languages such as Kotlin and
+  Python, eg. for constructors, getters, and setters. Lambda expressions (8),
+  `var` (10), records (16), and pattern matching have reduced this. In Java 21,
+  even a small program normally needs a class and a `main` method with a
+  specific signature. Java 25 has a simpler form.
+
+* *Null.* Any variable of a reference type can be null, and the type system
+  doesn't show whether null is allowed. Mistakes cause a `NullPointerException`
+  at runtime. `Optional` (8) helps with return values, and helpful error
+  messages (14) make the cause easier to find. Third-party annotations and
+  tools can find some mistakes earlier.
+
+* *Checked exceptions.* These make callers handle or declare certain errors. But
+  they can add a lot of code, and encourage people to ignore exceptions. They
+  also don't work well with lambda expressions, because most of the built-in
+  functional interfaces don't allow them.
+
+* *Type erasure.* Most information about generic type arguments isn't available
+  at runtime. For example, you can't use `new T()` or
+  `obj instanceof List<String>` if `obj` is an `Object`. Type arguments also
+  can't be primitives, so you need `List<Integer>` instead of `List<int>`.
+
+* *Primitives and objects.* Primitives aren't objects, so Java isn't purely
+  object-oriented. Converting between primitives and wrapper objects can make
+  programs slower. It can also cause bugs, such as comparing wrapper objects
+  with `==`, or unboxing null.
+
+* *Focus on classes.* All methods need to be declared in a type, such as a class
+  or interface. So, utility functions are often static methods in classes that
+  are never instantiated. Java has functional features, but functions are
+  represented by objects that implement functional interfaces.
+
+* *Missing features.* Java doesn't have some features that are common in other
+  languages, such as default parameter values, named arguments, and custom
+  operator overloading. Some people see this as a benefit, because it keeps the
+  language simpler.
+
+* *Slow to change.* Java often adds features later than other languages. They
+  can be in preview for several versions before they become final. Since Java
+  10, there has been a new version every six months, but many organizations only
+  use LTS releases, or stay on old versions for years.
+
+* *Legacy APIs.* Compatibility makes it hard to remove old designs. For example,
+  `Date`, `Vector`, and built-in serialization are still available, even though
+  there are usually better choices.
+
+* *Over-engineering.* Java code has a reputation for too many layers, design
+  patterns, and interfaces with only one implementation. Frameworks can also
+  hide what a program does behind annotations, reflection, and generated code.
+  This is mostly about how Java is used, and simpler designs are possible.
