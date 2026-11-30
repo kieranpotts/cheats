@@ -1,0 +1,666 @@
+= Java: Profilers
+
+A profiler shows where a program spends its time, and how it uses memory. These
+notes also cover the JDK's tools for inspecting programs while they're running.
+
+[cols="1,3"]
+|===
+| Tool | Use
+
+| `jcmd`
+| Creates thread dumps and heap dumps, and controls Flight Recorder. It's included in the JDK.
+
+| `jstat`
+| Shows garbage collection statistics. It's included in the JDK.
+
+| JDK Flight Recorder (JFR)
+| Records events from the JVM and the program. It's designed to be used in production, and is included in the JDK.
+
+| JDK Mission Control (JMC)
+| Shows JFR recordings in a graphical interface.
+
+| VisualVM
+| Monitors and profiles programs in a graphical interface. It suits local development.
+
+| async-profiler
+| Profiles processor time, memory allocation, locks, and native code. It creates flame graphs.
+
+| Eclipse Memory Analyzer (MAT)
+| Analyzes heap dumps to find memory leaks.
+
+| IntelliJ Profiler
+| Uses async-profiler and JFR in IntelliJ IDEA.
+|===
+
+To inspect variables and run code one step at a time, use a
+link:./debuggers.adoc[debugger] instead.
+
+== Choosing what to measure
+
+Start with the problem that you want to solve. Measure the program with a
+realistic amount of work, after it has warmed up. Change one thing at a time,
+then measure it again.
+
+[cols="1,2"]
+|===
+| Problem | Start with
+
+| High processor use
+| A CPU profile, from JFR or async-profiler
+
+| Slow, but with low processor use
+| A wall-clock profile from async-profiler, or JFR's lock, file, and network events. Thread dumps can also help.
+
+| Stopped responding
+| Several thread dumps
+
+| Frequent garbage collections
+| An allocation profile and the GC log
+
+| Heap memory that keeps growing
+| Heap dumps, taken at different times
+
+| High memory use outside the heap
+| Native Memory Tracking, or async-profiler's `nativemem` event
+
+| Long pauses
+| The GC log, and JFR's GC and safepoint events
+|===
+
+A *CPU profile* only includes time when threads are using a processor. A
+*wall-clock profile* also includes time when they're waiting, such as for a
+database or a lock.
+
+There are two main types of profiler.
+
+* *Sampling.* This checks what the threads are doing at regular intervals. It
+  normally has little effect on performance, but can miss short or rare events.
+
+* *Instrumentation.* This adds code to measure each call. It can count every
+  call, but makes the program slower. This can change which methods seem slow.
+
+Some sampling profilers can only take samples at *safepoints*, where the JVM can
+safely pause a thread. This is called *safepoint bias*, and can make the wrong
+methods look slow. JFR and async-profiler don't wait for safepoints to take CPU
+samples.
+
+To compare small pieces of code, use the
+https://github.com/openjdk/jmh[Java Microbenchmark Harness (JMH)]. Simple timing
+loops are often wrong, because of warm-up and JIT compiler optimizations.
+
+== jcmd
+
+`jcmd` sends commands to a running JVM. You need to run it on the same computer,
+as the same user and group as the JVM. For a program in a container, it's
+usually easiest to run it inside the container. This only works if the image
+includes `jcmd`, which many runtime-only images don't. If possible, use `jcmd`
+from the same version of Java as the program.
+
+[source,sh]
+----
+# Lists the running Java programs and their process IDs.
+jcmd
+
+# Lists the commands that the program supports.
+jcmd <pid> help
+
+# Shows a command's options, and how much it could affect the program.
+jcmd <pid> help GC.heap_dump
+----
+
+You can use part of the main class's name instead of the process ID. If it
+matches more than one program, the command is sent to all of them. `0` sends it
+to all Java programs.
+
+[cols="2,3"]
+|===
+| Command | Use
+
+| `VM.uptime`, `VM.version`
+| Shows how long the JVM has been running, or its version.
+
+| `VM.command_line`, `VM.flags`
+| Shows how the program was started, or the JVM options that it's using.
+
+| `VM.system_properties`
+| Shows the system properties.
+
+| `Thread.print -l`
+| Creates a thread dump. `-l` includes `java.util.concurrent` locks. It doesn't include virtual threads.
+
+| `Thread.dump_to_file -format=json <file>` (21)
+| Saves a thread dump that includes virtual threads. It doesn't report deadlocks.
+
+| `GC.heap_info`
+| Shows a summary of heap use.
+
+| `GC.class_histogram`
+| Shows which classes use the most heap memory.
+
+| `GC.heap_dump <file>`
+| Saves a heap dump.
+
+| `VM.native_memory`
+| Shows the memory used by the JVM. It needs Native Memory Tracking.
+
+| `JFR.start`, `JFR.check`, `JFR.dump`, `JFR.stop`, `JFR.view` (21)
+| Controls Flight Recorder, or shows its data.
+|===
+
+Output can contain sensitive data, such as passwords in command-line options or
+system properties. Use absolute paths for output files. Relative paths use the
+program's working directory, not yours. In a container, files are saved in the
+container.
+
+`jcmd` can also replace several older tools. For example, use `Thread.print`
+instead of `jstack`, and `GC.heap_dump` instead of `jmap`.
+
+== Thread dumps
+
+A thread dump shows the stack trace and state of each thread. One thread dump
+only shows a single moment, so create several and compare them.
+
+[source,sh]
+----
+for i in 1 2 3; do
+  jcmd <pid> Thread.print -l > "threads-$i.txt"
+  sleep 5
+done
+
+# On Linux and macOS, this also creates a thread dump. It's written to the
+# program's standard output, and the program keeps running.
+kill -QUIT <pid>
+----
+
+The output files in this loop are in your own directory, because the shell
+creates them.
+
+* Lots of threads in the `BLOCKED` state can mean that they're waiting for the
+  same lock. Look for the thread that holds it.
+
+* Threads in the `WAITING` and `TIMED_WAITING` states aren't always a problem.
+  For example, unused threads in a pool are normally waiting for work.
+
+* If the same thread has a similar stack trace in each dump, it might be stuck
+  or in a long-running loop. A `RUNNABLE` thread isn't always using the
+  processor. It might be waiting in native code, such as for network data.
+
+* `Found one Java-level deadlock` means that Java has found a deadlock.
+
+To find the threads that are using the most processor time on Linux, run
+`top -H -p <pid>`. It shows native thread IDs. In Java 21, `Thread.print` shows
+these as decimal numbers in square brackets, eg. `"main" #1 [12345]`. Its
+`nid` values are the same IDs. Older versions can show `nid` as a hexadecimal
+number. Process and thread IDs can be different inside and outside a container.
+
+== Heap dumps
+
+A *heap dump* is a copy of the objects in the heap. Use a tool such as MAT or
+VisualVM to open it.
+
+[WARNING]
+====
+A heap dump can contain sensitive data, such as passwords and customer details.
+Store and share it securely, and delete it when you've finished. Creating one
+pauses the program, which can take a long time if the heap is large. The file
+can be about as large as the used heap, so check that there's enough disk space.
+====
+
+[source,sh]
+----
+# Saves only reachable objects, after a full collection.
+jcmd <pid> GC.heap_dump /path/to/heap.hprof
+
+# Compresses the file. 1 is the fastest level, and 9 is the smallest.
+jcmd <pid> GC.heap_dump -gz=1 /path/to/heap.hprof.gz
+
+# Includes unreachable objects, and doesn't request a full collection first.
+jcmd <pid> GC.heap_dump -all /path/to/heap-all.hprof
+
+# Creates a heap dump the first time that the JVM throws an OutOfMemoryError
+# because of a lack of memory, such as when the heap is full. The directory
+# needs to exist.
+java -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/path/to/dumps \
+  -jar app.jar
+----
+
+The JVM can't create a heap dump if the operating system stops the process. For
+example, this can happen when a container reaches its memory limit. In a
+container, save heap dumps to a volume. Otherwise, they might be lost when the
+container is replaced.
+
+For a quick check, compare the results of `GC.class_histogram` at different
+times. It causes a full collection unless you use `-all`, so it can also pause
+the program. Often, arrays and strings are at the top of the list. This doesn't
+show what's keeping them in memory, so you might still need a heap dump.
+
+== Eclipse Memory Analyzer
+
+https://eclipse.dev/mat/[Eclipse Memory Analyzer (MAT)] can open large heap
+dumps. MAT 1.17 needs Java 21 or later, but can open heap dumps from older
+versions. Start with the *Leak Suspects* report.
+
+* *Shallow heap.* The memory used by the object itself, not including the
+  objects that it refers to.
+
+* *Retained heap.* The memory that could be freed if the object was collected.
+  This includes other objects that are only reachable through it.
+
+* *Dominator tree.* Shows the objects that keep the most memory in use. Sort it
+  by retained heap.
+
+* *Path to GC roots.* Shows what's keeping an object in memory. For memory
+  leaks, exclude weak and soft references first.
+
+A large object isn't always a leak. Compare heap dumps taken at different times,
+after similar amounts of work, to find out what keeps growing.
+
+You can also create reports from the command line. This is useful on a server
+that has more memory than your computer. The reports are saved as ZIP files, in
+the same directory as the heap dump. They can also contain sensitive data.
+
+[source,sh]
+----
+# On Windows, use ParseHeapDump.bat.
+./ParseHeapDump.sh /path/to/heap.hprof org.eclipse.mat.api:suspects
+./ParseHeapDump.sh /path/to/heap.hprof org.eclipse.mat.api:overview
+----
+
+If MAT runs out of memory, increase `-Xmx` in `MemoryAnalyzer.ini`.
+
+== Garbage collection
+
+[source,sh]
+----
+# Saves GC logs to a file. It keeps up to five older files, and starts a new
+# file when the current one reaches about 20 MB.
+java "-Xlog:gc*:file=gc.log:time,uptime,level,tags:filecount=5,filesize=20m" \
+  -jar app.jar
+
+# Shows GC statistics every 1,000 ms, 10 times.
+jstat -gcutil <pid> 1000 10
+----
+
+The main `jstat -gcutil` columns are as follows. The meaning of some columns
+depends on the garbage collector, and some might not have a value.
+
+[cols="1,3"]
+|===
+| Column | Meaning
+
+| `E`, `O`, `M`
+| Percentage used of the eden space, the old generation, and the metaspace. These are percentages of their current capacity, not their maximum size.
+
+| `YGC`, `YGCT`
+| Number of young collections, and their total time in seconds.
+
+| `FGC`, `FGCT`
+| Number of full collections, and their total time in seconds.
+
+| `CGC`, `CGCT`
+| Number of stop-the-world pauses during concurrent collections, and their total time in seconds.
+
+| `GCT`
+| Total time for garbage collection, in seconds. This doesn't include work that's done while the program is running.
+|===
+
+If heap use keeps growing after old generation or full collections, there might
+be a memory leak. Caches and increasing amounts of work can also cause this.
+
+== Native memory
+
+A Java process also uses memory outside the heap, such as for threads, classes,
+compiled code, and direct buffers. *Native Memory Tracking (NMT)* shows the
+memory that the JVM itself uses. You need to enable it when you start the
+program. It can make the program slightly slower and use more memory.
+
+[source,sh]
+----
+java -XX:NativeMemoryTracking=summary -jar app.jar
+
+# Shows the current memory use.
+jcmd <pid> VM.native_memory summary
+
+# Saves the current values, so you can compare them with later values.
+jcmd <pid> VM.native_memory baseline
+jcmd <pid> VM.native_memory summary.diff
+----
+
+*Reserved* memory is a range of addresses that the JVM can use. *Committed*
+memory is available to use, but might not all be in physical memory. This means
+that the NMT total can be different from the process's memory use in the
+operating system. NMT doesn't include most memory that's allocated by
+third-party native libraries. Use async-profiler's `nativemem` event for this.
+
+== JDK Flight Recorder
+
+*JDK Flight Recorder (JFR)* records events, such as method samples, memory
+allocations, garbage collections, locks, and slow I/O. It normally has little
+effect on performance, but this depends on the settings and the program.
+
+There are two built-in configurations.
+
+[cols="1,3"]
+|===
+| Settings | Use
+
+| `default`
+| Suits continuous use in production. In Java 21, it samples Java code every 20 ms. By default, it only records lock, file, and socket events that take more than 20 ms.
+
+| `profile`
+| Records more detail, so it has more effect on performance. It suits short recordings. In Java 21, both of these values are 10 ms.
+|===
+
+This means that CPU samples don't include every method call. The results also
+don't include many short waits, even if their total time is large.
+
+[source,sh]
+----
+# Makes a 60-second recording of a program that's already running.
+jcmd <pid> JFR.start duration=60s settings=profile \
+  filename=/path/to/recording.jfr
+
+# Starts a continuous recording. It keeps about the last hour of data, or
+# 250 MB, whichever is smaller.
+jcmd <pid> JFR.start name=continuous maxage=1h maxsize=250m
+
+# Shows the active recordings.
+jcmd <pid> JFR.check
+
+# Saves the data without stopping the recording.
+jcmd <pid> JFR.dump name=continuous filename=/path/to/dump.jfr
+
+# Stops the recording and saves the data. Without a filename, the data is
+# deleted, unless you set one when you started the recording.
+jcmd <pid> JFR.stop name=continuous filename=/path/to/final.jfr
+
+# Records from startup, and saves the file when the JVM exits normally. Use
+# this for startup problems and short programs.
+java -XX:StartFlightRecording:filename=recording.jfr,settings=profile \
+  -jar app.jar
+----
+
+`JFR.start` returns immediately. With `duration`, wait until the recording
+finishes before you open the file. If you don't use `duration`, `maxage`, or
+`maxsize`, the default limit is 250 MB. The oldest data is removed first.
+
+[WARNING]
+====
+Recordings can contain sensitive data, such as command-line options, environment
+variables, system properties, file paths, and hostnames. Check them before you
+share them.
+====
+
+=== Viewing recordings
+
+Use the `jfr` command to view recordings without a graphical interface.
+
+[source,sh]
+----
+# Shows the number of each type of event.
+jfr summary recording.jfr
+
+# Shows the methods with the most samples (21).
+jfr view hot-methods recording.jfr
+
+# Shows where the most memory is allocated (21).
+jfr view allocation-by-site recording.jfr
+
+# Shows the details of specific events. Add --json to use JSON.
+jfr print --events jdk.JavaMonitorEnter --stack-depth 20 recording.jfr
+
+# Removes some sensitive events (19). Other events can still contain sensitive
+# data, such as command-line options.
+jfr scrub --exclude-events InitialEnvironmentVariable,InitialSystemProperty \
+  recording.jfr scrubbed.jfr
+
+# Shows recent data from a program that has an active recording (21).
+jcmd <pid> JFR.view hot-methods
+----
+
+The following are some other useful views. Use `jfr help view` to list all of
+them.
+
+[cols="1,2"]
+|===
+| View | Shows
+
+| `gc-pauses`
+| The number and length of garbage collection pauses
+
+| `gc`
+| Each garbage collection, and the heap use before and after it
+
+| `allocation-by-class`
+| The classes that use the most allocated memory
+
+| `contention-by-site`
+| Where threads wait for locks
+
+| `latencies-by-type`
+| Waits, grouped by type
+
+| `exception-count`
+| The number of exceptions and errors, if the recording includes these statistics
+
+| `pinned-threads`
+| Where virtual threads are pinned for longer than the event's time limit
+|===
+
+Allocation views are based on samples, so they're estimates. They show new
+objects, not the objects that are still in memory. Use a heap dump to find
+memory leaks.
+
+[NOTE]
+====
+Java 25 adds two features for JFR. An experimental `jdk.CPUTimeSample` event
+uses Linux's CPU timer to measure processor time, including time in native code
+called by Java. The new `jdk.MethodTiming` and `jdk.MethodTrace` events measure
+and trace chosen methods.
+====
+
+=== Custom events
+
+You can create events for your own code, and view them with JFR's other events.
+
+[source,java]
+----
+package com.example;
+
+import jdk.jfr.Category;
+import jdk.jfr.Event;
+import jdk.jfr.Label;
+import jdk.jfr.Name;
+
+@Name("com.example.Order")
+@Label("Order")
+@Category("Example")
+class OrderEvent extends Event {
+  @Label("Order ID")
+  long orderId;
+}
+
+class OrderService {
+  void process(long orderId) throws InterruptedException {
+    OrderEvent event = new OrderEvent();
+    event.begin();
+    try {
+      Thread.sleep(50); // Simulates some work.
+    } finally {
+      event.orderId = orderId;
+      event.commit();
+    }
+  }
+
+  public static void main(String[] args) throws InterruptedException {
+    new OrderService().process(42);
+  }
+}
+----
+
+[source,sh]
+----
+java -XX:StartFlightRecording:filename=orders.jfr -cp out \
+  com.example.OrderService
+jfr print --events com.example.Order orders.jfr
+----
+
+If your program uses modules, add `requires jdk.jfr;` to `module-info.java`.
+Don't put passwords or other secrets in events. If calculating the values for an
+event takes a lot of work, call `event.shouldCommit()` first.
+
+Use `RecordingStream` (14) in the `jdk.jfr.consumer` package to read events
+while the program is running.
+
+== JDK Mission Control
+
+https://jdk.java.net/jmc/9/[JDK Mission Control (JMC)] is a separate download.
+JMC 9.1 needs Java 21 or later, but can open recordings from older versions.
+
+Open a `.jfr` file, and start with *Automated Analysis Results*. It shows
+possible problems, but check the data before you change anything. The other
+pages include method profiling, memory, lock instances, and garbage collections.
+Select a time range to find out what happened during a slow period.
+
+JMC can also connect to a local JVM and start a recording. For production, it's
+usually safer to create a recording using `jcmd`, then copy the file securely.
+Don't open an unprotected JMX port, because it could let other people control
+the JVM.
+
+== VisualVM
+
+https://visualvm.github.io/[VisualVM] is a separate download. It's no longer
+included in the JDK. VisualVM 2.2.1 supports Java 8 to 25.
+
+[source,sh]
+----
+# Uses a specific JDK to run VisualVM.
+visualvm --jdkhome "$JAVA_HOME"
+----
+
+Select a local program to see its processor use, heap, classes, and threads. You
+can also create thread dumps and heap dumps, or open existing ones.
+
+* *Sampler.* This takes samples of the program's threads or memory use. Start
+  with this, because it normally has less effect on the program. Its CPU samples
+  have safepoint bias.
+
+* *Profiler.* This adds instrumentation to classes, so it can make the program
+  much slower. Choose only the classes that you need, and avoid using it in
+  production.
+
+== async-profiler
+
+https://github.com/async-profiler/async-profiler[async-profiler] is a sampling
+profiler for Linux and macOS. It doesn't have safepoint bias. It can show Java
+code, native code, and the JVM's own code. On Linux, it can also show kernel
+code. These notes are for version 4.6.
+
+[source,sh]
+----
+# Profiles processor use for 30 seconds, and creates a flame graph.
+asprof -d 30 -f /tmp/cpu.html <pid>
+
+# Profiles all threads, including the ones that are waiting. -t shows each
+# thread separately.
+asprof -d 30 -e wall -t -f /tmp/wall.html <pid>
+
+# Shows where memory is allocated on the heap.
+asprof -d 30 -e alloc -f /tmp/alloc.html <pid>
+
+# Only includes sampled objects that are still in memory at the end. This can
+# help to find memory leaks.
+asprof -d 60 -e alloc --live -f /tmp/live.html <pid>
+
+# Shows where threads wait for locks.
+asprof -d 30 -e lock -f /tmp/lock.html <pid>
+
+# Profiles processor use, allocation, and locks together. This needs JFR format,
+# because there's more than one type of event. It samples about every 2 MB of
+# allocated memory, and uses a 10 ms threshold for lock waits.
+asprof -d 30 -e cpu --alloc 2m --lock 10ms -f /tmp/profile.jfr <pid>
+
+# Creates a flame graph for one type of event in a JFR file.
+jfrconv --alloc /tmp/profile.jfr alloc.html
+
+# Starts and stops the profiler separately.
+asprof start -e cpu <pid>
+asprof status <pid>
+asprof stop -f /tmp/cpu.html <pid>
+
+# Lists the events that you can use.
+asprof list <pid>
+----
+
+To profile from startup, load it as an agent. Use the full path to
+`libasyncProfiler.so`, or `libasyncProfiler.dylib` on macOS.
+
+[source,sh]
+----
+java -agentpath:/path/to/libasyncProfiler.so=start,event=cpu,file=cpu.html \
+  -jar app.jar
+----
+
+In Java 21 and later, the JVM shows a warning if an agent is loaded while the
+program is running. This includes async-profiler, unless you load it at startup.
+Start the program with `-XX:+EnableDynamicAgentLoading` to allow this without
+the warning. A future version of Java will block this by default.
+
+If you connect to a program that's already running, some methods that the
+compiler has inlined might be missing. To make the results more accurate, start
+the program with the following options.
+
+[source,sh]
+----
+java -XX:+UnlockDiagnosticVMOptions -XX:+DebugNonSafepoints -jar app.jar
+----
+
+=== Permissions
+
+On Linux, the `cpu` event uses `perf_events` if it's available. Otherwise, it
+uses `ctimer`, which doesn't include kernel code. You can also choose this using
+`-e ctimer`. It doesn't need any extra permissions, and works in most
+containers.
+
+If you need to see kernel code, an administrator can temporarily change these
+settings. They reduce the system's security, and affect all users. Check the
+current values first, so you can restore them when you've finished.
+
+[source,sh]
+----
+sysctl kernel.perf_event_paranoid kernel.kptr_restrict
+
+sudo sysctl kernel.perf_event_paranoid=1
+sudo sysctl kernel.kptr_restrict=0
+----
+
+By default, Docker blocks `perf_events`. Use `-e ctimer` unless you need to see
+kernel code. Avoid using `--privileged` or turning off seccomp to make it work.
+
+=== Flame graphs
+
+A *flame graph* combines the stack traces from all the samples.
+
+* Each box is a method or function. In async-profiler's default layout, callers
+  are below the methods that they call.
+
+* The width of a box shows its share of the samples, including the methods that
+  it calls. For CPU profiles, this is an estimate of processor time. For other
+  events, it could be memory or waiting time instead.
+
+* The order from left to right doesn't show the order in which things happened.
+  The colors show the type of code, not how slow it is.
+
+* Look for wide boxes with nothing, or very little, above them. These methods
+  use the most time themselves. A wide box with other boxes above it spends much
+  of its time in the methods that it calls.
+
+Use the search feature to highlight matching methods, and to see their share of
+the samples. Select a box to zoom in.
+
+== IntelliJ Profiler
+
+IntelliJ IDEA can use async-profiler and JFR to show CPU and allocation
+profiles. It shows the results as flame graphs, call trees, method lists, and
+timelines. It can also open recordings and heap dumps from other tools. Profiler
+support depends on your version of IntelliJ IDEA and your operating system.

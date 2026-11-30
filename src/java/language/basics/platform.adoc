@@ -305,11 +305,14 @@ guarantee that it will. Avoid using it.
 A *memory leak* is when objects that aren't needed are still reachable, so they
 can't be collected. The following are common causes.
 
-* Static collections and caches that never remove anything
-* Listeners and callbacks that are never unregistered
+* Static collections and caches that never remove anything.
+
+* Listeners and callbacks that are never unregistered.
+
 * Values in `ThreadLocal` variables that are never removed, particularly in
-  thread pools
-* Inner class objects that keep their outer object reachable
+  thread pools.
+
+* Inner class objects that keep their outer object reachable.
 
 The garbage collector only manages memory. To close resources such as files and
 network connections, use try-with-resources. Don't use `finalize()`. There's no

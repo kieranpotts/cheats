@@ -1,0 +1,586 @@
+= Java: GraalVM
+
+GraalVM is a JDK with an extra compiler, called the *Graal compiler*. You can
+use GraalVM in two ways.
+
+* *As a JDK.* Run Java programs as normal. GraalVM is based on the HotSpot JVM,
+  but uses the Graal compiler as its optimizing JIT compiler.
+
+* *Native Image.* The `native-image` tool compiles a program to a *native
+  executable* before you run it. This is called *ahead-of-time (AOT)
+  compilation*. You don't need to install Java to run the executable.
+
+The examples work with GraalVM for JDK 21, unless stated otherwise. They use a
+JAR file named `app.jar`. Its main class, `com.example.Main`, is set in the JAR.
+
+== Versions and editions
+
+GraalVM for JDK 21 and GraalVM 25 are both long-term support (LTS) releases.
+Since GraalVM 25, the names no longer include "for JDK". Since GraalVM 25.1,
+there's also a new feature release every month, based on Java 25. To get fixes
+for a feature release, you need to upgrade to a newer one. Use an LTS release if
+you need fewer changes.
+
+[cols="1,3"]
+|===
+| Edition | Details
+
+| GraalVM Community Edition
+| Open source. It uses version 2 of the GPL with the Classpath Exception, which is the same license as OpenJDK. Not all updates are available for all LTS releases.
+
+| Oracle GraalVM
+| Includes extra features, such as the G1 garbage collector in native executables and profile-guided optimization. Its license depends on the version.
+|===
+
+Oracle GraalVM 25 uses the GraalVM Free Terms and Conditions (GFTC). Updates to
+Oracle GraalVM for JDK 21 use the GraalVM OTN license from version 21.0.13.1.
+Earlier JDK 21 releases still use the GFTC. Check the license before you use or
+update Oracle GraalVM, particularly in production. See the
+https://www.graalvm.org/release-calendar/[release calendar] for the latest
+versions.
+
+== Choosing between the JVM and Native Image
+
+Native Image isn't always faster. Test both options with your own program.
+
+[cols="1,2,2"]
+|===
+| | JVM | Native Image
+
+| Startup
+| Slower. The JVM needs to load classes and warm up.
+| Usually much faster. It doesn't need to warm up.
+
+| Memory
+| Usually higher, particularly for small programs.
+| Usually lower. There's no JIT compiler, and less data about classes.
+
+| Maximum throughput
+| Often higher for long-running programs. The JIT compiler can use data from the running program.
+| Can be lower. Profile-guided optimization can help.
+
+| Builds
+| Fast. The same bytecode can run on different platforms.
+| Slow, and can use several gigabytes of memory. You need a build for each platform.
+
+| Dynamic features
+| Supported.
+| Reflection, resources, proxies, JNI, and serialization often need extra configuration.
+
+| Tools
+| Supports all the usual debuggers and profilers.
+| Has fewer tools. You need to include some features when you build the executable.
+|===
+
+Native Image suits command-line tools, serverless functions, and services that
+need to start quickly. The JVM usually suits long-running services and programs
+that load code dynamically.
+
+== Installation
+
+Install GraalVM using a package manager, or download it from the
+https://www.graalvm.org/downloads/[GraalVM website]. Then set `JAVA_HOME` to the
+GraalVM directory, and add its `bin` directory to your `PATH`. GraalVM for JDK
+21 and later includes `native-image`.
+
+[source,sh]
+----
+java -version
+native-image --version
+----
+
+Native Image also needs a C compiler and some system libraries.
+
+[cols="1,3"]
+|===
+| Platform | Requirements
+
+| Debian and Ubuntu
+| `sudo apt-get install build-essential zlib1g-dev`
+
+| Oracle Linux
+| `sudo yum install gcc glibc-devel zlib-devel`
+
+| macOS
+| `xcode-select --install`
+
+| Windows
+| Visual Studio Build Tools, with the Microsoft C++ compiler and the Windows SDK. The required version depends on your version of GraalVM.
+|===
+
+== Building native executables
+
+[source,sh]
+----
+# Compiles a class and the code that it needs. The classes are in "out".
+native-image -cp out -o app com.example.Main
+
+# Compiles a JAR that contains its dependencies, or lists them in its manifest.
+native-image -jar app.jar -o app
+
+# Compiles a program that uses modules. The module's JAR is in "libs".
+native-image --module-path libs -o app \
+  --module com.example.app/com.example.app.Main
+
+# Runs the executable. On Windows, it's called app.exe.
+./app
+----
+
+The executable is only for the operating system and processor type that you
+build it on. To support several platforms, build it on each one. For example,
+use different CI runners.
+
+[cols="1,3"]
+|===
+| Option | Use
+
+| `-o <name>`
+| Sets the name of the executable.
+
+| `-Ob`
+| Makes the build faster, but the program slower. Use it for development.
+
+| `-O0`, `-O1`, `-O2`, `-O3`
+| Sets the level of optimization. The default is `-O2`. Use `-O0` for debugging. `-O3` aims for the best performance, but builds can be slower.
+
+| `-Os`
+| Optimizes for size. It isn't available in GraalVM for JDK 21. It was added in a later version.
+
+| `-march=native`
+| Uses all the features of the processor that runs the build. The executable might not run on other processors. Use `-march=compatibility` to support more processors. `-march=list` lists the options.
+
+| `--no-fallback`
+| For JDK 21, this makes the build fail if it can't create a standalone executable. Otherwise, it could create a *fallback image*, which still needs a JDK. GraalVM 25.1 removed fallback images. This option is now deprecated and has no effect.
+
+| `--gc=<gc>`
+| Sets the garbage collector.
+
+| `--enable-monitoring=<features>`
+| Adds support for monitoring features, such as `jfr` and `heapdump`.
+
+| `-g`
+| Adds debug information.
+
+| `-J-Xmx8g`
+| Sets the maximum heap size for the build itself. This doesn't affect the executable.
+|===
+
+Use `native-image --help` to see the main options, and
+`native-image --help-extra` for more. Options that start with `-H:` are usually
+internal or experimental, so they can change between versions.
+
+=== Static executables
+
+By default, executables on Linux use shared system libraries, such as `libc`. A
+*static* executable includes them, so it can run in an empty container image.
+
+[source,sh]
+----
+# Creates a fully static executable on Linux, using the musl C library. This
+# needs a musl toolchain and a static version of zlib.
+native-image --static --libc=musl -jar app.jar -o app
+----
+
+Use `--static-nolibc` in newer versions of GraalVM to include all the libraries
+except `libc`. The executable still needs a compatible version of `libc`. Use
+this with a small container image that includes one. Check which base images
+work with the libraries that your program uses.
+
+Programs often need other files too, such as certificates or time zone data.
+Native Image includes the build JDK's default certificates in the executable.
+Rebuild it to update them.
+
+== Reachability metadata
+
+Native Image uses a *closed-world assumption*. It needs to find all the code
+that the program can use during the build. It starts at the program's entry
+points, and only includes the code that it can reach. You can't load new classes
+from bytecode when the program is running.
+
+Native Image can detect some simple uses of dynamic features, eg.
+`Class.forName("com.example.Plugin")`. If it can't find the value during the
+build, you need to add *reachability metadata*. This could be because the class
+name comes from a configuration file. You might need metadata for the following
+features.
+
+* Reflection
+* Resources, such as files that are loaded from the classpath
+* Dynamic proxies
+* Serialization
+* Java Native Interface (JNI)
+
+Put the files in the following directory, so they're included in the JAR.
+Native Image finds them automatically.
+
+----
+src/main/resources/META-INF/native-image/<group-id>/<artifact-id>/
+----
+
+GraalVM for JDK 21 uses separate files, such as `reflect-config.json`,
+`resource-config.json`, `proxy-config.json`, `serialization-config.json`, and
+`jni-config.json`. Newer versions use one file, called
+`reachability-metadata.json`. Use the format that your version supports.
+
+This example is for JDK 21. It lets the program create a `Plugin` object using
+its constructor that has no parameters.
+
+.reflect-config.json
+[source,json]
+----
+[
+  {
+    "name": "com.example.Plugin",
+    "methods": [
+      { "name": "<init>", "parameterTypes": [] }
+    ]
+  }
+]
+----
+
+This is the same example for GraalVM 25. The condition means that the metadata
+is only used if the program reaches the `Main` class at runtime.
+
+.reachability-metadata.json
+[source,json]
+----
+{
+  "reflection": [
+    {
+      "condition": { "typeReached": "com.example.Main" },
+      "type": "com.example.Plugin",
+      "methods": [
+        { "name": "<init>", "parameterTypes": [] }
+      ]
+    }
+  ]
+}
+----
+
+Some libraries include their own metadata. The
+https://github.com/oracle/graalvm-reachability-metadata[GraalVM Reachability
+Metadata Repository] has metadata for other libraries. Frameworks such as Spring
+Boot, Quarkus, and Micronaut can also generate metadata or reduce the use of
+reflection. Follow your framework's own instructions, because its build might
+need extra steps.
+
+=== Tracing agent
+
+The *tracing agent* records the dynamic features that a program uses on the JVM,
+and creates metadata for them. Use GraalVM's `java` command to run it.
+
+[source,sh]
+----
+# Creates metadata. -agentlib MUST come before -jar.
+java -agentlib:native-image-agent=config-output-dir=native-config -jar app.jar
+
+# Adds to the existing metadata. Use this to run different parts of the program.
+java -agentlib:native-image-agent=config-merge-dir=native-config -jar app.jar
+----
+
+The agent normally writes the metadata when the JVM exits. It only records code
+that runs. Use all the features that need metadata, including error handling, or
+run your tests with the agent. Check the files before you add them to your
+project. They can include code or resources that you don't need. Then build the
+native executable and test it.
+
+=== Missing metadata
+
+Missing metadata can cause errors such as `ClassNotFoundException`,
+`NoSuchMethodException`, or a missing resource. Some code catches these errors
+and does something different, so test the results too.
+
+To make missing metadata easier to find, use `--exact-reachability-metadata` in
+newer versions of GraalVM. This option was added in GraalVM for JDK 23. It isn't
+available in GraalVM for JDK 21.
+
+[source,sh]
+----
+# GraalVM for JDK 23 and later.
+native-image --exact-reachability-metadata -jar app.jar -o app
+----
+
+== Class initialization
+
+By default, most application classes are initialized at runtime, as they are on
+the JVM. Native Image can also initialize classes during the build and save the
+results in the executable. This can make the program start faster.
+
+[source,sh]
+----
+native-image --initialize-at-build-time=com.example.config -jar app.jar -o app
+----
+
+[WARNING]
+====
+Only do this for code that you understand. Values from the build, such as
+environment variables, passwords, random seeds, and the current time, could be
+saved in the executable. Anyone who has the executable could find the secrets in
+it. Never use this option without any class or package names, because it then
+applies to all classes.
+====
+
+Objects such as open files and running threads can't be saved in the executable.
+The build fails if it finds one. Initialize the classes that create them at
+runtime instead, using `--initialize-at-run-time=<classes>`.
+
+== Maven and Gradle
+
+Use the official
+https://graalvm.github.io/native-build-tools/latest/[Native Build Tools]
+plugins. They use `native-image` from `GRAALVM_HOME` or `JAVA_HOME`. Gradle can
+also use a toolchain. These examples use version 1.1.20. Check that your version
+of GraalVM is supported before you update the plugins.
+
+=== Maven
+
+Put the plugin in a profile, so normal builds don't create a native executable.
+The configuration also builds and runs your tests as a native executable. Maven
+doesn't create the final executable if any of the tests fail.
+
+.pom.xml
+[source,xml]
+----
+<profiles>
+  <profile>
+    <id>native</id>
+    <build>
+      <plugins>
+        <plugin>
+          <groupId>org.graalvm.buildtools</groupId>
+          <artifactId>native-maven-plugin</artifactId>
+          <version>1.1.20</version>
+          <extensions>true</extensions>
+          <executions>
+            <execution>
+              <id>test-native</id>
+              <goals>
+                <goal>test</goal>
+              </goals>
+              <phase>test</phase>
+            </execution>
+            <execution>
+              <id>build-native</id>
+              <goals>
+                <goal>compile-no-fork</goal>
+              </goals>
+              <phase>package</phase>
+            </execution>
+          </executions>
+          <configuration>
+            <imageName>app</imageName>
+            <mainClass>com.example.Main</mainClass>
+            <buildArgs>
+              <buildArg>--enable-monitoring=jfr,heapdump</buildArg>
+            </buildArgs>
+          </configuration>
+        </plugin>
+      </plugins>
+    </build>
+  </profile>
+</profiles>
+----
+
+[source,sh]
+----
+# Builds and runs the native tests, then builds the executable: target/app
+./mvnw -Pnative package
+
+# Only builds and runs the tests, on the JVM and as a native executable.
+./mvnw -Pnative test
+
+# Builds the executable, but skips only the native tests.
+./mvnw -Pnative -DskipNativeTests package
+
+# Runs the tests on the JVM with the tracing agent. This command also runs the
+# native tests.
+./mvnw -Pnative -Dagent=true test
+----
+
+=== Gradle
+
+Add the plugin to a project that uses the `application` plugin.
+
+.build.gradle.kts
+[source,kotlin]
+----
+plugins {
+  application
+  id("org.graalvm.buildtools.native") version "1.1.20"
+}
+
+application {
+  mainClass = "com.example.Main"
+}
+
+graalvmNative {
+  binaries.named("main") {
+    imageName = "app"
+    buildArgs.add("--enable-monitoring=jfr,heapdump")
+  }
+}
+----
+
+[source,sh]
+----
+# Builds the executable: build/native/nativeCompile/app
+./gradlew nativeCompile
+
+# Builds and runs the executable.
+./gradlew nativeRun
+
+# Builds and runs the tests as a native executable.
+./gradlew nativeTest
+
+# Runs the program on the JVM with the tracing agent. By default, the metadata
+# is saved in build/native/agent-output/run.
+./gradlew -Pagent run
+----
+
+Run your tests on the JVM for quick feedback during development. Run the native
+tests in CI too, because some problems only happen in native executables.
+
+== Garbage collection
+
+[cols="1,3"]
+|===
+| Option | Use
+
+| `--gc=serial`
+| The default. It suits small heaps and low memory use. By default, the maximum heap size is 80% of physical memory. In a container, set a limit that leaves enough memory for everything else.
+
+| `--gc=G1`
+| Suits larger heaps, with shorter pauses and higher throughput. By default, the maximum heap size is 25% of physical memory. It's only available in Oracle GraalVM. In GraalVM for JDK 21, it only supports Linux. GraalVM 25.1 adds support for macOS on AArch64.
+
+| `--gc=epsilon`
+| Doesn't free any memory. It suits programs that only run for a short time, and use little memory. The program fails if it runs out of memory.
+|===
+
+You choose the garbage collector when you build the executable, but you can set
+the heap size when you run it. You can also use `-R:MaxHeapSize` during the
+build to change the default.
+
+[source,sh]
+----
+./app -Xmx256m
+----
+
+Because native executables handle options such as `-Xmx` themselves, they don't
+normally pass them to the program.
+
+== Profile-guided optimization
+
+*Profile-guided optimization (PGO)* uses data from a running program to optimize
+the executable. This can increase throughput. PGO is only available in Oracle
+GraalVM.
+
+[source,sh]
+----
+# 1. Builds an executable that records data. It's slower than a normal one.
+native-image --pgo-instrument -jar app.jar -o app-instrumented
+
+# 2. Runs a realistic workload. The data is saved when the program exits
+# normally.
+./app-instrumented -XX:ProfilesDumpFile=app.iprof
+
+# 3. Builds the optimized executable.
+native-image --pgo=app.iprof -jar app.jar -o app
+----
+
+The workload needs to be similar to how you use the program in production.
+Otherwise, PGO might optimize the wrong code. Create a new profile after large
+changes, and when you update GraalVM. Compare the results with a normal
+executable.
+
+== Debugging native executables
+
+First, try to reproduce the problem on the JVM, so you can use a normal
+link:./debuggers.adoc[Java debugger]. If it only happens in the native
+executable, check for missing metadata and problems with class initialization.
+Then use a native debugger if you need to.
+
+[source,sh]
+----
+# Includes debug information, and turns off most optimizations.
+javac -g -d out src/com/example/Main.java
+native-image -g -O0 -cp out -o app com.example.Main
+
+# Debugs the executable on Linux.
+gdb ./app
+----
+
+The following are GDB commands. Use the function's name from the first command
+to add a breakpoint. You might need to put it in single quotes. Use
+`set directories` if GDB can't find the source code.
+
+[source,text]
+----
+info functions ::main
+set directories /path/to/src
+break <function>
+run
+backtrace
+info locals
+next
+step
+continue
+----
+
+GDB has the best support on Linux. Support for other platforms is limited and
+depends on your version of GraalVM. An executable built with `-O0` behaves
+differently from an optimized one, so some problems might not happen. If so, use
+`-g` without `-O0`. Some variables might not be available, and the program might
+not run in the same order as the source code.
+
+== Monitoring native executables
+
+Most monitoring features aren't included by default. Use `--enable-monitoring`
+to choose the ones that you need. They can make the executable larger.
+
+[source,sh]
+----
+# Adds JFR and heap dump support.
+native-image --enable-monitoring=jfr,heapdump -jar app.jar -o app
+
+# Makes a JFR recording. It's saved when the program exits normally.
+./app -XX:StartFlightRecording=filename=recording.jfr
+
+# Creates a heap dump while the program is running. This doesn't work on
+# Windows. It's saved in the program's working directory.
+kill -USR1 <pid>
+----
+
+Open these files with JMC, VisualVM, or other
+link:./profilers.adoc[profiling tools]. Native executables don't support all JFR
+events, and some events might need the serial garbage collector. Recordings and
+heap dumps can contain sensitive data.
+
+By default, `jcmd` doesn't work with native executables. Newer versions of
+GraalVM have experimental support for it. Include it during the build, using
+`--enable-monitoring=jcmd`. This option isn't available in GraalVM for JDK 21.
+
+On Linux, you can use `perf` to profile native executables. Use `-g` to include
+debug information, so it can show more useful function names and source lines.
+async-profiler's Java features need a HotSpot JVM, so use `perf` or JFR for
+native executables instead.
+
+== Common problems
+
+* *The build runs out of memory.* Use `-J-Xmx` to increase the heap size, if the
+  computer or container has enough memory. Close other programs, or use a larger
+  CI runner. `-Ob` makes development builds faster, but don't use it to measure
+  the program's performance.
+
+* *A class, method, or resource can't be found.* Add the missing metadata. Check
+  the metadata repository, then use the tracing agent if you need to.
+
+* *The executable still needs a JDK.* In GraalVM for JDK 21, it's probably a
+  fallback image. Use `--no-fallback`, and fix the problem that the build
+  reports.
+
+* *The executable doesn't run on an older processor.* Rebuild it using
+  `-march=compatibility`. By default, builds for AMD64 need a processor that
+  supports x86-64-v3.
+
+* *The executable needs a newer version of `libc`.* Build it on a system with
+  the oldest version that you need to support, or create a static executable
+  using musl.

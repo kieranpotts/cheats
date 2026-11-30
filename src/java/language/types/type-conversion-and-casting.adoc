@@ -106,8 +106,8 @@ int result1 = ten * thirty;
 System.out.println(result1); // 300
 ----
 
-This will not compile, because you're trying to assign an int value to a byte
-variable:
+The following will not compile, because you're trying to assign an int value to
+a byte variable.
 
 [source,java]
 ----

@@ -188,13 +188,18 @@ without installing any third-party libraries.
 
 == Tools
 
-This section covers tools for building, packaging, and running Java
-applications. It includes the tools that come with the JDK, such as `jar` and
-`jlink`. It also covers Maven and Gradle, which are third-party build tools.
+This section covers tools for building, packaging, running, debugging, and
+profiling Java applications. It includes the tools that come with the JDK, such
+as `jar`, `jlink`, and `jcmd`. It also covers third-party tools, such as Maven,
+Gradle, VisualVM, and async-profiler. GraalVM can also compile Java applications
+to native executables.
 
 * link:./tools/jdk-tools.adoc[JDK tools]
 * link:./tools/maven.adoc[Maven]
 * link:./tools/gradle.adoc[Gradle]
+* link:./tools/debuggers.adoc[Debuggers]
+* link:./tools/profilers.adoc[Profilers]
+* link:./tools/graalvm.adoc[GraalVM]
 
 == Preview and newer features
 

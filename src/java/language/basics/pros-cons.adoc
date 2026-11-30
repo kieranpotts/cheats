@@ -10,7 +10,7 @@ staying compatible with older code.
 * *Portability.* The same bytecode can run on any platform that has a compatible
   JVM, unless the program depends on native code or platform-specific behavior.
 
-* *Backward compatibility.* Old code often works on new versions of Java with
+* *Forward compatibility.* Old code often works on new versions of Java with
   few or no changes. Features are usually deprecated long before they're
   removed.
 

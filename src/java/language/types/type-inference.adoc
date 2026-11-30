@@ -26,7 +26,7 @@ class InferenceDemo {
 ----
 
 Java 8 introduced lambda expressions. Their parameter types are optional because
-the compiler can infer them from the surrounding context. Example:
+the compiler can infer them from the surrounding context.
 
 [source,java]
 ----
@@ -44,7 +44,7 @@ class Demo {
 
 Type inference was extended again in Java 10. The extended feature is called
 *local variable type inference* and it allows the compiler to infer the type of
-a local variable from the value assigned to it. Example:
+a local variable from the value assigned to it.
 
 [source,java]
 ----
@@ -55,7 +55,7 @@ int i = 8;
 var j = 8;
 ----
 
-The syntax is further simplified for arrays:
+The syntax is further simplified for arrays.
 
 [source,java]
 ----
@@ -72,7 +72,7 @@ based on the data assigned to it. In the above examples, `j` is inferred to be
 of type `int`, and `nums2` is inferred to be of type `int[]`.
 
 You can't use `var` on a local variable without initializing it. The following
-code will not compile:
+code will not compile.
 
 [source,java]
 ----

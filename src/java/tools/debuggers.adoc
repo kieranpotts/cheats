@@ -1,0 +1,410 @@
+= Java: Debuggers
+
+A debugger pauses a program, so you can look at its variables and run it one
+step at a time. Debuggers connect to the JVM using the *Java Debug Wire Protocol
+(JDWP)*, so you can use any of them with a local or remote program.
+
+[cols="1,3"]
+|===
+| Tool | Use
+
+| IntelliJ IDEA, Eclipse, VS Code
+| Debug programs in an IDE. This is usually the easiest option.
+
+| `jdb`
+| Debugs programs from the command line. It's included in the JDK.
+
+| `jhsdb` (9)
+| Inspects core dumps and JVMs that have stopped responding. It's included in the JDK.
+|===
+
+To find out why a program is slow, or what's using its memory, use a
+link:./profilers.adoc[profiler] instead.
+
+The examples use a class named `com.example.Main`. Its source code is in the
+`src` directory, and its compiled classes are in `out`.
+
+== Debug information
+
+By default, `javac` includes line numbers and the names of source files in
+compiled classes, but not the names of local variables. Use `-g` to include
+them, so the debugger can show their values. Maven and Gradle normally include
+them by default.
+
+[source,sh]
+----
+javac -g -d out src/com/example/Main.java
+----
+
+The source code in your debugger needs to match the compiled classes. If it
+doesn't, the debugger can show the wrong lines, and breakpoints might not work.
+
+== Remote debugging
+
+To let a debugger connect, start the program with the JDWP agent. IDEs do this
+for you when you start a program using their debugger. Without the agent, you
+can't add JDWP to a program that's already running.
+
+[source,sh]
+----
+# Starts the program normally, and lets a debugger connect at any time.
+java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005 \
+  -cp out com.example.Main
+
+# Waits for a debugger before running the program. Use this to debug code that
+# runs at startup.
+java -agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005 \
+  -cp out com.example.Main
+
+# Shows all the options.
+java -agentlib:jdwp=help
+----
+
+[cols="1,3"]
+|===
+| Option | Use
+
+| `transport`
+| How to connect. Use `dt_socket` for a network connection.
+
+| `server`
+| `y` waits for a debugger to connect. `n`, the default, connects to a debugger that's already waiting.
+
+| `suspend`
+| Whether to wait for a debugger before running the program. The default is `y`.
+
+| `address`
+| The port, or the host and port. Since Java 9, a port on its own only accepts connections from the same computer. `*:5005` accepts connections on all network interfaces.
+
+| `allow`
+| The IP addresses or subnets that can connect, separated by `+`. By default, all of them are allowed.
+|===
+
+If you can't change the command, set the option in the `JAVA_TOOL_OPTIONS`
+environment variable. This affects every JVM that uses the variable. If more
+than one is running, they can't all use the same port.
+
+[WARNING]
+====
+JDWP has no authentication or encryption. Anyone who can connect can run any
+code in the program. Never make the port available on a public or untrusted
+network. A breakpoint can also stop a production service from responding.
+====
+
+To debug a program on a different computer, keep the port private and use an SSH
+tunnel. For Kubernetes, use `kubectl port-forward`. Then connect your debugger
+to port 5005 on `localhost`.
+
+[source,sh]
+----
+ssh -N -L 5005:localhost:5005 <user>@<host>
+
+kubectl port-forward pod/<pod> 5005:5005
+----
+
+With Docker, the program needs to listen on the container's network interface,
+so use `address=*:5005`. Publish the port only to your computer, using
+`-p 127.0.0.1:5005:5005`. Other containers on the same network can still
+connect.
+
+== Maven and Gradle
+
+Both build tools can wait for a debugger on port 5005 before they run your
+tests. Start the command, then connect your debugger.
+
+[source,sh]
+----
+# Maven. This uses the Surefire plugin.
+./mvnw -Dmaven.surefire.debug -Dtest=OrderServiceTest test
+
+# Gradle.
+./gradlew test --debug-jvm --tests OrderServiceTest
+
+# Gradle: debugs the application. It needs the "application" plugin.
+./gradlew run --debug-jvm
+----
+
+These commands debug your code, not the build itself. To debug the build, use
+`mvnDebug` for Maven, which uses port 8000. For Gradle, use
+`-Dorg.gradle.debug=true`, which uses port 5005.
+
+== Breakpoints
+
+IDEs have several types of *breakpoint*. Some have different names in different
+IDEs, and not all IDEs support all of them.
+
+[cols="1,3"]
+|===
+| Type | Use
+
+| Line
+| Pauses before a line runs.
+
+| Conditional
+| Pauses only if an expression is true, eg. `orderId == 42`. This is useful in loops.
+
+| Logging (logpoint)
+| Logs a message or value without pausing. You don't need to change the code.
+
+| Exception
+| Pauses when an exception is thrown. You can usually choose caught exceptions, uncaught exceptions, or both.
+
+| Field (watchpoint)
+| Pauses when a field is changed or, optionally, when it's read.
+
+| Method
+| Pauses when a method starts or returns. This can make the program much slower, so use a line breakpoint if you can.
+|===
+
+Conditions and logged expressions run in the program. Avoid expressions that
+change its state. Slow expressions, or breakpoints that are reached often, can
+make the program much slower. The debugger can also change the program's state
+when it calls methods such as `toString()` to show values.
+
+Breakpoints can pause all threads, or only the thread that reached the
+breakpoint. Pausing only one thread lets the others keep running, such as
+threads that handle other requests. This is also useful for finding race
+conditions, because you can control the order in which the threads run. But
+pausing threads changes their timing, so some concurrency bugs might not happen
+in a debugger.
+
+== Stepping
+
+[cols="1,3"]
+|===
+| Action | Use
+
+| Step over
+| Runs the current line, including any methods that it calls.
+
+| Step into
+| Goes into the method that's called by the current line.
+
+| Step out
+| Runs the rest of the method, and pauses in its caller.
+
+| Run to cursor
+| Runs the program until it reaches the selected line.
+
+| Evaluate expression
+| Runs an expression using the current variables.
+
+| Drop frame
+| Goes back to the start of a method. This doesn't undo changes to fields or objects, or external changes such as database updates.
+
+| Resume
+| Runs the program until the next breakpoint.
+|===
+
+== Changing code
+
+Some debuggers can replace a class while the program is running. This is called
+*HotSwap* or *hot code replace*. The standard HotSpot JVM only lets you change
+the code inside existing methods. You can't add, remove, or change the
+signatures of methods or fields. Restart the program if you need to do this.
+
+Calls that are already running keep using the old code. New calls use the new
+code. Drop the frame and run the method again to use it straight away.
+
+== IDEs
+
+=== IntelliJ IDEA
+
+To debug a remote program, select *Run > Edit Configurations*, then add a
+*Remote JVM Debug* configuration. Set the host and port. It also shows the
+option that you need to start the program with. Start the configuration using
+the debugger.
+
+To connect to a program on your computer, select *Run > Attach to Process*. If
+the program wasn't started with the JDWP agent, you can only see its call stacks
+and variables.
+
+To see all your breakpoints and change their settings, select
+*Run > View Breakpoints*.
+
+=== VS Code
+
+VS Code needs the Debugger for Java extension, which is included in the
+Extension Pack for Java. To debug a remote program, add a configuration to
+`.vscode/launch.json`.
+
+[source,json]
+----
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Attach to port 5005",
+      "request": "attach",
+      "hostName": "localhost",
+      "port": 5005
+    }
+  ]
+}
+----
+
+To choose a local program that's already running in debug mode, replace
+`hostName` and `port` with `"processId": "${command:PickJavaProcess}"`. If your
+workspace has more than one Java project, set `projectName` too. Otherwise,
+conditional breakpoints and expressions might not work. The
+`java.debug.settings.hotCodeReplace` setting controls hot code replace. Its
+values are `manual` (the default), `auto`, and `never`.
+
+=== Eclipse
+
+To debug a remote program, select *Run > Debug Configurations*, then create a
+*Remote Java Application* configuration. Set the host and port. The
+*Breakpoints* view shows your breakpoints and their settings.
+
+== jdb
+
+`jdb` is useful if you can't use an IDE, such as on a server that you can only
+access using SSH.
+
+[source,sh]
+----
+# Starts jdb. The program doesn't start until you use the "run" command.
+jdb -classpath out -sourcepath src com.example.Main
+
+# Connects to a program that's listening on port 5005 on the same computer.
+jdb -sourcepath src -attach 5005
+----
+
+`-attach` can't be used with `-classpath`, because the program is already
+running. By default, `jdb` might not list all virtual threads. Use
+`-trackallthreads` (21) to track them.
+
+[cols="1,2"]
+|===
+| Command | Use
+
+| `stop at com.example.Main:6`
+| Adds a breakpoint at a line.
+
+| `stop in com.example.Main.add`
+| Adds a breakpoint at the start of a method. If the method is overloaded, include the parameter types, eg. `add(int,int)`.
+
+| `stop thread at com.example.Main:6`
+| Adds a breakpoint that only pauses the thread that reaches it. Use `thread <id>` to select the thread before you use commands such as `locals`.
+
+| `clear`
+| Lists the breakpoints. Use `clear com.example.Main:6` to remove one.
+
+| `catch java.lang.NullPointerException`
+| Pauses when an exception is thrown. Use `catch uncaught` before the class name to pause only if it isn't caught. Use `ignore` to cancel it.
+
+| `watch com.example.Main.total`
+| Pauses when a field is changed. Use `watch access` for reads, or `watch all` for both. Use `unwatch` with the same options to cancel it.
+
+| `run`
+| Starts the program. You don't need this with `-attach`.
+
+| `cont`
+| Continues after a breakpoint.
+
+| `next`, `step`, `step up`
+| Steps over, into, or out of a method.
+
+| `list`
+| Shows the source code near the current line.
+
+| `where`
+| Shows the current thread's stack trace. Use `where all` for all threads.
+
+| `up`, `down`
+| Moves up or down the stack, so you can see the variables in other methods.
+
+| `locals`
+| Shows the method's arguments and local variables.
+
+| `print a + b`
+| Shows the value of an expression.
+
+| `dump order`
+| Shows all of an object's fields.
+
+| `set a = 5`
+| Changes a variable or field.
+
+| `threads`, `thread <id>`
+| Lists the threads, or selects one.
+
+| `suspend`, `resume`
+| Pauses or resumes all threads. Add a thread ID to use only one.
+
+| `pop`, `reenter`
+| Removes the current stack frame. `reenter` also runs the method again.
+
+| `redefine com.example.Main out/com/example/Main.class`
+| Replaces a class with a newly compiled version.
+
+| `help`, `quit`
+| Shows all the commands, or exits. If `jdb` started the program, `quit` also stops it.
+|===
+
+This example pauses in the `add` method, shows its variables, and then returns
+to its caller.
+
+[source,text]
+----
+stop in com.example.Main.add
+run
+where
+locals
+print a + b
+step up
+cont
+----
+
+To run commands every time `jdb` starts, put them in `.jdbrc` in your home
+directory. To run the commands in another file, use `read <filename>`.
+
+== jhsdb
+
+`jhsdb` (9) can read a *core dump*, which is a copy of a process's memory that
+the operating system might save when the process crashes. Use the same JDK build
+that created the core dump. The `java` file also needs to be the one that was
+running.
+
+[source,sh]
+----
+# Shows the Java stack traces. Add --mixed to include native code.
+jhsdb jstack --exe "$JAVA_HOME/bin/java" --core <core-file>
+
+# Shows a summary of the heap.
+jhsdb jmap --heap --exe "$JAVA_HOME/bin/java" --core <core-file>
+
+# Starts an interactive command-line debugger.
+jhsdb clhsdb --exe "$JAVA_HOME/bin/java" --core <core-file>
+----
+
+You can use `--pid <pid>` instead of `--exe` and `--core` to inspect a running
+JVM, but this pauses the whole process. The operating system might also block
+it. Use `jcmd` if the JVM is still responding.
+
+If the JVM crashes, start with its error log. By default, it's called
+`hs_err_pid<pid>.log`, and is in the program's working directory. Use
+`-XX:ErrorFile` to change this. The log includes the cause of the crash, the
+stack trace of the thread that crashed, and details of the JVM. Error logs and
+core dumps can contain sensitive data.
+
+== Problems without a debugger
+
+Often, you don't need to connect a debugger, particularly in production.
+
+* *The program has stopped responding.* Create a few thread dumps, several
+  seconds apart, and compare them. See link:./profilers.adoc[Profilers].
+
+* *There's a `NullPointerException`.* Read the message. Since Java 14, it says
+  what was `null`. Since Java 15, these messages are enabled by default. They
+  can only include the names of local variables if the class was compiled with
+  `-g`. Otherwise, they use names such as `<local1>`.
+
+* *Some stack traces are missing.* HotSpot can stop creating stack traces for
+  some built-in exceptions, such as `NullPointerException`, if they're thrown
+  often. Look for an earlier one in the logs, or start the program with
+  `-XX:-OmitStackTraceInFastThrow`.
+
+* *A class or method can't be found, or is the wrong version.* Use
+  `-Xlog:class+load` (9) to show where each class is loaded from.

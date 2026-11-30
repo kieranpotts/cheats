@@ -56,8 +56,8 @@ record Pair<A, B>(A first, B second) {}
 
 class Demo {
   public static void main(String[] args) {
-    /* The diamond operator `<>` (7) tells the compiler to infer the type
-    argument. */
+    /* The diamond operator `<>` (7) tells the compiler to infer
+    the type argument. */
     Box<String> box = new Box<>("Hello");
 
     /* No cast is needed. */
@@ -277,9 +277,9 @@ class Demo {
 }
 ----
 
-A `Comparable` or `Comparator` is always a consumer, so prefer
-`Comparable<? super T>` to `Comparable<T>`. This supports types that inherit
-their `compareTo()` method from a parent class.
+A `Comparable` or `Comparator` is always a consumer, so prefer `Comparable<? super T>`
+to `Comparable<T>`. This supports types that inherit their `compareTo()` method
+from a parent class.
 
 Avoid wildcards in return types, because they force the calling code to deal
 with them, too.
