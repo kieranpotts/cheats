@@ -1,0 +1,558 @@
+= Java: Gradle
+
+Gradle builds projects and manages their dependencies. It's used for Java,
+Kotlin, Android, and other languages. You write build scripts in Kotlin or
+Groovy. Gradle uses them to create *tasks*, and works out which ones to run.
+
+These notes are for Gradle 9, and use Kotlin build scripts. Groovy scripts have
+similar names, without the `.kts` extension, but their syntax is different.
+Gradle 9 needs Java 17 or later to run, but it can use a different version of
+Java to build your code.
+
+== Project structure
+
+Gradle's Java plugins use the same source directories as Maven.
+
+[cols="1,2"]
+|===
+| Path | Use
+
+| `settings.gradle.kts`
+| Project name, subprojects, and shared repositories
+
+| `build.gradle.kts`
+| Plugins, dependencies, and tasks
+
+| `gradle.properties`
+| Gradle options and project properties
+
+| `gradle/libs.versions.toml`
+| Version catalog
+
+| `gradlew`, `gradlew.bat`, `gradle/wrapper`
+| Gradle Wrapper
+
+| `src/main/java`, `src/main/resources`
+| Source code and resources
+
+| `src/test/java`, `src/test/resources`
+| Tests and test resources
+
+| `build`, `.gradle`
+| Build output and cache, which SHOULD NOT be committed
+|===
+
+To create a new project, run `gradle init` in an empty directory.
+
+== Gradle Wrapper
+
+The *Gradle Wrapper* downloads and runs a specific version of Gradle, so
+everyone uses the same version. If a project has a wrapper, use `./gradlew`
+instead of `gradle`. On Windows, use `gradlew.bat`. You still need to install
+Java.
+
+[source,sh]
+----
+# Adds the wrapper to a project. This needs Gradle to be installed.
+gradle wrapper --gradle-version 9.9.3
+
+# Changes the version. The first command changes the version that the wrapper
+# downloads. The second uses that version to update the wrapper's own files.
+./gradlew wrapper --gradle-version 9.9.3
+./gradlew wrapper
+
+# Shows the versions of Gradle and Java.
+./gradlew --version
+----
+
+Commit all the wrapper's files, including `gradle/wrapper/gradle-wrapper.jar`.
+Check that your `.gitignore` file doesn't exclude it. The JAR runs on your
+computer, so be careful if someone else changes it. You can compare it with the
+https://gradle.org/release-checksums/[checksums published by Gradle].
+
+== Build scripts
+
+This example is an application with a few dependencies. Its versions are in a
+version catalog.
+
+.settings.gradle.kts
+[source,kotlin]
+----
+plugins {
+  // Lets Gradle download JDKs for toolchains.
+  id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+dependencyResolutionManagement {
+  repositories {
+    mavenCentral()
+  }
+}
+
+rootProject.name = "app"
+----
+
+.gradle/libs.versions.toml
+[source,toml]
+----
+[versions]
+jackson = "2.23.0"
+junit = "6.1.3"
+
+[libraries]
+h2 = "com.h2database:h2:2.3.232"
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+[libraries.jackson-databind]
+module = "com.fasterxml.jackson.core:jackson-databind"
+version.ref = "jackson"
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version = "9.6.1" }
+----
+
+.build.gradle.kts
+[source,kotlin]
+----
+plugins {
+  application
+  alias(libs.plugins.shadow) // Only needed to create a fat JAR.
+}
+
+group = "com.example"
+version = "1.0.0-SNAPSHOT"
+
+java {
+  toolchain {
+    languageVersion = JavaLanguageVersion.of(21)
+  }
+}
+
+dependencies {
+  implementation(libs.jackson.databind)
+  runtimeOnly(libs.h2)
+
+  // The other JUnit versions come from the BOM.
+  testImplementation(platform(libs.junit.bom))
+  testImplementation(libs.junit.jupiter)
+  testRuntimeOnly(libs.junit.launcher)
+}
+
+application {
+  mainClass = "com.example.Main"
+}
+
+tasks.test {
+  useJUnitPlatform()
+}
+----
+
+Gradle generates code for the names in a *version catalog*, so
+`jackson-databind` becomes `libs.jackson.databind`. You can also write
+dependencies directly in the build script, eg.
+`implementation("com.h2database:h2:2.3.232")`.
+
+These are the main plugins for Java projects. They're included with Gradle.
+
+[cols="1,3"]
+|===
+| Plugin | Use
+
+| `java`
+| Compiles, tests, and packages Java code.
+
+| `java-library`
+| Adds the `api` configuration to the `java` plugin. Use it for libraries.
+
+| `application`
+| Adds tasks to run and package an application to the `java` plugin.
+|===
+
+In Kotlin, use backticks for plugin names that contain a hyphen, eg.
+`{backtick}java-library{backtick}`.
+
+== Toolchains
+
+A *toolchain* is the JDK that Gradle uses to compile, test, and run your code.
+It can be different from the version of Java that runs Gradle. Gradle looks for
+a suitable JDK on your computer. If it can't find one, it can download it, but
+only if you've configured somewhere to download it from. The Foojay plugin in
+the example does this.
+
+[source,sh]
+----
+# Shows the JDKs that Gradle has found.
+./gradlew -q javaToolchains
+----
+
+Code that's compiled by a Java 21 toolchain needs Java 21 or later by default.
+To support an older version, set the `release` option too.
+
+[source,kotlin]
+----
+tasks.withType<JavaCompile>().configureEach {
+  options.release = 17
+}
+----
+
+== Common tasks
+
+Gradle only runs the tasks that you ask for, and the tasks that they depend on.
+It skips tasks that are already up to date.
+
+[cols="1,3"]
+|===
+| Task | Use
+
+| `assemble`
+| Creates the JAR and any other packages, without running the tests.
+
+| `test`
+| Runs the tests.
+
+| `check`
+| Runs the tests and any other checks.
+
+| `build`
+| Runs `assemble` and `check`.
+
+| `clean`
+| Deletes the `build` directory. You don't normally need it.
+
+| `run`
+| Runs the application. It needs the `application` plugin.
+
+| `tasks`
+| Lists the main tasks. Add `--all` to list all of them.
+|===
+
+[source,sh]
+----
+# Builds and checks the project. This is usually the best command to use in CI.
+./gradlew build
+
+# Skips a task, and any tasks that are only needed by it.
+./gradlew build -x test
+
+# Shows which tasks would run, without running them.
+./gradlew build --dry-run
+
+# Shows a task's description and options.
+./gradlew help --task test
+----
+
+You can shorten the names of tasks, if it's clear which one you mean. For
+example, `./gradlew cJ` runs `compileJava`.
+
+== Common options
+
+[cols="1,3"]
+|===
+| Option | Use
+
+| `-P<name>=<value>`
+| Sets a project property.
+
+| `-D<name>=<value>`
+| Sets a system property for Gradle, but not for your tests or application.
+
+| `-p <directory>`
+| Uses a different project directory.
+
+| `-t`
+| Runs the tasks again when their input files change.
+
+| `--continue`
+| Runs as many tasks as possible after one fails.
+
+| `--offline`
+| Doesn't use the network to find dependencies.
+
+| `--refresh-dependencies`
+| Ignores cached information about dependencies, and checks them again.
+
+| `--rerun`
+| Runs a task again, even if it's up to date. Put it after the task's name.
+
+| `--rerun-tasks`
+| Runs all the tasks again, including the ones that they depend on.
+
+| `--console=plain`
+| Shows plain output, which is easier to read in logs.
+
+| `-q`
+| Shows only errors, and output from tasks that print their results.
+
+| `-s`
+| Shows stack traces for errors.
+
+| `-i`, `-d`
+| Shows more information (`-i`) or debug output (`-d`).
+|===
+
+Debug output can include passwords and other secrets, so don't use `-d` in
+public CI logs.
+
+[WARNING]
+====
+`--scan` uploads details about your build to a Gradle server, and creates a link
+to the report. Anyone with the link can see it. By default, this is a public
+service. Don't use it if the details are confidential.
+====
+
+== Dependencies
+
+You add each dependency to a *configuration*, which controls where it's used.
+
+[cols="1,1,1,2"]
+|===
+| Configuration | Compile | Runtime | Use
+
+| `implementation`
+| Yes
+| Yes
+| Most dependencies
+
+| `api`
+| Yes
+| Yes
+| Types used in a library's public API
+
+| `compileOnly`
+| Yes
+| No
+| Dependencies provided at runtime
+
+| `runtimeOnly`
+| No
+| Yes
+| JDBC drivers, for example
+
+| `annotationProcessor`
+| No
+| No
+| Annotation processors
+|===
+
+For tests, use `testImplementation`, `testCompileOnly`, or `testRuntimeOnly`.
+Tests can also use the dependencies in `implementation` and `runtimeOnly`, but
+not those in `compileOnly`.
+
+Use `api` only if a dependency's types are part of your library's public API.
+Projects that use your library can then use those types when they're compiled.
+They can't use `implementation` dependencies at compile time, so changes to
+those dependencies cause less code to be compiled again.
+
+If there are different versions of the same library, Gradle normally uses the
+newest one. Maven uses the nearest one instead, so the same dependencies can
+have different results. Use `platform()` to import a bill of materials (BOM),
+which recommends versions that work together. Use a constraint to require at
+least a certain version of a transitive dependency. Use `exclude` to remove
+one, if it isn't needed.
+
+[source,kotlin]
+----
+dependencies {
+  constraints {
+    implementation("com.fasterxml.jackson.core:jackson-core:2.23.0") {
+      because("Earlier versions have a bug that affects this project")
+    }
+  }
+
+  implementation("com.example:library:1.0.0") {
+    exclude(group = "commons-logging", module = "commons-logging")
+  }
+}
+----
+
+[source,sh]
+----
+# Shows the dependencies that are used at runtime.
+./gradlew dependencies --configuration runtimeClasspath
+
+# Shows where a dependency comes from, and why its version was chosen.
+./gradlew dependencyInsight --dependency jackson-core \
+  --configuration runtimeClasspath
+
+# Shows the dependencies of the build's plugins.
+./gradlew buildEnvironment
+----
+
+For a subproject, include its path, eg. `./gradlew :web:dependencies`.
+
+== Tests
+
+Gradle doesn't include JUnit. Since Gradle 9, you also need to add
+`junit-platform-launcher` yourself, as in the example. `useJUnitPlatform()` is
+needed for JUnit 5 and later.
+
+[source,sh]
+----
+# Runs one test class, or one method. You can also use wildcards.
+./gradlew test --tests com.example.MainTest
+./gradlew test --tests com.example.MainTest.adds
+./gradlew test --tests '*MainTest'
+
+# Runs the tests again, even if nothing has changed.
+./gradlew test --rerun
+----
+
+The HTML report is in `build/reports/tests/test/index.html`. To show the results
+of each test in the terminal, configure `testLogging`.
+
+[source,kotlin]
+----
+tasks.test {
+  useJUnitPlatform()
+  testLogging {
+    events("passed", "skipped", "failed")
+  }
+}
+----
+
+== Running and packaging applications
+
+[source,sh]
+----
+./gradlew run --args="a b"
+
+# Creates a directory with the application, its dependencies, and start scripts.
+./gradlew installDist
+build/install/app/bin/app
+
+# Creates the same thing as a ZIP file, in build/distributions.
+./gradlew distZip
+
+# Creates a fat JAR. This needs the Shadow plugin, which isn't part of Gradle.
+./gradlew shadowJar
+java -jar build/libs/app-1.0.0-SNAPSHOT-all.jar
+----
+
+The normal JAR, without `-all` in its name, doesn't include its dependencies.
+For Spring Boot applications, use the Spring Boot plugin instead of Shadow.
+
+== Custom tasks
+
+Use `register` to add a task. Gradle only configures it if it's needed. Code in
+`doLast` runs when the task runs. Other code in the block runs when the task is
+configured, so don't do any slow work there.
+
+[source,kotlin]
+----
+tasks.register("hello") {
+  group = "help"
+  description = "Prints a greeting."
+
+  // Gets the name now, because tasks SHOULD NOT use "project" when they run.
+  val name = project.name
+  doLast {
+    println("Hello from $name")
+  }
+}
+----
+
+Use `dependsOn` if a task needs another task to run first. Use `mustRunAfter` to
+set the order only when both tasks run. If a task uses another task's output,
+connect them using inputs and outputs. Gradle then adds the dependency, and can
+skip the task when nothing has changed.
+
+== Multi-project builds
+
+List the subprojects in the settings file. Each one normally has its own
+directory and build script.
+
+.settings.gradle.kts
+[source,kotlin]
+----
+rootProject.name = "shop"
+include("core", "web")
+----
+
+.web/build.gradle.kts
+[source,kotlin]
+----
+dependencies {
+  implementation(project(":core"))
+}
+----
+
+[source,sh]
+----
+# Lists the subprojects.
+./gradlew projects
+
+# Runs the tests in every project that has a "test" task.
+./gradlew test
+
+# Runs the tests in one project.
+./gradlew :web:test
+
+# Builds and tests a project, and the projects that it depends on.
+./gradlew :web:buildNeeded
+
+# Builds and tests a project, and the projects that depend on it.
+./gradlew :core:buildDependents
+----
+
+To share configuration, put it in *convention plugins*, usually in an included
+build called `build-logic`. Avoid using `allprojects` and `subprojects`, because
+they make it harder to see how each project is configured.
+
+== Performance
+
+Gradle runs builds in a background process called the *daemon*, so later builds
+start faster. You can use these options to make builds faster.
+
+.gradle.properties
+[source,properties]
+----
+# Runs tasks from different projects at the same time.
+org.gradle.parallel=true
+
+# Reuses task outputs from earlier builds, eg. after switching branches.
+org.gradle.caching=true
+
+# Reuses the result of configuring the build. All plugins need to support it.
+org.gradle.configuration-cache=true
+
+# Sets the daemon's JVM options.
+org.gradle.jvmargs=-Xmx2g
+----
+
+Properties in `~/.gradle/gradle.properties` replace the ones in the project.
+Put your credentials there, or in environment variables, and not in the
+project's files. An environment variable called
+`ORG_GRADLE_PROJECT_<name>` sets a project property.
+
+[source,sh]
+----
+# Shows the daemons that use the same version of Gradle.
+./gradlew --status
+
+# Stops them.
+./gradlew --stop
+----
+
+== Troubleshooting
+
+* *"Unsupported class file major version".* The version of Java that runs Gradle
+  might be too new for that version of Gradle. Use an older version of Java, or
+  upgrade Gradle. Changing the toolchain doesn't change the version of Java that
+  runs Gradle. A plugin that doesn't support your classes' version can also
+  cause this error.
+
+* *"Cannot find a Java installation".* Gradle can't find a JDK that matches the
+  toolchain. Install one, or configure somewhere to download it from. Check the
+  results of `./gradlew -q javaToolchains`. A JRE isn't enough to compile code.
+
+* *"Failed to load JUnit Platform".* Add `junit-platform-launcher` to
+  `testRuntimeOnly`.
+
+* *A dependency has the wrong version.* Use `dependencyInsight` to find out why
+  it was chosen.
+
+* *A task is up to date, but you want to run it again.* Use `--rerun`. If this
+  happens when its files have changed, its inputs might not be declared
+  correctly.

@@ -190,9 +190,11 @@ without installing any third-party libraries.
 
 This section covers tools for building, packaging, and running Java
 applications. It includes the tools that come with the JDK, such as `jar` and
-`jlink`. It will also cover third-party build tools, such as Maven.
+`jlink`. It also covers Maven and Gradle, which are third-party build tools.
 
 * link:./tools/jdk-tools.adoc[JDK tools]
+* link:./tools/maven.adoc[Maven]
+* link:./tools/gradle.adoc[Gradle]
 
 == Preview and newer features
 

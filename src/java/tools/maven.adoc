@@ -1,0 +1,581 @@
+= Java: Maven
+
+Maven builds Java projects and manages their dependencies. You describe the
+project in a file called `pom.xml`, and Maven's plugins do the work. POM stands
+for Project Object Model. These notes are for Maven 3.
+
+Maven runs on the JDK in `JAVA_HOME`, if it's set. Otherwise, it uses the `java`
+command on your `PATH`. Use `mvn -version` to see which version of Java it's
+using.
+
+== Project structure
+
+By default, Maven expects these files and directories. If you follow the
+convention, you don't need to configure them.
+
+[cols="1,2"]
+|===
+| Path | Use
+
+| `pom.xml`
+| Project configuration
+
+| `src/main/java`
+| Source code
+
+| `src/main/resources`
+| Other files to include in the JAR
+
+| `src/test/java`
+| Tests
+
+| `src/test/resources`
+| Other files used by the tests
+
+| `target`
+| Build output, which SHOULD NOT be committed
+|===
+
+== POM
+
+The group ID, artifact ID, and version are the project's *coordinates*. Together
+they identify it in a repository. A version that ends in `-SNAPSHOT` is still in
+development, so its contents can change. Release versions SHOULD NOT change
+after they're published.
+
+.pom.xml
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+      https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.example</groupId>
+  <artifactId>app</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+
+  <properties>
+    <!-- The same as using javac with the "release" option. -->
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <!-- Sets versions, but doesn't add any dependencies. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.junit</groupId>
+        <artifactId>junit-bom</artifactId>
+        <version>6.1.3</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.23.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <version>2.3.232</version>
+      <scope>runtime</scope>
+    </dependency>
+    <!-- The version comes from junit-bom. -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.6.1</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+----
+
+Set the versions of the plugins that you use, including the default ones. If you
+don't, they depend on the version of Maven, and can be very old.
+
+== Lifecycle
+
+A *lifecycle* is a sequence of phases. When you run a phase, Maven runs all the
+phases before it too. These are the main phases of the default lifecycle, in
+order.
+
+[cols="1,3"]
+|===
+| Phase | Use
+
+| `validate`
+| Checks that the project is correct.
+
+| `compile`
+| Compiles the source code.
+
+| `test`
+| Compiles and runs the unit tests.
+
+| `package`
+| Creates the JAR, or other package.
+
+| `integration-test`
+| Runs integration tests, if they're configured.
+
+| `verify`
+| Checks the results of the integration tests, and runs any other checks.
+
+| `install`
+| Copies the package to your local repository.
+
+| `deploy`
+| Uploads the package to a remote repository.
+|===
+
+`clean` is in a separate lifecycle. It deletes the `target` directory.
+
+[source,sh]
+----
+# Builds and checks the project. This is usually the best command to use in CI.
+mvn clean verify
+
+# Makes the project available to other Maven projects on the same computer.
+mvn install
+----
+
+Plugins have *goals*, which do the work. A goal can be bound to a phase, so that
+it runs as part of the lifecycle. You can also run a goal directly, using the
+form `<plugin>:<goal>`, eg. `mvn dependency:tree`.
+
+== Common options
+
+[cols="1,3"]
+|===
+| Option | Use
+
+| `-D<name>=<value>`
+| Sets a property.
+
+| `-P <profile>`
+| Activates a profile. Use `-P '!<profile>'` to deactivate one.
+
+| `-f <file>`
+| Uses a different POM file or project directory.
+
+| `-o`
+| Works offline, using only the local repository.
+
+| `-U`
+| Checks for new snapshots, and retries downloads that failed.
+
+| `-T 1C`
+| Builds modules in parallel, using one thread for each CPU core.
+
+| `-B`
+| Doesn't ask for input. Use it in CI.
+
+| `-ntp`
+| Doesn't show download progress.
+
+| `-q`
+| Shows only errors.
+
+| `-e`
+| Shows stack traces for errors.
+
+| `-X`
+| Shows debug output.
+|===
+
+== Dependencies
+
+A dependency's *scope* controls which classpaths it's on. The default is
+`compile`.
+
+[cols="1,1,1,1,2"]
+|===
+| Scope | Compile | Test | Runtime | Example
+
+| `compile`
+| Yes
+| Yes
+| Yes
+| Most libraries
+
+| `provided`
+| Yes
+| Yes
+| No
+| Servlet API, provided by the server
+
+| `runtime`
+| No
+| Yes
+| Yes
+| JDBC drivers
+
+| `test`
+| No
+| Yes
+| No
+| JUnit
+|===
+
+The `import` scope is different. It's only used in `dependencyManagement`, with
+the `pom` type, to import a *bill of materials (BOM)*. A BOM sets versions of
+related libraries that work together.
+
+Dependencies can have their own dependencies, which are called
+*transitive dependencies*. If there are different versions of the same library,
+Maven uses the one nearest to your project in the dependency tree. This might
+not be the newest version. If they're equally near, it uses the first one. To
+choose a version yourself, add it to `dependencyManagement`, or declare it as a
+direct dependency.
+
+Use an exclusion to remove a transitive dependency. Only do this if it isn't
+needed, or if something else replaces it.
+
+[source,xml]
+----
+<dependency>
+  <groupId>com.example</groupId>
+  <artifactId>library</artifactId>
+  <version>1.0.0</version>
+  <exclusions>
+    <exclusion>
+      <groupId>commons-logging</groupId>
+      <artifactId>commons-logging</artifactId>
+    </exclusion>
+  </exclusions>
+</dependency>
+----
+
+These commands help you to check dependencies.
+
+[source,sh]
+----
+# Shows all the dependencies, including transitive ones.
+mvn dependency:tree
+
+# Shows where dependencies with a specific group ID come from.
+mvn dependency:tree -Dincludes=com.fasterxml.jackson.core
+
+# Finds dependencies that are unused, or used but not declared.
+mvn dependency:analyze
+
+# Finds newer versions of dependencies and plugins. These can include
+# pre-release versions.
+mvn versions:display-dependency-updates
+mvn versions:display-plugin-updates
+----
+
+Check the results of `dependency:analyze` before you remove anything. It
+analyzes compiled classes, so it can't find libraries that are only used at
+runtime, such as JDBC drivers. It can also report libraries like
+`junit-jupiter`, which only add other dependencies.
+
+== Tests
+
+The Surefire plugin runs unit tests in the `test` phase. By default, it looks
+for classes named `Test*`, `*Test`, `*Tests`, or `*TestCase`.
+
+[source,sh]
+----
+# Runs one test class, or one method.
+mvn test -Dtest=MainTest
+mvn test -Dtest=MainTest#adds
+
+# Compiles the tests, but doesn't run them.
+mvn verify -DskipTests -DskipITs
+
+# Doesn't compile or run the tests.
+mvn verify -Dmaven.test.skip=true
+----
+
+The Failsafe plugin runs integration tests. By default, it looks for classes
+named `IT*`, `*IT`, or `*ITCase`. It isn't enabled by default, so add it to
+`build/plugins`.
+
+[source,xml]
+----
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-failsafe-plugin</artifactId>
+  <version>3.6.1</version>
+  <executions>
+    <execution>
+      <goals>
+        <goal>integration-test</goal>
+        <goal>verify</goal>
+      </goals>
+    </execution>
+  </executions>
+</plugin>
+----
+
+Run integration tests with `mvn verify`, not `mvn integration-test`. Failsafe
+doesn't fail the build until the `verify` phase, so that any
+`post-integration-test` goals, such as stopping a server, can run first.
+
+[source,sh]
+----
+# Runs one integration test class, as well as the unit tests.
+mvn verify -Dit.test=MainIT
+
+# Runs the unit tests, but not the integration tests.
+mvn verify -DskipITs
+----
+
+In Failsafe 3.6.1, `-DskipTests` only skips the unit tests. To skip the
+integration tests too, also use `-DskipITs`.
+
+== Running and packaging applications
+
+To run a main class during development, use the Exec plugin. It's not one of
+Maven's own plugins, but you can run it without adding it to the POM.
+
+[source,sh]
+----
+mvn compile exec:java -Dexec.mainClass=com.example.Main -Dexec.args="a b"
+----
+
+By default, a JAR doesn't include its dependencies. Use the Shade plugin to
+create a fat JAR.
+
+[source,xml]
+----
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-shade-plugin</artifactId>
+  <version>3.6.2</version>
+  <executions>
+    <execution>
+      <phase>package</phase>
+      <goals>
+        <goal>shade</goal>
+      </goals>
+      <configuration>
+        <transformers>
+          <!-- Sets the main class. -->
+          <transformer implementation=
+"org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+            <mainClass>com.example.Main</mainClass>
+          </transformer>
+          <!-- Combines service files that have the same name. -->
+          <transformer implementation=
+"org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+        </transformers>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+----
+
+[source,sh]
+----
+mvn clean package
+java -jar target/app-1.0.0-SNAPSHOT.jar
+----
+
+The fat JAR replaces the normal JAR, which is renamed to start with `original-`.
+Shade also creates `dependency-reduced-pom.xml`, which SHOULD NOT be committed.
+For Spring Boot applications, use the Spring Boot plugin instead.
+
+== Multi-module projects
+
+A *multi-module project* builds several related modules together. The root POM
+MUST use the `pom` packaging type. It's often also the parent of the modules, so
+they inherit its configuration, such as its properties and
+`dependencyManagement`.
+
+.pom.xml
+[source,xml]
+----
+<groupId>com.example</groupId>
+<artifactId>parent</artifactId>
+<version>1.0.0-SNAPSHOT</version>
+<packaging>pom</packaging>
+
+<modules>
+  <module>core</module>
+  <module>web</module>
+</modules>
+----
+
+.web/pom.xml
+[source,xml]
+----
+<parent>
+  <groupId>com.example</groupId>
+  <artifactId>parent</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+</parent>
+
+<artifactId>web</artifactId>
+
+<dependencies>
+  <dependency>
+    <groupId>com.example</groupId>
+    <artifactId>core</artifactId>
+    <version>${project.version}</version>
+  </dependency>
+</dependencies>
+----
+
+Maven works out the order to build the modules from their dependencies. Run
+these commands from the root directory.
+
+[source,sh]
+----
+# Builds one module, and the modules that it depends on.
+mvn verify -pl web -am
+
+# Builds one module, and the modules that depend on it.
+mvn verify -pl core -amd
+
+# Builds everything except one module.
+mvn verify -pl '!web'
+
+# Continues a failed build from a specific module.
+mvn verify -rf :web
+----
+
+Plugins and dependencies can be managed in the parent POM. `pluginManagement`
+does for plugins what `dependencyManagement` does for dependencies. It sets
+their versions and configuration, but modules only use the plugins that they
+declare, or that are in the default lifecycle.
+
+== Profiles
+
+A *profile* changes the build when it's active. You can activate it by name, or
+automatically, eg. based on a property, the version of Java, or the operating
+system.
+
+[source,xml]
+----
+<profiles>
+  <profile>
+    <id>fast</id>
+    <activation>
+      <property>
+        <name>fast</name>
+      </property>
+    </activation>
+    <properties>
+      <skipITs>true</skipITs>
+    </properties>
+  </profile>
+</profiles>
+----
+
+[source,sh]
+----
+# Activates the profile by name, or by setting the property.
+mvn verify -P fast
+mvn verify -Dfast
+
+# Shows which profiles are active.
+mvn help:active-profiles -P fast
+----
+
+Avoid using profiles to build a different package for each environment. Build
+it once, and configure it when it runs.
+
+== Repositories and settings
+
+Maven downloads dependencies and plugins from *Maven Central* by default, and
+keeps them in your *local repository*, `~/.m2/repository`. Your own settings,
+such as mirrors and credentials, go in `~/.m2/settings.xml`. Don't put
+credentials in a POM. This example gets them from environment variables.
+
+.~/.m2/settings.xml
+[source,xml]
+----
+<settings>
+  <servers>
+    <server>
+      <!-- MUST match the ID of the repository or mirror. -->
+      <id>company</id>
+      <username>${env.MAVEN_USERNAME}</username>
+      <password>${env.MAVEN_PASSWORD}</password>
+    </server>
+  </servers>
+  <mirrors>
+    <mirror>
+      <id>company</id>
+      <url>https://maven.example.com/repository/public</url>
+      <!-- Uses the mirror instead of Maven Central. -->
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>
+----
+
+Options that everyone needs for a project can go in `.mvn/maven.config`, with
+one on each line. JVM options go in `.mvn/jvm.config`.
+
+== Maven Wrapper
+
+The *Maven Wrapper* downloads and runs a specific version of Maven, so everyone
+uses the same version. You still need to install Java.
+
+[source,sh]
+----
+# Adds the wrapper, or changes the version of Maven that it uses.
+mvn wrapper:wrapper -Dmaven=3.10.2
+
+# Use it instead of mvn. On Windows, use mvnw.cmd.
+./mvnw clean verify
+----
+
+Commit `mvnw`, `mvnw.cmd`, and `.mvn/wrapper/maven-wrapper.properties`. If a
+project has a wrapper, use it instead of `mvn`.
+
+== Troubleshooting
+
+[source,sh]
+----
+# Shows the POM after Maven has applied its defaults, parents, and profiles.
+mvn help:effective-pom
+
+# Shows the settings that Maven is using.
+mvn help:effective-settings
+
+# Shows what a goal does. Add -Ddetail to include its parameters.
+mvn help:describe -Dplugin=compiler -Dgoal=compile
+----
+
+* *"release version 21 not supported".* Maven might be using an older JDK. It
+  might also be using a Java runtime (JRE) that doesn't include the compiler.
+  Run `mvn -version`, and check that the directory it shows contains
+  `bin/javac`. If it doesn't, set `JAVA_HOME` to a JDK that supports that
+  version.
+
+* *"Could not find artifact" or "Could not resolve dependencies".* Check the
+  coordinates, and that the repository is configured. Maven remembers failed
+  downloads, so use `-U` to try again. If the dependency is another of your own
+  projects, run `mvn install` in that project first. If it's a module in the
+  same project, use `-am`.
+
+* *`NoSuchMethodError` at runtime.* This is often caused by using the wrong
+  version of a library. Check the version using `mvn dependency:tree`.

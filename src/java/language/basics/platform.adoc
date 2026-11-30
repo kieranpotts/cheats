@@ -71,8 +71,8 @@ with `jlink` contains a JVM and only the modules it needs.
 == JIT compilation
 
 HotSpot looks for frequently used methods and loops, known as *hot* code, and
-compiles them while the program is running. By default, it uses *tiered
-compilation*, with two compilers.
+compiles them while the program is running. By default, it uses *tiered compilation*,
+with two compilers.
 
 * *C1* compiles code quickly, with fewer optimizations. The compiled code can
   also collect information about how the program runs.
