@@ -1,0 +1,198 @@
+= Java: Text blocks
+
+Text blocks (15) are string literals that can span multiple lines. They're
+useful for embedding other languages in Java code, eg. JSON, SQL, and HTML. Most
+line breaks and double quotes don't need to be escaped.
+
+A text block starts and ends with three double quotes. The content MUST start on
+the line after the opening delimiter, so a text block can't be written on a
+single line.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    /* Previously: */
+    String oldJson = "{\n" +
+      "  \"name\": \"Alice\"\n" +
+      "}\n";
+
+    /* From Java 15: */
+    String json = """
+        {
+          "name": "Alice"
+        }
+        """;
+
+    System.out.println(json.equals(oldJson)); // true
+
+    /* Text blocks are constant expressions, like other string literals. So, they
+    are added to the string pool, too. */
+    System.out.println(json == oldJson); // true
+
+    /* Compile-time error: the content MUST start on a new line. */
+    // String invalid = """Hello""";
+  }
+}
+----
+
+A text block creates a normal `String` object, so you can use it anywhere that
+you can use a string.
+
+The compiler processes the content of a text block in this order.
+
+1. It converts all line breaks to `\n`, whatever line endings the source file
+   uses.
+
+2. It removes incidental whitespace, ie. the indentation that is there only to
+   line up with the surrounding code. It also removes whitespace from the end of
+   every line.
+
+3. It interprets escape sequences. This happens last, so whitespace that is
+   added by escape sequences, eg. `\t`, is not removed.
+
+== Indentation
+
+To work out how much indentation to remove, the compiler finds the line with the
+least indentation. It then removes that amount from every line. Blank lines are
+ignored, except for the last line if it contains only the closing delimiter.
+That line always counts.
+
+So, the position of the closing delimiter controls both the indentation and
+whether the string ends with a line break.
+
+* *Lined up with the content.* All the shared indentation is removed, and the
+  string ends with a line break.
+
+* *To the left of the content.* The content keeps the extra indentation, and the
+  string ends with a line break.
+
+* *To the right of the content.* This is the same as lining it up with the
+  content, because the content has the least indentation.
+
+* *On the last line of the content.* The string doesn't end with a line break.
+  The delimiter's position has no effect on the indentation.
+
+In the following example, the spaces are replaced with dots to make them
+visible.
+
+[source,java]
+----
+class Demo {
+  static void print(String text) {
+    System.out.println(text.replace(" ", ".").replace("\n", "|"));
+  }
+
+  public static void main(String[] args) {
+    print("""
+        one
+          two
+        """); // "one|..two|"
+
+    print("""
+        one
+          two
+      """); // "..one|....two|"
+
+    print("""
+        one
+          two
+            """); // "one|..two|"
+
+    print("""
+        one
+          two"""); // "one|..two"
+  }
+}
+----
+
+Don't mix tabs and spaces in the indentation. Each tab counts as a single
+character, however wide it looks in your editor.
+
+== Escape sequences
+
+Text blocks support all the usual escape sequences. The following ones are
+especially useful.
+
+* *Line continuation.* A `\` at the end of a line joins it to the next line.
+  This is useful for splitting up a long line in the source code. It works only
+  in text blocks. The backslash MUST be the last character on the line.
+
+* *Space.* `\s` is a space. Whitespace is removed from the end of each line
+  before escape sequences are interpreted, so `\s` is kept, along with any
+  spaces before it. It was added in Java 15, too, but it also works in normal
+  string literals.
+
+* *Double quotes.* To include three double quotes in a row, escape at least one
+  of them. If the content ends with a double quote just before the closing
+  delimiter, escape that one, too.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    String sentence = """
+        This is a single line, \
+        split over two lines of code.""";
+    System.out.println(sentence);
+    // "This is a single line, split over two lines of code."
+
+    /* Every line is six characters long. */
+    String colors = """
+        red  \s
+        green\s
+        blue \s
+        """;
+    colors.lines().forEach(line -> System.out.println(line.length())); // 6, 6, 6
+
+    String quotes = """
+        Text blocks start with \""" and they can contain "quotes\"""";
+    System.out.println(quotes);
+    // Text blocks start with """ and they can contain "quotes"
+  }
+}
+----
+
+Backslashes still need to be escaped, eg. in regular expressions and Windows
+file paths. Text blocks are not raw strings.
+
+== Inserting values
+
+Java 21 doesn't have string interpolation as a standard feature. To insert
+values into a text block, use the `formatted()` method (15). It works the same
+way as `String.format()`.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    String message = """
+        Dear %s,
+        You have %d new messages.
+        """.formatted("Alice", 3);
+
+    System.out.print(message);
+    // Dear Alice,
+    // You have 3 new messages.
+  }
+}
+----
+
+[WARNING]
+====
+Don't use string formatting to insert untrusted values into SQL, HTML, or other
+code. This can cause injection vulnerabilities. Use a safe alternative, eg. a
+`PreparedStatement` for SQL.
+====
+
+== Related methods
+
+Two methods do the same processing for strings that are created at runtime, eg.
+text that is read from a file. Both were added in Java 15.
+
+* `stripIndent()` converts line breaks to `\n` and removes incidental
+  whitespace.
+
+* `translateEscapes()` interprets escape sequences, except for Unicode escapes
+  such as `\u0041`. The compiler handles Unicode escapes separately, before
+  anything else.

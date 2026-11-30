@@ -71,8 +71,8 @@ This excludes examples clearly meant to fail. The errors were reproduced with mi
 - [x] **[sealed-classes.adoc:6-7](oop/sealed-classes.adoc#L6-L7), [15](oop/sealed-classes.adoc#L15), [27](oop/sealed-classes.adoc#L27):** abstract classes don't have to be extended, and `permits` isn't always required. The comment should say `C` can be extended by `F`. Records can implement sealed interfaces without a modifier because they're implicitly final (see also [lines 49-57](oop/sealed-classes.adoc#L49-L57)).
 - [x] **[interfaces.adoc:5](oop/interfaces.adoc#L5), [19](oop/interfaces.adoc#L19), [41-42](oop/interfaces.adoc#L41-L42):** the three "types" are informal categories. Not all interface methods are abstract, public, or required in implementing classes.
 - [x] **[inner-classes.adoc:36](oop/inner-classes.adoc#L36), [50](oop/inner-classes.adoc#L50):** "static inner class" should be "static nested class".
-- [x] **[functional-interfaces.adoc:31](oop/functional-interfaces.adoc#L31):** the example is specifically an *anonymous* class.
-- [x] **[lambda-expressions.adoc:38](oop/lambda-expressions.adoc#L38), [62](oop/lambda-expressions.adoc#L62):** lambdas aren't just shorthand for anonymous classes; `this` and scope work differently. The optional parentheses go around the parameter.
+- [x] **[functional-interfaces.adoc:31](functional/functional-interfaces.adoc#L31):** the example is specifically an *anonymous* class.
+- [x] **[lambda-expressions.adoc:38](functional/lambda-expressions.adoc#L38), [62](functional/lambda-expressions.adoc#L62):** lambdas aren't just shorthand for anonymous classes; `this` and scope work differently. The optional parentheses go around the parameter.
 - [x] **[access-modifiers.adoc:6](oop/access-modifiers.adoc#L6):** this applies only to top-level classes. Across modules, `public` types also need an exported package and module readability.
 - [x] **[enums.adoc:10](structs/enums.adoc#L10), [46-52](structs/enums.adoc#L46-L52), [86](structs/enums.adoc#L86):** enums directly extend `java.lang.Enum`. Avoid setters, because constants are shared across the program. Java 21 also allows `case Status.Running`.
 - [x] **[platform.adoc:5](basics/platform.adoc#L5), [27](basics/platform.adoc#L27):** mention JIT compilation. The nested JRE diagram is dated: modern JDKs are modular, and many vendors no longer ship a separate JRE. `jlink` can build custom runtimes.
@@ -91,13 +91,13 @@ This excludes examples clearly meant to fail. The errors were reproduced with mi
 
 ## Phase 2: Add the highest-priority language features
 
-- [ ] **Generics:** only collection usage and `<>` are covered. Add generic classes, methods, and constructors, bounds, wildcards (PECS: producer `extends`, consumer `super`), invariance, type erasure, raw types, heap pollution, and `@SafeVarargs`.
-- [ ] **Pattern matching:** `instanceof` isn't covered at all. Add its classic form, type patterns (16), and pattern scope.
-- [ ] **Record patterns (21):** nested deconstruction, and `var` or generic inference inside patterns.
-- [ ] **Pattern matching for `switch` (21):** type patterns, `when` guards, `case null`, `case null, default`, dominance, exhaustiveness, `MatchException`, and qualified enum constants. Include a sealed types + records example.
-- [ ] **Text blocks (15):** indentation rules, `\` line continuation, and `\s`.
-- [ ] **Method references:** all four kinds: static, bound instance, unbound instance, and constructor (including array constructors).
-- [ ] **Reorganize:** move lambdas and functional interfaces into a "Functional programming" section, alongside method references.
+- [x] **Generics:** only collection usage and `<>` are covered. Add generic classes, methods, and constructors, bounds, wildcards (PECS: producer `extends`, consumer `super`), invariance, type erasure, raw types, heap pollution, and `@SafeVarargs`.
+- [x] **Pattern matching:** `instanceof` isn't covered at all. Add its classic form, type patterns (16), and pattern scope.
+- [x] **Record patterns (21):** nested deconstruction, and `var` or generic inference inside patterns.
+- [x] **Pattern matching for `switch` (21):** type patterns, `when` guards, `case null`, `case null, default`, dominance, exhaustiveness, `MatchException`, and qualified enum constants. Include a sealed types + records example.
+- [x] **Text blocks (15):** indentation rules, `\` line continuation, and `\s`.
+- [x] **Method references:** all four kinds: static, bound instance, unbound instance, and constructor (including array constructors).
+- [x] **Reorganize:** move lambdas and functional interfaces into a "Functional programming" section, alongside method references.
 
 ## Phase 3: Complete the core language
 
@@ -129,7 +129,7 @@ This excludes examples clearly meant to fail. The errors were reproduced with mi
 - [ ] **[Abstract classes](oop/abstract-classes.adoc):** constructors, state, and abstract class vs. interface.
 - [ ] **[Overriding](oop/method-overriding.adoc):** covariant return types, access and checked exception rules, and why static and private methods can't be overridden.
 - [ ] **[`final`](oop/final.adoc):** parameters, blank final fields, effectively final variables, compile-time constants, and why a final reference doesn't make its object immutable.
-- [ ] **[Lambdas](oop/lambda-expressions.adoc):** capture, the meaning of `this`, target typing, checked exceptions, and intersection casts.
+- [ ] **[Lambdas](functional/lambda-expressions.adoc):** capture, the meaning of `this`, target typing, checked exceptions, and intersection casts.
 - [ ] **[Enums](structs/enums.adoc):** constant-specific bodies, abstract methods, interfaces, `valueOf()`, and implicit `final`/`sealed` rules.
 - [ ] **[Records](structs/record-classes.adoc):** shallow immutability, defensive copies, accessor overrides, static members, generic records, annotations on components, and restrictions (no extra instance fields or `extends`).
 - [ ] **[Sealed types](oop/sealed-classes.adoc):** optional `permits` in the same source file, same-module/package rules, record and enum implementations, and exhaustiveness.

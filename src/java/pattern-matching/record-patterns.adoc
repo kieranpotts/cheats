@@ -1,0 +1,162 @@
+= Java: Record patterns
+
+Record patterns (21) check whether an object is an instance of a record class
+and, if it is, extract the values of its components. This is called
+*deconstruction*. You can use record patterns with `instanceof` and `switch`.
+
+[source,java]
+----
+record Point(int x, int y) {}
+
+class Demo {
+  public static void main(String[] args) {
+    Object obj = new Point(3, 4);
+
+    /* Using a type pattern: */
+    if (obj instanceof Point p) {
+      System.out.println(p.x() + p.y()); // 7
+    }
+
+    /* Using a record pattern: */
+    if (obj instanceof Point(int x, int y)) {
+      System.out.println(x + y); // 7
+    }
+  }
+}
+----
+
+A record pattern contains one pattern for each of the record's components, in
+the same order. The names of the pattern variables don't have to match the names
+of the components. The values are read by calling the record's accessor methods.
+The variables follow the same xref:./instanceof.adoc#pattern-scope[scope rules]
+as those in type patterns.
+
+== Nested patterns
+
+Record patterns can be nested. The whole pattern matches only if all of its
+nested patterns match, so you can check the types of the components, too.
+
+[source,java]
+----
+record Point(int x, int y) {}
+record Line(Point start, Point end) {}
+record Message(String sender, Object content) {}
+
+class Demo {
+  public static void main(String[] args) {
+    Object line = new Line(new Point(0, 1), new Point(5, 6));
+
+    if (line instanceof Line(Point(int x1, int y1), Point(int x2, int y2))) {
+      System.out.println((x2 - x1) + ", " + (y2 - y1)); // "5, 5"
+    }
+
+    /* You don't have to deconstruct every component. */
+    if (line instanceof Line(Point start, Point(int x, int y))) {
+      System.out.println(start + " to " + x); // "Point[x=0, y=1] to 5"
+    }
+
+    /* This matches only if the content is a String. */
+    Object message = new Message("Alice", "Hello");
+    if (message instanceof Message(String sender, String text)) {
+      System.out.println(sender + ": " + text); // "Alice: Hello"
+    }
+  }
+}
+----
+
+== Type inference
+
+You can use `var` in place of a component's type. The compiler infers the type
+from the record's declaration. You can't use `var` at the top level of a
+pattern, eg. `obj instanceof var x`.
+
+If the record is generic, you can leave out its type arguments. The compiler
+infers them from the type of the value that is being matched. This works in
+nested patterns, too.
+
+[source,java]
+----
+record Box<T>(T value) {}
+
+class Demo {
+  static int length(Box<Box<String>> box) {
+    /* This is inferred to be `Box<Box<String>>(Box<String>(String text))`. */
+    if (box instanceof Box(Box(var text))) {
+      return text.length();
+    }
+    return -1;
+  }
+
+  public static void main(String[] args) {
+    System.out.println(length(new Box<>(new Box<>("Hello")))); // 5
+  }
+}
+----
+
+== Null values
+
+A record pattern never matches null. This includes nested record patterns, so a
+record pattern never tries to read the components of null.
+
+If a nested type pattern would match every non-null value of the component's
+type, it also matches null. This is called an *unconditional* pattern, and it
+includes every nested `var` pattern. So, the pattern variable might be null.
+
+[source,java]
+----
+record Point(int x, int y) {}
+record Line(Point start, Point end) {}
+record Message(String sender, Object content) {}
+
+class Demo {
+  public static void main(String[] args) {
+    Object line = new Line(null, new Point(5, 6));
+
+    /* `Point start` is unconditional, so it matches null. */
+    System.out.println(line instanceof Line(Point start, Point end)); // true
+    System.out.println(line instanceof Line(var start, var end)); // true
+
+    /* A nested record pattern doesn't match null. */
+    System.out.println(line instanceof Line(Point(int x, int y), Point end)); // false
+
+    /* `String text` isn't unconditional, because the component's type is Object.
+    So, it doesn't match null. */
+    Object message = new Message("Alice", null);
+    System.out.println(message instanceof Message(String sender, String text)); // false
+  }
+}
+----
+
+== Limitations
+
+The following are not allowed in Java 21.
+
+[source,java]
+----
+record Point(int x, int y) {}
+
+class Demo {
+  static void print(Object obj) {
+    /* Compile-time error: there MUST be a pattern for every component. */
+    // if (obj instanceof Point(int x)) {}
+
+    /* Compile-time error: a primitive type MUST match exactly. Values are not
+    widened or boxed. */
+    // if (obj instanceof Point(long x, long y)) {}
+
+    /* Compile-time error: a record pattern can't have its own variable. This was
+    allowed in the Java 19 preview, but it was removed in Java 20. */
+    // if (obj instanceof Point(int x, int y) point) {}
+
+    /* Compile-time error: unnamed patterns are a preview feature in Java 21. They
+    became final in Java 22. */
+    // if (obj instanceof Point(int x, _)) {}
+  }
+}
+----
+
+Record patterns can't be used in the header of a `for` loop, either. This was
+allowed in the Java 20 preview, but it was removed in Java 21.
+
+If an accessor method throws an exception while a record pattern is being
+matched, a `MatchException` is thrown. The original exception is its cause.

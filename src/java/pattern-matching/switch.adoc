@@ -1,0 +1,348 @@
+= Java: Pattern matching for switch
+
+Since Java 21, `case` labels can contain patterns as well as constants. This
+works in both `switch` statements and `switch` expressions. You can use
+xref:./instanceof.adoc#type-patterns[type patterns] and
+xref:./record-patterns.adoc[record patterns].
+
+The value being tested is called the *selector*. With patterns, it can be any
+reference type. In Java 21, it still can't be a `long`, `float`, `double`, or
+`boolean`.
+
+[source,java]
+----
+class Demo {
+  static String describe(Object obj) {
+    return switch (obj) {
+      case Integer i -> "Integer " + i;
+      case String s -> "String of length " + s.length();
+      case int[] array -> "Array of length " + array.length;
+      default -> "Something else";
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe(42)); // "Integer 42"
+    System.out.println(describe("Hello")); // "String of length 5"
+    System.out.println(describe(new int[3])); // "Array of length 3"
+    System.out.println(describe(4.2)); // "Something else"
+  }
+}
+----
+
+A pattern variable is in scope in its guard, if it has one, and in the code for
+its `case`. So, the following are compile-time errors.
+
+* Declaring pattern variables in more than one pattern in the same label, eg.
+  `case Integer i, String s`.
+
+* Falling through to a label that declares pattern variables. This can happen
+  only with the colon syntax. The arrow syntax never falls through.
+
+== Guards
+
+A *guard* adds a condition to a pattern. It's written after the pattern, using
+the `when` keyword. The `case` is selected only if the pattern matches and the
+guard is true. Otherwise, the `switch` moves on to the next label.
+
+[source,java]
+----
+class Demo {
+  static String describe(Object obj) {
+    return switch (obj) {
+      case String s when s.isEmpty() -> "Empty string";
+      case String s when s.length() > 5 -> "Long string";
+      case String s -> "Short string";
+      default -> "Not a string";
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe("")); // "Empty string"
+    System.out.println(describe("Hello, world")); // "Long string"
+    System.out.println(describe("Hello")); // "Short string"
+  }
+}
+----
+
+Guards follow these rules.
+
+* Only patterns can have guards. Constants can't.
+
+* Local variables from outside the guard MUST be final or effectively final.
+
+* A guard can't be a constant expression that is `false`.
+
+* If a guard throws an exception, the `switch` throws the same exception.
+
+`when` is a contextual keyword, so it can still be used as a name elsewhere.
+
+== Handling null
+
+By default, if the selector is null, the `switch` throws a
+`NullPointerException`. This is true even if there is a `default` label, or a
+pattern that matches everything, eg. `case Object o`. To handle null, add a
+`case null` label (21).
+
+`case null` can be combined with `default`, in that order. It can't be combined
+with anything else. Use `case null, default` to treat null like any other value
+that isn't matched.
+
+[source,java]
+----
+class Demo {
+  static String describe(String s) {
+    return switch (s) {
+      case null -> "Null";
+      case "a", "b" -> "A or B";
+      default -> "Something else";
+    };
+  }
+
+  static boolean isYes(String s) {
+    return switch (s) {
+      case "y", "yes" -> true;
+      case null, default -> false;
+    };
+  }
+
+  static int length(Object obj) {
+    return switch (obj) {
+      case String s -> s.length();
+      default -> -1;
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe(null)); // "Null"
+    System.out.println(isYes(null)); // false
+
+    try {
+      length(null);
+    } catch (NullPointerException e) {
+      System.out.println("No `case null` label");
+    }
+  }
+}
+----
+
+== Dominance
+
+More than one pattern can match the same value. The first match is selected, so
+the order matters. A label *dominates* a later label if it matches everything
+that the later label matches. The later label could never be selected, so this
+is a compile-time error.
+
+* An unguarded type pattern dominates later patterns for the same type or its
+  subtypes, whether or not the later patterns have guards. This includes record
+  patterns, eg. `case Point p` dominates `case Point(int x, int y)`.
+
+* An unguarded type pattern also dominates later constants of a matching type.
+  For example, `case Integer i` dominates `case 1`.
+
+* A record pattern doesn't dominate a type pattern. So, `case Point p` can come
+  after `case Point(int x, int y)`.
+
+* A guarded pattern doesn't dominate later patterns or constants, unless its
+  guard is a constant expression that is `true`. But it's still checked first.
+  If `case Integer i when i > 0` comes before `case 1`, the value 1 selects the
+  guarded pattern.
+
+* A pattern or `case null` can't come after `default`.
+
+[source,java]
+----
+class Demo {
+  static String describe(Object obj) {
+    return switch (obj) {
+      case String s -> "String";
+      case CharSequence cs -> "Other character sequence";
+
+      /* Compile-time error: `CharSequence cs` dominates this label. */
+      // case StringBuilder sb -> "String builder";
+
+      default -> "Something else";
+    };
+  }
+
+  static String describeNumber(Integer number) {
+    return switch (number) {
+      case 0 -> "Zero";
+      case Integer i when i > 0 -> "Positive";
+      case Integer i -> "Negative";
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe("Hello")); // "String"
+    System.out.println(describe(new StringBuilder())); // "Other character sequence"
+    System.out.println(describeNumber(-1)); // "Negative"
+  }
+}
+----
+
+As a general rule, put the labels in this order.
+
+1. Constants, and `case null` if it's on its own.
+
+2. Guarded patterns.
+
+3. Unguarded patterns, with subtypes before their supertypes, and record
+   patterns before type patterns for the same type.
+
+4. `default`, or `case null, default`.
+
+== Exhaustiveness
+
+A `switch` is *exhaustive* if its labels cover every possible value of the
+selector, apart from null. The compiler checks this in the following cases.
+
+* All `switch` expressions.
+
+* `switch` statements that use patterns or `case null`.
+
+* `switch` statements with a selector type that wasn't allowed before Java 21,
+  ie. anything except `char`, `byte`, `short`, `int`, their wrapper classes,
+  `String`, and enums.
+
+Other `switch` statements don't have to be exhaustive. If nothing matches, they
+do nothing.
+
+Any of the following makes a `switch` exhaustive.
+
+* A `default` label.
+
+* An unguarded pattern that matches every value of the selector's type. This
+  can't be combined with `default`.
+
+* Labels that cover all the permitted subtypes of a sealed type, or all the
+  constants of an enum. Combinations of nested record patterns are checked, too.
+
+Labels with guards don't count, unless the guard is a constant expression that
+is `true`.
+
+For sealed types and enums, avoid adding `default` if you can list all the
+cases. If someone then adds a new subtype or constant, the compiler reports each
+exhaustive `switch` that needs to be updated. With `default`, the new case would
+be handled without any warning.
+
+== Sealed types and records
+
+Sealed types, records, and pattern matching work well together. The sealed type
+defines a fixed set of alternatives, and the records hold the data for each one.
+A `switch` can then handle each alternative, and the compiler checks that none
+are missing. This style is called *data-oriented programming*.
+
+[source,java]
+----
+sealed interface Expr {}
+record Num(double value) implements Expr {}
+record Neg(Expr expr) implements Expr {}
+record Add(Expr left, Expr right) implements Expr {}
+record Mul(Expr left, Expr right) implements Expr {}
+
+class Demo {
+  /* No `default` is needed, because all the subtypes of `Expr` are covered. */
+  static double evaluate(Expr expr) {
+    return switch (expr) {
+      case Num(var value) -> value;
+      case Neg(var e) -> -evaluate(e);
+      case Add(var left, var right) -> evaluate(left) + evaluate(right);
+      case Mul(var left, var right) -> evaluate(left) * evaluate(right);
+    };
+  }
+
+  /* Nested patterns and guards can be used to match special cases. */
+  static Expr simplify(Expr expr) {
+    return switch (expr) {
+      case Neg(Neg(var e)) -> simplify(e);
+      case Mul(Num(var value), var right) when value == 1 -> simplify(right);
+      case Num n -> n;
+      case Neg(var e) -> new Neg(simplify(e));
+      case Add(var left, var right) -> new Add(simplify(left), simplify(right));
+      case Mul(var left, var right) -> new Mul(simplify(left), simplify(right));
+    };
+  }
+
+  public static void main(String[] args) {
+    Expr expr = new Add(new Num(2), new Mul(new Num(1), new Num(3)));
+    System.out.println(evaluate(expr)); // 5.0
+    System.out.println(simplify(expr));
+    // "Add[left=Num[value=2.0], right=Num[value=3.0]]"
+  }
+}
+----
+
+== Qualified enum constants
+
+Since Java 21, the names of enum constants in `case` labels can be qualified,
+eg. `case Suit.HEARTS`. If the selector's type is an enum, this is optional.
+It's required if the selector has another type, such as a sealed interface that
+the enum implements.
+
+[source,java]
+----
+sealed interface Card {}
+enum Suit implements Card { CLUBS, DIAMONDS, HEARTS, SPADES }
+record Trump(int number) implements Card {}
+
+class Demo {
+  static String describe(Card card) {
+    return switch (card) {
+      case Suit.CLUBS, Suit.SPADES -> "Black";
+      case Suit.DIAMONDS, Suit.HEARTS -> "Red";
+      case Trump(int number) -> "Trump " + number;
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe(Suit.HEARTS)); // "Red"
+    System.out.println(describe(new Trump(7))); // "Trump 7"
+  }
+}
+----
+
+== MatchException
+
+A `switch` that the compiler accepts as exhaustive can still receive a value
+that it doesn't handle. In the following cases, it throws a `MatchException`
+(21), which is an unchecked exception.
+
+* A new subtype was added to a sealed type, or a new constant was added to an
+  enum, but the code that contains the `switch` wasn't recompiled. Before Java
+  21, `switch` expressions that used enums threw an
+  `IncompatibleClassChangeError` instead.
+
+* A record has a null component that none of the nested patterns match, as in
+  the following example. Exhaustiveness checks ignore null components.
+
+It is also thrown if a record's accessor method throws an exception while a
+record pattern is being matched. This can happen whether or not the `switch` is
+exhaustive.
+
+[source,java]
+----
+sealed interface Shape {}
+record Circle(double radius) implements Shape {}
+record Square(double side) implements Shape {}
+record Box(Shape shape) {}
+
+class Demo {
+  static String describe(Box box) {
+    return switch (box) {
+      case Box(Circle c) -> "Circle";
+      case Box(Square s) -> "Square";
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe(new Box(new Circle(1)))); // "Circle"
+
+    try {
+      describe(new Box(null));
+    } catch (MatchException e) {
+      System.out.println("No match for a null component");
+    }
+  }
+}
+----

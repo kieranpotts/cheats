@@ -1,0 +1,565 @@
+= Java: Generics
+
+Generics were introduced in Java 5. They allow classes, interfaces, methods, and
+constructors to take types as parameters. The compiler can then check that the
+types are used consistently. Mistakes become compile-time errors, instead of a
+`ClassCastException` at runtime, and most casts are no longer needed.
+
+A *type parameter* is the placeholder in a declaration, eg. the `T` in
+`class Box<T>`. A *type argument* is the type that replaces it, eg. the `String`
+in `Box<String>`. `Box<String>` is called a *parameterized type*.
+
+Type arguments MUST be reference types. Use wrapper classes in place of
+primitive types, eg. `List<Integer>` and not `List<int>`.
+
+By convention, type parameters have single-letter names.
+
+* `T`: type
+* `E`: element of a collection
+* `K` and `V`: key and value
+* `N`: number
+* `R`: return type
+
+== Generic classes and interfaces
+
+Type parameters are declared after the name of the class or interface. Records
+can be generic, too, but enums can't.
+
+[source,java]
+----
+interface Container<T> {
+  T get();
+}
+
+class Box<T> implements Container<T> {
+  private T value;
+
+  Box(T value) {
+    this.value = value;
+  }
+
+  @Override
+  public T get() {
+    return value;
+  }
+
+  public void set(T value) {
+    this.value = value;
+  }
+
+  /* Compile-time error: static members are shared by every Box, so they can't
+  use the type parameters of the class. */
+  // static T defaultValue;
+}
+
+record Pair<A, B>(A first, B second) {}
+
+class Demo {
+  public static void main(String[] args) {
+    /* The diamond operator `<>` (7) tells the compiler to infer the type
+    argument. */
+    Box<String> box = new Box<>("Hello");
+
+    /* No cast is needed. */
+    String value = box.get();
+    System.out.println(value); // "Hello"
+
+    /* Compile-time error: an int can't be converted to a String. */
+    // box.set(42);
+
+    Pair<String, Integer> pair = new Pair<>("Alice", 30);
+    System.out.println(pair.first() + " is " + pair.second()); // "Alice is 30"
+  }
+}
+----
+
+== Generic methods
+
+A generic method declares its own type parameters, before its return type. Its
+class doesn't have to be generic. Static methods can be generic, too.
+
+[source,java]
+----
+import java.util.List;
+
+class Lists {
+  static <T> T last(List<T> list) {
+    return list.get(list.size() - 1);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    /* The compiler infers that `T` is `String`. */
+    String last = Lists.last(List.of("a", "b", "c"));
+    System.out.println(last); // "c"
+
+    /* You can also give the type argument explicitly. This is rarely needed. */
+    Integer lastNumber = Lists.<Integer>last(List.of(1, 2, 3));
+    System.out.println(lastNumber); // 3
+  }
+}
+----
+
+== Generic constructors
+
+Constructors can declare their own type parameters, whether or not the class is
+generic. In the following example, the type parameter requires both arguments to
+be the same type of number. The type isn't needed after the object has been
+created, so the class itself isn't generic.
+
+[source,java]
+----
+class Range {
+  final double min;
+  final double max;
+
+  <N extends Number & Comparable<N>> Range(N a, N b) {
+    boolean ordered = a.compareTo(b) <= 0;
+    this.min = (ordered ? a : b).doubleValue();
+    this.max = (ordered ? b : a).doubleValue();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Range range = new Range(5, 2);
+    System.out.println(range.min + " to " + range.max); // "2.0 to 5.0"
+
+    /* An explicit type argument goes between `new` and the class name. */
+    Range range2 = new <Double>Range(1.5, 0.5);
+    System.out.println(range2.min + " to " + range2.max); // "0.5 to 1.5"
+
+    /* Compile-time error: Integer and Double can't be compared. */
+    // new Range(5, 2.5);
+  }
+}
+----
+
+== Bounded type parameters
+
+A bound restricts which types can be used as type arguments. It also allows you
+to use the bound's methods. The `extends` keyword is used for both classes and
+interfaces.
+
+A type parameter can have more than one bound, separated by `&`. At most one of
+the bounds can be a class, and it MUST come first. Type parameters can't have
+`super` bounds. Only wildcards can.
+
+[source,java]
+----
+import java.util.List;
+
+class Numbers {
+  /* `doubleValue()` can be called because `T` is always a `Number`. */
+  static <T extends Number> double sum(List<T> numbers) {
+    double total = 0;
+    for (T number : numbers) {
+      total += number.doubleValue();
+    }
+    return total;
+  }
+
+  /* Multiple bounds. `T` MUST be a `Number` that can be compared to itself. */
+  static <T extends Number & Comparable<T>> T larger(T a, T b) {
+    return a.compareTo(b) >= 0 ? a : b;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Numbers.sum(List.of(1, 2, 3))); // 6.0
+    System.out.println(Numbers.larger(3, 7)); // 7
+
+    /* Compile-time error: String isn't a subtype of Number. */
+    // Numbers.sum(List.of("a", "b"));
+  }
+}
+----
+
+== Invariance
+
+Generic types are *invariant*. `Integer` is a subtype of `Number`, but
+`List<Integer>` is not a subtype of `List<Number>`. If it were, you could use
+the `List<Number>` to add a `Double` to a list of integers.
+
+The generic type itself can still vary, as long as the type argument stays the
+same. `ArrayList<Integer>` is a subtype of `List<Integer>`.
+
+By contrast, arrays are *covariant*. `Integer[]` is a subtype of `Number[]`, so
+the same mistake isn't detected until runtime.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    ArrayList<Integer> integers = new ArrayList<>();
+    List<Integer> list = integers;
+
+    /* Compile-time error: List<Integer> isn't a List<Number>. */
+    // List<Number> numbers = list;
+
+    Number[] array = new Integer[1];
+    try {
+      array[0] = 3.14;
+    } catch (ArrayStoreException e) {
+      System.out.println(e); // "java.lang.ArrayStoreException: java.lang.Double"
+    }
+  }
+}
+----
+
+== Wildcards
+
+A wildcard (`?`) is a type argument that stands for an unknown type. Wildcards
+make APIs more flexible, because they relax the invariance rule.
+
+[cols="1,2,2"]
+|===
+| Wildcard | Accepts | Use
+
+| `List<?>`
+| A list of any type.
+| Read elements as `Object`. You can't add anything except `null`.
+
+| `List<? extends Number>`
+| A list of `Number`, or of any subtype of `Number`.
+| Read elements as `Number`. You can't add anything except `null`.
+
+| `List<? super Integer>`
+| A list of `Integer`, or of any supertype of `Integer`.
+| Add `Integer` objects. You can only read elements as `Object`.
+|===
+
+To choose between them, remember *PECS*: producer `extends`, consumer `super`.
+
+* If a parameter produces values that your code reads, use `? extends T`.
+
+* If a parameter consumes values that your code writes, use `? super T`.
+
+* If your code both reads values as `T` and writes `T` values, use `T` without a
+  wildcard.
+
+Producers and consumers are defined from the point of view of the parameter, not
+of the method. In the following example, `source` produces values and `target`
+consumes them.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Lists {
+  static <T> void copy(List<? extends T> source, List<? super T> target) {
+    for (T item : source) {
+      target.add(item);
+    }
+
+    /* Compile-time error: the list might be of a subtype of T. */
+    // source.add(source.get(0));
+
+    /* Compile-time error: the list might be of a supertype of T. */
+    // T item = target.get(0);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> integers = List.of(1, 2, 3);
+    List<Object> objects = new ArrayList<>();
+
+    Lists.<Number>copy(integers, objects);
+    System.out.println(objects); // "[1, 2, 3]"
+  }
+}
+----
+
+A `Comparable` or `Comparator` is always a consumer, so prefer
+`Comparable<? super T>` to `Comparable<T>`. This supports types that inherit
+their `compareTo()` method from a parent class.
+
+Avoid wildcards in return types, because they force the calling code to deal
+with them, too.
+
+=== Wildcard capture
+
+Each time you use a value that has a wildcard type, the compiler gives the
+unknown type a temporary name. This is called *wildcard capture*, and it's why
+error messages mention types such as `CAP#1`. The compiler can't tell that two
+captures are the same type. If you need to refer to the type, capture it as a
+type parameter by calling a generic helper method.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Lists {
+  static void swapFirstTwo(List<?> list) {
+    /* Compile-time error: the two uses of `list` are captured separately. */
+    // list.set(0, list.get(1));
+
+    swapHelper(list);
+  }
+
+  private static <T> void swapHelper(List<T> list) {
+    T first = list.get(0);
+    list.set(0, list.get(1));
+    list.set(1, first);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> letters = new ArrayList<>(List.of("a", "b", "c"));
+    Lists.swapFirstTwo(letters);
+    System.out.println(letters); // "[b, a, c]"
+  }
+}
+----
+
+[#type-erasure]
+== Type erasure
+
+Generics are mostly a compile-time feature. After checking the types, the
+compiler does the following. This process is called *type erasure*.
+
+* It replaces each type parameter with its first bound, or with `Object` if it
+  has no bounds. Type arguments are removed, so `List<String>` becomes `List`.
+
+* It adds casts where they're needed, eg. when a `String` is read from a
+  `List<String>`.
+
+* It generates *bridge methods* where they're needed, so that overriding still
+  works after erasure.
+
+So, an object doesn't know its type arguments at runtime. But declarations do
+keep their generic types in the class file. Reflection can read the generic
+types of fields, methods, and superclasses.
+
+A type that is fully known at runtime is called a *reifiable type*. Examples
+include `String`, `int[]`, `List`, and `List<?>`. `T` and `List<String>` are not
+reifiable, which leads to the following restrictions.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+class Erasure<T> {
+  /* Compile-time error: the type of T isn't known at runtime. */
+  // T value = new T();
+
+  /* Compile-time error: generic array creation. */
+  // T[] array = new T[10];
+
+  /* Compile-time error: generic array creation. */
+  // List<String>[] lists = new List<String>[10];
+
+  /* Allowed, because `List<?>` is reifiable. */
+  List<?>[] wildcardLists = new List<?>[10];
+
+  /* Compile-time error: there is only one class object, `List.class`. */
+  // Class<?> type = List<String>.class;
+
+  /* Compile-time error: an Object can't be safely cast to List<String>. */
+  // boolean isStrings(Object obj) { return obj instanceof List<String>; }
+
+  void print(List<String> strings) {}
+
+  /* Compile-time error: name clash. Both methods have the same erasure. */
+  // void print(List<Integer> integers) {}
+
+  /* Compile-time error: a generic class can't extend Throwable. */
+  // static class GenericException<E> extends Exception {}
+}
+
+class Demo {
+  /* If you need to create instances of a type parameter, pass in a factory. */
+  static <T> T create(Supplier<T> factory) {
+    return factory.get();
+  }
+
+  public static void main(String[] args) {
+    Object strings = new ArrayList<String>();
+    Object integers = new ArrayList<Integer>();
+    System.out.println(strings.getClass() == integers.getClass()); // true
+
+    StringBuilder builder = create(() -> new StringBuilder("Hello"));
+    System.out.println(builder); // "Hello"
+  }
+}
+----
+
+If you need to know a type at runtime, eg. to check or cast an object, pass in a
+`Class<T>` object. Its `isInstance()` and `cast()` methods do these jobs safely.
+
+== Raw types
+
+A *raw type* is a generic type that is used without its type arguments, eg.
+`List` instead of `List<String>`. Raw types exist only for compatibility with
+code written before Java 5. Avoid them in new code, because they turn off the
+compiler's generic type checks.
+
+[cols="1,3"]
+|===
+| Type | Meaning
+
+| `List`
+| Raw type. You can add any object to it, but the compiler only gives a warning.
+
+| `List<Object>`
+| A list that can hold any object. A `List<String>` can't be assigned to it.
+
+| `List<?>`
+| A list of one unknown type. Any list can be assigned to it, but you can't add anything except `null`.
+|===
+
+Using a raw type also erases the generic types of its instance methods and
+non-static fields, even if they don't use the type parameters of the class. This
+doesn't apply to members inherited from a non-generic class or interface.
+
+[source,java]
+----
+import java.util.List;
+
+class Box<T> {
+  List<String> labels() {
+    return List.of("fragile");
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Box<?> box = new Box<Integer>();
+    String label = box.labels().get(0);
+    System.out.println(label); // "fragile"
+
+    @SuppressWarnings("rawtypes")
+    Box raw = new Box<Integer>();
+
+    /* Compile-time error: `raw.labels()` returns a raw List, so `get()` returns
+    an Object. */
+    // String rawLabel = raw.labels().get(0);
+  }
+}
+----
+
+Raw types are still needed in class literals, eg. `List.class`.
+
+== Heap pollution
+
+*Heap pollution* is where a variable of a parameterized type refers to an object
+that isn't of that type, eg. where a `List<String>` contains an `Integer`. It
+can cause a `ClassCastException` later, often far away from the code that caused
+the problem.
+
+Heap pollution is usually caused by mixing raw types with generic types, or by
+unchecked casts. The compiler gives an *unchecked warning* for operations that
+could cause it. Compile with `-Xlint:unchecked` to see the details.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Demo {
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  static void pollute(List<String> strings) {
+    List raw = strings;
+    raw.add(42); // Unchecked warning, if not suppressed. No exception here.
+  }
+
+  public static void main(String[] args) {
+    List<String> strings = new ArrayList<>();
+    pollute(strings);
+
+    try {
+      String first = strings.get(0); // The hidden cast to `String` fails.
+    } catch (ClassCastException e) {
+      System.out.println("Heap pollution");
+    }
+  }
+}
+----
+
+Fix unchecked warnings where you can. Use `@SuppressWarnings("unchecked")` only
+if you can prove that the code is safe. Apply it to the smallest possible scope,
+such as a single variable declaration, and add a comment to explain why the code
+is safe.
+
+To track down the cause of heap pollution, wrap the collection with a method
+such as `Collections.checkedList()`. The wrapper checks the type of each element
+when it is added.
+
+== Varargs and @SafeVarargs
+
+Java creates an array to hold varargs. If the type of the varargs parameter
+isn't reifiable, eg. `+T...+` or `+List<String>...+`, the array can't enforce
+its type. This can cause heap pollution. So, the compiler gives warnings where
+the method is declared and where it's called.
+
+A generic varargs method is safe if it follows both of these rules.
+
+* It doesn't store anything in the varargs array.
+
+* It doesn't let untrusted code access the array, eg. by returning it.
+
+If the method is safe, add the `@SafeVarargs` annotation (7). This suppresses
+the warnings, including where the method is called. It doesn't make an unsafe
+method safe. The compiler doesn't check that the method follows the rules.
+
+`@SafeVarargs` can be used only on varargs methods that can't be overridden, and
+on constructors. The methods MUST be `static`, `final`, or `private` (9).
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Varargs {
+  /* Safe. It only reads from the array. */
+  @SafeVarargs
+  static <T> List<T> concat(List<? extends T>... lists) {
+    List<T> result = new ArrayList<>();
+    for (List<? extends T> list : lists) {
+      result.addAll(list);
+    }
+    return result;
+  }
+
+  /* Unsafe. It returns the array, so it MUST NOT use `@SafeVarargs`. The
+  warnings are suppressed here only to demonstrate the problem. */
+  @SuppressWarnings("unchecked")
+  static <T> T[] toArray(T... items) {
+    return items;
+  }
+
+  /* After erasure, `T` is `Object`. So, this creates an `Object[]`, whatever
+  types the arguments are. */
+  @SuppressWarnings("unchecked")
+  static <T> T[] pair(T a, T b) {
+    return toArray(a, b);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    List<Number> numbers = Varargs.concat(List.of(1, 2), List.of(3.5));
+    System.out.println(numbers); // "[1, 2, 3.5]"
+
+    try {
+      String[] pair = Varargs.pair("a", "b"); // Object[] can't be cast to String[].
+    } catch (ClassCastException e) {
+      System.out.println("Heap pollution");
+    }
+  }
+}
+----
+
+You can often avoid the problem by using a `List<T>` parameter instead of
+varargs. The calling code can then pass in `List.of(a, b)`.

@@ -23,8 +23,10 @@ feature was first previewed.
 * link:./types/variables.adoc[Variables]
 * link:./types/primitives.adoc[Primitive data types]
 * link:./types/strings.adoc[Strings]
+* link:./types/text-blocks.adoc[Text blocks] (15)
 * link:./types/arrays.adoc[Arrays]
 * link:./types/wrapper-classes.adoc[Wrapper classes]
+* link:./types/generics.adoc[Generics] (5)
 * link:./types/type-inference.adoc[Type inference]
 * link:./types/type-conversion-and-casting.adoc[Type conversion and casting]
 
@@ -43,10 +45,14 @@ feature was first previewed.
 * link:./oop/anonymous-objects.adoc[Anonymous objects]
 * link:./oop/inner-classes.adoc[Inner classes]
 * link:./oop/interfaces.adoc[Interfaces]
-* link:./oop/functional-interfaces.adoc[Functional interfaces]
-* link:./oop/lambda-expressions.adoc[Lambda expressions] (8)
 * link:./oop/super.adoc[super()]
 * link:./oop/tostring-hashcode.adoc[toString() and hashCode()]
+
+== Functional programming
+
+* link:./functional/functional-interfaces.adoc[Functional interfaces]
+* link:./functional/lambda-expressions.adoc[Lambda expressions] (8)
+* link:./functional/method-references.adoc[Method references] (8)
 
 == Annotations
 
@@ -70,6 +76,12 @@ feature was first previewed.
 
 * link:./control-flow/conditionals.adoc[Conditionals]
 * link:./control-flow/loops.adoc[Loops]
+
+== Pattern matching
+
+* link:./pattern-matching/instanceof.adoc[Pattern matching for instanceof] (16)
+* link:./pattern-matching/record-patterns.adoc[Record patterns] (21)
+* link:./pattern-matching/switch.adoc[Pattern matching for switch] (21)
 
 == Error handling
 

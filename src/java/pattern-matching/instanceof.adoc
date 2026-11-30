@@ -1,0 +1,233 @@
+= Java: Pattern matching for instanceof
+
+The `instanceof` operator checks whether an object is an instance of a type. The
+result is `true` if the object's class is that type or any of its subtypes. If
+the value is null, the result is always `false`.
+
+In its classic form, `instanceof` only does the check. To use the object as that
+type, you need to cast it.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    Object obj = "Hello";
+
+    if (obj instanceof String) {
+      String s = (String) obj;
+      System.out.println(s.length()); // 5
+    }
+
+    System.out.println(obj instanceof CharSequence); // true
+    System.out.println(obj instanceof Integer); // false
+
+    Object nothing = null;
+    System.out.println(nothing instanceof String); // false
+
+    /* Compile-time error: an Integer can never be a String. */
+    // boolean impossible = Integer.valueOf(42) instanceof String;
+  }
+}
+----
+
+[#type-patterns]
+== Type patterns
+
+Type patterns (16) combine the check, the cast, and the variable declaration. A
+*type pattern* is made up of a type and the name of a *pattern variable*, eg.
+`String s`. If the object matches the type, it is cast and assigned to the
+variable.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    Object obj = "Hello";
+
+    if (obj instanceof String s) {
+      System.out.println(s.length()); // 5
+    }
+  }
+}
+----
+
+Type patterns follow these rules.
+
+* Null never matches a type pattern in `instanceof`. So, the pattern variable is
+  never null when it's first assigned.
+
+* Pattern variables are not implicitly `final`. You can add the `final`
+  modifier, eg. `obj instanceof final String s`. Avoid reassigning them, as it
+  makes code harder to follow.
+
+* In Java 21, you can't use primitive types, eg. `obj instanceof int i`. Use the
+  wrapper class.
+
+* Before Java 21, it was a compile-time error if the pattern always matched
+  every non-null value, eg. testing a `String` variable against `String s`. This
+  is now allowed.
+
+[#pattern-scope]
+== Pattern scope
+
+A pattern variable is in scope only where the compiler can be certain that the
+pattern matched. This is called *flow scoping*. It's different from the scope of
+other local variables, which lasts until the end of the block.
+
+* *And.* With `a && b`, variables from `a` can be used in `b`, because `b` is
+  evaluated only if `a` is true.
+
+* *Or.* With `a || b`, variables from `a` can't be used in `b`, because `b` is
+  evaluated only if `a` is false.
+
+* *Not.* With `!a`, variables from `a` are in scope where the condition is
+  false. So, if the body of the `if` statement always exits, eg. with `return`
+  or `throw`, the variables are in scope after the `if` statement.
+
+The scope rules also apply to conditional expressions (`?:`) and loops.
+
+[source,java]
+----
+class Demo {
+  static boolean isLong(Object obj) {
+    /* Compile-time error: `s` isn't in scope on the right of `||`. */
+    // boolean invalid = obj instanceof String s || s.length() > 5;
+
+    return obj instanceof String s && s.length() > 5;
+  }
+
+  static int length(Object obj) {
+    if (!(obj instanceof String s)) {
+      /* Compile-time error: `s` isn't in scope here. */
+      // System.out.println(s);
+
+      return -1;
+    }
+
+    /* `s` is in scope here, because the `if` body always returns. */
+    return s.length();
+  }
+
+  static String describe(Object obj) {
+    return obj instanceof Integer i ? "Number " + i : "Something else";
+  }
+
+  public static void main(String[] args) {
+    System.out.println(isLong("Hello, world")); // true
+    System.out.println(length("Hello")); // 5
+    System.out.println(length(42)); // -1
+    System.out.println(describe(42)); // "Number 42"
+  }
+}
+----
+
+A pattern variable can't have the same name as a local variable that is already
+in scope. But it can shadow a field. Avoid this, because the same name can then
+mean different things in different branches.
+
+[source,java]
+----
+class Demo {
+  static String s = "field";
+
+  static void print(Object obj) {
+    if (!(obj instanceof String s)) {
+      System.out.println(s); // This is the field.
+    } else {
+      System.out.println(s); // This is the pattern variable.
+    }
+  }
+
+  public static void main(String[] args) {
+    print(42); // "field"
+    print("pattern"); // "pattern"
+  }
+}
+----
+
+== Implementing equals()
+
+Type patterns make `equals()` methods shorter. There is no need for a separate
+null check.
+
+[source,java]
+----
+final class Point {
+  private final int x;
+  private final int y;
+
+  Point(int x, int y) {
+    this.x = x;
+    this.y = y;
+  }
+
+  @Override
+  public boolean equals(Object obj) {
+    return obj instanceof Point other && x == other.x && y == other.y;
+  }
+
+  @Override
+  public int hashCode() {
+    return 31 * x + y;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new Point(1, 2).equals(new Point(1, 2))); // true
+    System.out.println(new Point(1, 2).equals(null)); // false
+  }
+}
+----
+
+The class is `final` because `instanceof` also matches subclasses. If a subclass
+overrides `equals()` to compare extra fields, `a.equals(b)` and `b.equals(a)`
+can give different results.
+
+== Generic types
+
+Type arguments are erased at runtime, so `instanceof` can't check them. You can
+use an unbounded wildcard, eg. `List<?>`. Since Java 16, you can also use other
+type arguments, but only if the compiler can prove that the cast is safe.
+
+[source,java]
+----
+import java.util.Collection;
+import java.util.List;
+
+class Demo {
+  static void print(Object obj, Collection<String> strings) {
+    if (obj instanceof List<?> list) {
+      System.out.println(list.size());
+    }
+
+    /* Allowed, because a Collection<String> that is a List MUST be a
+    List<String>. */
+    if (strings instanceof List<String> list) {
+      System.out.println(list.get(0).length());
+    }
+
+    /* Compile-time error: an Object can't be safely cast to List<String>. */
+    // boolean unsafe = obj instanceof List<String>;
+  }
+
+  public static void main(String[] args) {
+    print(List.of(1, 2, 3), List.of("Hello")); // 3, then 5
+  }
+}
+----
+
+See xref:../types/generics.adoc#type-erasure[Type erasure].
+
+== When to use it
+
+If you control the types, an overridden method is often better than a chain of
+`instanceof` checks. Pattern matching is most useful in the following cases.
+
+* You can't add methods to the types, eg. because they belong to a library.
+
+* The operation doesn't belong in the types themselves.
+
+* The types form a closed set, eg. a sealed hierarchy. In this case, prefer
+  xref:./switch.adoc[pattern matching for switch], because the compiler can
+  check that all the types are handled.

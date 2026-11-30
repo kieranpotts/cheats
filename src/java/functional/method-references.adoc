@@ -1,0 +1,269 @@
+= Java: Method references
+
+Method references (8) are a shorter way of writing a lambda expression that only
+calls an existing method or constructor. Like lambda expressions, they can be
+used only where a functional interface is expected. They use the `::` operator.
+There are no parentheses after the method name, because the method isn't called
+until later.
+
+There are four kinds of method reference. Array constructors are a special case
+of the fourth kind.
+
+[cols="2,3,4"]
+|===
+| Kind | Example | Equivalent lambda expression
+
+| Static method
+| `Integer::parseInt`
+| `+s -> Integer.parseInt(s)+`
+
+| Bound instance method
+| `System.out::println`
+| `+x -> System.out.println(x)+`
+
+| Unbound instance method
+| `String::length`
+| `+s -> s.length()+`
+
+| Constructor
+| `StringBuilder::new`
+| `+s -> new StringBuilder(s)+`
+
+| Array constructor
+| `String[]::new`
+| `+n -> new String[n]+`
+|===
+
+== Static methods
+
+The syntax is `<Type>::<staticMethod>`. All the arguments are passed to the
+method.
+
+[source,java]
+----
+import java.util.function.BinaryOperator;
+import java.util.function.Function;
+
+class Demo {
+  public static void main(String[] args) {
+    Function<String, Integer> parse = Integer::parseInt;
+    System.out.println(parse.apply("42")); // 42
+
+    BinaryOperator<Integer> max = Math::max;
+    System.out.println(max.apply(3, 7)); // 7
+  }
+}
+----
+
+== Bound instance methods
+
+The syntax is `<object>::<instanceMethod>`. The method is always called on the
+same object, which is called the *receiver*. All the arguments are passed to the
+method. The receiver can also be `this` or `super`.
+
+[source,java]
+----
+import java.util.List;
+import java.util.function.Predicate;
+
+class Greeter {
+  private final String greeting;
+
+  Greeter(String greeting) {
+    this.greeting = greeting;
+  }
+
+  void greet(String name) {
+    System.out.println(greeting + ", " + name);
+  }
+
+  void greetAll(List<String> names) {
+    names.forEach(this::greet);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    new Greeter("Hello").greetAll(List.of("Alice", "Bob"));
+    // "Hello, Alice"
+    // "Hello, Bob"
+
+    String prefix = "Java";
+    Predicate<String> isJava = prefix::equals;
+    System.out.println(isJava.test("Java")); // true
+  }
+}
+----
+
+The receiver is evaluated once, when the method reference is created. In the
+equivalent lambda expression, it is evaluated each time the lambda is called.
+This makes a difference if the receiver is null, if it changes, or if evaluating
+it has side effects.
+
+[source,java]
+----
+import java.util.function.Supplier;
+
+class Demo {
+  static String text = "one";
+
+  public static void main(String[] args) {
+    Supplier<String> reference = text::toUpperCase;
+    Supplier<String> lambda = () -> text.toUpperCase();
+
+    text = "two";
+    System.out.println(reference.get()); // "ONE"
+    System.out.println(lambda.get()); // "TWO"
+
+    text = null;
+    Supplier<String> nullLambda = () -> text.toUpperCase(); // No exception yet.
+
+    try {
+      Supplier<String> nullReference = text::toUpperCase;
+    } catch (NullPointerException e) {
+      System.out.println("The receiver is null");
+    }
+  }
+}
+----
+
+== Unbound instance methods
+
+The syntax is `<Type>::<instanceMethod>`. This looks the same as a reference to
+a static method, but no receiver is specified. Instead, the method is called on
+the first argument. Any other arguments are passed to the method.
+
+[source,java]
+----
+import java.util.Arrays;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+
+class Demo {
+  public static void main(String[] args) {
+    /* Equivalent to `s -> s.length()`. */
+    Function<String, Integer> length = String::length;
+    System.out.println(length.apply("Hello")); // 5
+
+    /* Equivalent to `(s, prefix) -> s.startsWith(prefix)`. */
+    BiPredicate<String, String> startsWith = String::startsWith;
+    System.out.println(startsWith.test("Hello", "He")); // true
+
+    /* Equivalent to `(a, b) -> a.compareToIgnoreCase(b)`. */
+    String[] names = {"bob", "Alice", "Carol"};
+    Arrays.sort(names, String::compareToIgnoreCase);
+    System.out.println(Arrays.toString(names)); // "[Alice, bob, Carol]"
+  }
+}
+----
+
+== Constructors
+
+The syntax is `<Class>::new`. If the class has more than one constructor, the
+functional interface determines which one is called. For a generic class, the
+type arguments are inferred, or you can specify them, eg.
+`ArrayList<String>::new`.
+
+The syntax for an array constructor is `<Type>[]::new`. It takes one argument,
+the length of the array. A common use is to tell a stream's `toArray()` method
+which type of array to create.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+record Person(String name, int age) {
+  Person(String name) {
+    this(name, 0);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    /* Calls `Person(String)`. */
+    Function<String, Person> newborn = Person::new;
+    System.out.println(newborn.apply("Alice")); // "Person[name=Alice, age=0]"
+
+    /* Calls `Person(String, int)`. */
+    BiFunction<String, Integer, Person> person = Person::new;
+    System.out.println(person.apply("Bob", 30)); // "Person[name=Bob, age=30]"
+
+    /* `String` is inferred as the type argument of `ArrayList`. */
+    Supplier<List<String>> list = ArrayList::new;
+    System.out.println(list.get()); // "[]"
+
+    IntFunction<int[]> array = int[]::new;
+    System.out.println(array.apply(3).length); // 3
+
+    /* Without an argument, `toArray()` returns an `Object[]`. */
+    String[] letters = Stream.of("a", "b").toArray(String[]::new);
+    System.out.println(letters.length); // 2
+  }
+}
+----
+
+== Target types
+
+A method reference has no type of its own. Its type is determined by the
+functional interface that it's assigned or passed to, which is called the
+*target type*. The same method reference can have different target types.
+
+The method's signature doesn't have to match the functional interface exactly.
+The arguments can be converted, eg. by boxing or widening. The return value can
+be converted, too, or ignored if the interface's method returns `void`.
+
+As with lambda expressions, the method can throw only checked exceptions that
+are allowed by the functional interface.
+
+[source,java]
+----
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
+
+class Demo {
+  public static void main(String[] args) {
+    /* The same method reference, with different target types. */
+    Function<String, Integer> boxed = String::length;
+    ToIntFunction<String> primitive = String::length;
+
+    /* `add()` returns a boolean, which is ignored. */
+    List<String> names = new ArrayList<>();
+    Consumer<String> addName = names::add;
+    addName.accept("Alice");
+    System.out.println(names); // "[Alice]"
+
+    /* Compile-time error: there is no target type. */
+    // var length = String::length;
+
+    /* Compile-time error: the reference is ambiguous. It could mean the static
+    method `toString(int)` or the instance method `toString()`. */
+    // Function<Integer, String> ambiguous = Integer::toString;
+
+    /* Use a lambda expression instead. */
+    Function<Integer, String> toString = i -> i.toString();
+    System.out.println(toString.apply(42)); // "42"
+
+    /* Compile-time error: `readString()` throws IOException, which isn't allowed
+    by Function. */
+    // Function<Path, String> read = Files::readString;
+  }
+}
+----
+
+== When to use them
+
+Use a method reference if it's shorter and easier to understand than the lambda
+expression. Use a lambda expression if you need to change the arguments, eg. to
+reorder them or add another one, or if naming the parameters makes the code
+clearer.

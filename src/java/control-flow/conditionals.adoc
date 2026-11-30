@@ -56,7 +56,8 @@ public class ConditionalsInJava {
     Originally, `switch` statements could only be used with `byte`, `short`,
     `char`, and `int` values. Java 5 added enums and the wrapper types for
     these primitives (`Byte`, `Short`, `Character`, and `Integer`). Java 7
-    added strings.
+    added strings. Java 21 added all other reference types, for use with
+    pattern matching.
 
     Since Java 14, a `case` can have multiple labels, separated by commas.
     */
