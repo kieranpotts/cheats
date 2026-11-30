@@ -193,6 +193,15 @@ what happened to them in later versions.
 
 == Frameworks and libraries
 
-This section will cover third-party frameworks and libraries for building Java
-applications, such as Spring. Unlike the standard APIs, these aren't part of the
-JDK and are usually added to a project as dependencies.
+This section covers third-party frameworks and libraries for building Java
+applications. Unlike the standard APIs, these aren't part of the JDK and are
+usually added to a project as dependencies.
+
+=== Spring Framework and Spring Boot
+
+* link:./frameworks/spring/annotations.adoc[Annotations]
+* link:./frameworks/spring/application-configuration.adoc[Application configuration]
+* link:./frameworks/spring/dependency-injection.adoc[Dependency injection]
+
+See also the https://spring.io/projects/spring-boot#learn[Spring Boot
+documentation].

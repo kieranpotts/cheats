@@ -5,7 +5,7 @@
 Annotations are a key feature of Spring Boot. They are used to reduce
 boilerplate code and configuration, and support a more declarative programming
 style (where behavior is _declared_ alongside classes and methods, rather than
-bring _configured_ centrally).
+being _configured_ centrally).
 
 Commonly used annotations in Spring Boot include:
 
@@ -45,8 +45,7 @@ Commonly used annotations in Spring Boot include:
 
 * `@Autowired`: Used for automatic dependency injection. This annotation can be
   placed on fields, constructors, or specific methods, allowing Spring to
-  provide the necessary bean without manual configuration. See
-  *link:./dependency-injection.adoc[dependency injection]*.
+  provide the necessary bean without manual configuration.
 
 * `@Service`: Marks a class as a service, which is ideal for implementing
   business logic. Although this annotation does not alter behavior by itself, it

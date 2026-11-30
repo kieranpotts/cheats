@@ -5,7 +5,7 @@
 Beans are the fundamental building blocks of a Spring application, and form the
 basis of the dependency injection system.
 
-A bean is an object that is instantiated, assembled, and manages throughout its
+A bean is an object that is instantiated, assembled, and managed throughout its
 lifecycle by the Spring IoC (Inversion of Control) container.
 
 A bean can be defined using Java annotations:
@@ -34,7 +34,7 @@ import org.springframework.context.ApplicationContext;
 public class ExampleApplication {
 
   public static void main(String[] args) {
-    ApplicationContext context = SpringApplication.run(PrototypeApplication.class, args);
+    ApplicationContext context = SpringApplication.run(ExampleApplication.class, args);
 
     MyBean myBean = context.getBean(MyBean.class);
     myBean.callSomeMethod();
@@ -53,7 +53,7 @@ More commonly, beans are wired together using the `@Autowired` annotation:
 public class MyClass {
 
   @Autowired
-  private MyBean myBean; // = new MyDependency(); --> This is not longer necessary.
+  private MyBean myBean; // = new MyDependency(); --> This is no longer necessary.
 
   // Other bean properties and methods.
 

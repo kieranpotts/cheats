@@ -39,7 +39,6 @@ Cheat sheets and study notes for various tools, technologies, and languages.
 - [Python](./src/python)
 - [React](./src/react)
 - [Redis](./src/redis)
-- [Spring Framework](./src/spring-framework)
 - [SSH](./src/ssh)
 - [SSL/TLS](./src/ssl-tls)
 - [Terraform](./src/terraform)
