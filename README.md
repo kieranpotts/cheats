@@ -1,5 +1,7 @@
 # Cheats
 
+<!-- Agents MUST read `./AGENTS.md`. This document is primarily for humans. -->
+
 Cheat sheets and study notes for various tools, technologies, and languages.
 
 ## Contents
