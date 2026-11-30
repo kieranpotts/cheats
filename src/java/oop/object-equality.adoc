@@ -1,0 +1,244 @@
+= Java: Object equality
+
+== Identity and equality
+
+The `==` operator compares the values of two variables. What this means depends
+on their types.
+
+* For two primitives, or a primitive and a wrapper object, it compares the
+  values. Wrapper objects are unboxed, and different numeric types are promoted
+  to the same type, so `1 == 1.0` is true.
+
+* For two references, it compares their *identity*. It's true only if they refer
+  to the same object, or are both null. This includes two wrapper objects, such
+  as `Integer`. See xref:../types/wrapper-classes.adoc#cache[Wrapper classes].
+
+The `equals()` method checks whether two objects are *equal*. Each class can
+define what this means, usually by comparing the values of fields. The default
+version, which is inherited from `Object`, gives the same result as `==`.
+
+[source,java]
+----
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+
+class Demo {
+  public static void main(String[] args) {
+    String a = new String("Hello");
+    String b = new String("Hello");
+    System.out.println(a == b); // false
+    System.out.println(a.equals(b)); // true
+
+    /* `Objects.equals()` also works if either value is null. */
+    System.out.println(Objects.equals(a, null)); // false
+    System.out.println(Objects.equals(null, null)); // true
+
+    /* Lists compare their elements. */
+    System.out.println(List.of(1, 2).equals(List.of(1, 2))); // true
+
+    /* Arrays don't override `equals()`, so use the Arrays class. */
+    int[] c = {1, 2};
+    int[] d = {1, 2};
+    System.out.println(c.equals(d)); // false
+    System.out.println(Arrays.equals(c, d)); // true
+
+    /* For nested arrays, use `deepEquals()`. */
+    int[][] e = {{1}, {2}};
+    int[][] f = {{1}, {2}};
+    System.out.println(Arrays.equals(e, f)); // false
+    System.out.println(Arrays.deepEquals(e, f)); // true
+
+    /* Compile-time error: an Integer and a String can't be the same object. */
+    // boolean same = Integer.valueOf(1) == "1";
+  }
+}
+----
+
+`equals()` accepts any object, so the compiler doesn't check that the types make
+sense. `Integer.valueOf(1).equals(1L)` compiles, but it's always false because
+the argument is a `Long`.
+
+Use `==` to compare the following.
+
+* Primitives. Be careful with `float` and `double`, because calculations aren't
+  always exact. See xref:../types/primitives.adoc#precision[Precision].
+
+* Enum constants, because there's only one object for each constant. It also
+  works if the value is null, and the compiler checks the types.
+
+* Values that might be null, eg. `obj == null`.
+
+* Objects, if you want to know whether they're the same object.
+
+Otherwise, use `equals()` or `Objects.equals()`.
+
+Some classes have an `equals()` method that might not work as you expect.
+
+[source,java]
+----
+import java.math.BigDecimal;
+
+class Demo {
+  public static void main(String[] args) {
+    /* BigDecimal also compares the number of decimal places. */
+    BigDecimal a = new BigDecimal("2.0");
+    BigDecimal b = new BigDecimal("2.00");
+    System.out.println(a.equals(b)); // false
+    System.out.println(a.compareTo(b) == 0); // true
+
+    /* Double's `equals()` method treats NaN and -0.0 differently from `==`. */
+    Double nan = Double.NaN;
+    System.out.println(Double.NaN == Double.NaN); // false
+    System.out.println(nan.equals(Double.NaN)); // true
+    System.out.println(0.0 == -0.0); // true
+    System.out.println(Double.valueOf(0.0).equals(-0.0)); // false
+
+    /* StringBuilder doesn't override `equals()`. */
+    StringBuilder c = new StringBuilder("Hello");
+    StringBuilder d = new StringBuilder("Hello");
+    System.out.println(c.equals(d)); // false
+    System.out.println(c.compareTo(d) == 0); // true
+  }
+}
+----
+
+[#contract]
+== The contract
+
+If you override `equals()`, it MUST follow these rules. They apply to any
+references `x`, `y`, and `z` that aren't null.
+
+* *Reflexive.* `x.equals(x)` is true.
+
+* *Symmetric.* `x.equals(y)` gives the same result as `y.equals(x)`.
+
+* *Transitive.* If `x.equals(y)` and `y.equals(z)` are true, `x.equals(z)` is
+  also true.
+
+* *Consistent.* If the objects don't change, the result doesn't change.
+
+* *Not equal to null.* `x.equals(null)` is false. It MUST NOT throw an
+  exception.
+
+If you override `equals()`, you MUST also override `hashCode()`. It MUST follow
+these rules.
+
+* If the object's data that `equals()` uses doesn't change, the hash code
+  doesn't change while the program is running. It can be different the next time
+  that the program runs.
+
+* If two objects are equal, they have the same hash code.
+
+* If two objects aren't equal, they can still have the same hash code. But
+  hash-based collections are faster if the hash codes are different.
+
+If you break these rules, collections such as `HashMap` and `HashSet` might not
+work correctly. For example, they might not find an object that they contain, or
+might store two equal objects as separate keys.
+
+== Implementing equals() and hashCode()
+
+If the class is only used to hold data, use a
+xref:../structs/record-classes.adoc[record]. Its `equals()` and `hashCode()`
+methods are generated for you. For other classes, follow the same steps as in
+the following example.
+
+[source,java]
+----
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+
+final class Book {
+  private final String title;
+  private final int year;
+
+  Book(String title, int year) {
+    this.title = title;
+    this.year = year;
+  }
+
+  /* The parameter MUST be an Object. `equals(Book other)` would be an overload,
+  and collections wouldn't call it. `@Override` catches this mistake. */
+  @Override
+  public boolean equals(Object obj) {
+    /* Optional. Saves time if it's the same object. */
+    if (this == obj) {
+      return true;
+    }
+
+    /* Check the type. This also returns false if `obj` is null. */
+    if (!(obj instanceof Book other)) {
+      return false;
+    }
+
+    /* Compare the fields. */
+    return year == other.year && Objects.equals(title, other.title);
+  }
+
+  /* Use the same fields as `equals()`. */
+  @Override
+  public int hashCode() {
+    return Objects.hash(title, year);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Book a = new Book("Emma", 1815);
+    Book b = new Book("Emma", 1815);
+    System.out.println(a.equals(b)); // true
+    System.out.println(a.hashCode() == b.hashCode()); // true
+
+    Set<Book> books = new HashSet<>(Set.of(a));
+    System.out.println(books.contains(b)); // true
+  }
+}
+----
+
+To compare fields, use `==` for most primitives and `Objects.equals()` for
+objects. Use `Float.compare()` or `Double.compare()` for floating-point numbers,
+and the `Arrays` methods for arrays.
+
+There are two ways to check the type.
+
+* *`instanceof`* also matches subclasses. This breaks the contract if a subclass
+  overrides `equals()` to compare extra fields. Use it if the class is `final`,
+  or if `equals()` is `final`.
+
+* *`getClass() != obj.getClass()`* matches only objects of exactly the same
+  class. So, an object is never equal to an instance of a subclass, even if the
+  subclass doesn't add any fields. You MUST check for null first.
+
+The same approach is used in a longer example in
+xref:./tostring-hashcode.adoc[toString() and hashCode()].
+
+== Mutable objects
+
+Don't change an object in a way that affects `equals()` or `hashCode()` while
+it's in a `HashSet`, or is a key in a `HashMap`. The collection uses the hash
+code to decide where to store the object. If the hash code changes, the
+collection probably won't be able to find it. If possible, use immutable
+objects.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> list = new ArrayList<>(List.of(1, 2));
+    Set<List<Integer>> set = new HashSet<>();
+    set.add(list);
+    System.out.println(set.contains(list)); // true
+
+    list.add(3); // Changes the hash code.
+    System.out.println(set.contains(list)); // false
+    System.out.println(set.size()); // 1
+  }
+}
+----

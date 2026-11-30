@@ -103,40 +103,40 @@ This excludes examples clearly meant to fail. The errors were reproduced with mi
 
 ### 3.1 New pages
 
-- [ ] **Modules (9):** `module-info.java`, `requires` (`transitive`, `static`), `exports`, `opens`, `uses`/`provides`, and module path vs. classpath.
-- [ ] **Operators:** bitwise, shift (`<<`, `>>`, `>>>`), non-short-circuit `&`/`|`/`^`, all compound assignments (including their implicit cast), string `+`, precedence, and evaluation order.
-- [ ] **Methods:** varargs, pass-by-value, overload resolution, recursion, and `this` (including passing or returning it).
-- [ ] **Initialization:** field initializers, instance initializer blocks, and class and instance initialization order.
-- [ ] **Inheritance:** `extends`, field and static method hiding, and `super.method()`.
-- [ ] **Object equality:** `==` vs. `equals()`, and the `equals()`/`hashCode()` contract.
-- [ ] **Scope and names:** scope, shadowing, identifiers, and reserved vs. contextual keywords.
-- [ ] **Comments and Javadoc:** include `{@snippet}` (18).
-- [ ] **Other keywords:** `assert`, `transient`, `volatile`, `native`, and `strictfp` (redundant since 17).
+- [x] **Modules (9):** `module-info.java`, `requires` (`transitive`, `static`), `exports`, `opens`, `uses`/`provides`, and module path vs. classpath.
+- [x] **Operators:** bitwise, shift (`<<`, `>>`, `>>>`), non-short-circuit `&`/`|`/`^`, all compound assignments (including their implicit cast), string `+`, precedence, and evaluation order.
+- [x] **Methods:** varargs, pass-by-value, overload resolution, recursion, and `this` (including passing or returning it).
+- [x] **Initialization:** field initializers, instance initializer blocks, and class and instance initialization order.
+- [x] **Inheritance:** `extends`, field and static method hiding, and `super.method()`.
+- [x] **Object equality:** `==` vs. `equals()`, and the `equals()`/`hashCode()` contract.
+- [x] **Scope and names:** scope, shadowing, identifiers, and reserved vs. contextual keywords.
+- [x] **Comments and Javadoc:** include `{@snippet}` (18).
+- [x] **Other keywords:** `assert`, `transient`, `volatile`, `native`, and `strictfp` (redundant since 17).
 
 ### 3.2 Gaps in existing pages
 
-- [ ] **[Compilation](basics/compilation-execution.adoc):** classpath, `-d`, `--release`, packages, and JARs. Add compact source files to a "newer than 21" note.
-- [ ] **[Imports](basics/importing-packages.adoc):** static imports and name conflicts.
-- [ ] **[Variables](types/variables.adoc):** definite assignment, and local variables vs. fields.
-- [ ] **[Primitives](types/primitives.adoc):** overflow, floating-point precision, `NaN`/infinity, hexadecimal floating-point literals, and escape sequences. A `char` is a UTF-16 code unit, not always a full character.
-- [ ] **[Conversions](types/type-conversion-and-casting.adoc):** the full widening and narrowing rules, numeric promotion, constant narrowing, and reference casts (`ClassCastException`).
-- [ ] **[Wrapper classes](types/wrapper-classes.adoc):** the `Integer` cache (`==` is `true` for two boxed 127s, but `false` for 128s by default), and `NullPointerException` on unboxing null.
-- [ ] **[Arrays](types/arrays.adoc):** preferred `int[] a` syntax, array initializers, covariance (`ArrayStoreException`), cloning, and `Arrays` methods.
-- [ ] **[Type inference](types/type-inference.adoc):** `var` in loops, try-with-resources, and lambda parameters (11), plus where it isn't allowed and generic method/diamond inference.
-- [ ] **[Access](oop/access-modifiers.adoc):** private, protected, and package-private nested types, private constructors, nestmates (11), and the cross-package `protected` rule.
-- [ ] **[Nested types](oop/inner-classes.adoc):** local classes, capture, `Outer.this`, static members in inner classes (16), and local records, enums, and interfaces (16).
-- [ ] **[Interfaces](oop/interfaces.adoc):** default, static, and private (9) method examples, plus conflict resolution with `X.super.method()`.
-- [ ] **[Abstract classes](oop/abstract-classes.adoc):** constructors, state, and abstract class vs. interface.
-- [ ] **[Overriding](oop/method-overriding.adoc):** covariant return types, access and checked exception rules, and why static and private methods can't be overridden.
-- [ ] **[`final`](oop/final.adoc):** parameters, blank final fields, effectively final variables, compile-time constants, and why a final reference doesn't make its object immutable.
-- [ ] **[Lambdas](functional/lambda-expressions.adoc):** capture, the meaning of `this`, target typing, checked exceptions, and intersection casts.
-- [ ] **[Enums](structs/enums.adoc):** constant-specific bodies, abstract methods, interfaces, `valueOf()`, and implicit `final`/`sealed` rules.
-- [ ] **[Records](structs/record-classes.adoc):** shallow immutability, defensive copies, accessor overrides, static members, generic records, annotations on components, and restrictions (no extra instance fields or `extends`).
-- [ ] **[Sealed types](oop/sealed-classes.adoc):** optional `permits` in the same source file, same-module/package rules, record and enum implementations, and exhaustiveness.
-- [ ] **[Annotations](annotations/annotations.adoc):** custom annotations, elements and defaults, `@Retention`, `@Target`, `@Inherited`, `@Documented`, `@Repeatable`, type annotations, and built-ins such as `@SuppressWarnings`.
-- [ ] **Control flow ([conditionals](control-flow/conditionals.adoc), [loops](control-flow/loops.adoc)):** `break`, `continue`, labels, multiple `for` variables, fall-through, arrow vs. colon scope, and exhaustive switch expressions.
-- [ ] **[Exceptions](errors/exceptions.adoc):** multi-catch, precise rethrow, chaining, suppressed exceptions, helpful `NullPointerException` messages (14), and custom checked exceptions.
-- [ ] **[Try-with-resources](errors/try-finally.adoc):** multiple resources, close order, existing effectively final variables (9), and why not to `return` from `finally`.
+- [x] **[Compilation](basics/compilation-execution.adoc):** classpath, `-d`, `--release`, packages, and JARs. Add compact source files to a "newer than 21" note.
+- [x] **[Imports](basics/importing-packages.adoc):** static imports and name conflicts.
+- [x] **[Variables](types/variables.adoc):** definite assignment, and local variables vs. fields.
+- [x] **[Primitives](types/primitives.adoc):** overflow, floating-point precision, `NaN`/infinity, hexadecimal floating-point literals, and escape sequences. A `char` is a UTF-16 code unit, not always a full character.
+- [x] **[Conversions](types/type-conversion-and-casting.adoc):** the full widening and narrowing rules, numeric promotion, constant narrowing, and reference casts (`ClassCastException`).
+- [x] **[Wrapper classes](types/wrapper-classes.adoc):** the `Integer` cache (`==` is `true` for two boxed 127s, but `false` for 128s by default), and `NullPointerException` on unboxing null.
+- [x] **[Arrays](types/arrays.adoc):** preferred `int[] a` syntax, array initializers, covariance (`ArrayStoreException`), cloning, and `Arrays` methods.
+- [x] **[Type inference](types/type-inference.adoc):** `var` in loops, try-with-resources, and lambda parameters (11), plus where it isn't allowed and generic method/diamond inference.
+- [x] **[Access](oop/access-modifiers.adoc):** private, protected, and package-private nested types, private constructors, nestmates (11), and the cross-package `protected` rule.
+- [x] **[Nested types](oop/inner-classes.adoc):** local classes, capture, `Outer.this`, static members in inner classes (16), and local records, enums, and interfaces (16).
+- [x] **[Interfaces](oop/interfaces.adoc):** default, static, and private (9) method examples, plus conflict resolution with `X.super.method()`.
+- [x] **[Abstract classes](oop/abstract-classes.adoc):** constructors, state, and abstract class vs. interface.
+- [x] **[Overriding](oop/method-overriding.adoc):** covariant return types, access and checked exception rules, and why static and private methods can't be overridden.
+- [x] **[`final`](oop/final.adoc):** parameters, blank final fields, effectively final variables, compile-time constants, and why a final reference doesn't make its object immutable.
+- [x] **[Lambdas](functional/lambda-expressions.adoc):** capture, the meaning of `this`, target typing, checked exceptions, and intersection casts.
+- [x] **[Enums](structs/enums.adoc):** constant-specific bodies, abstract methods, interfaces, `valueOf()`, and implicit `final`/`sealed` rules.
+- [x] **[Records](structs/record-classes.adoc):** shallow immutability, defensive copies, accessor overrides, static members, generic records, annotations on components, and restrictions (no extra instance fields or `extends`).
+- [x] **[Sealed types](oop/sealed-classes.adoc):** optional `permits` in the same source file, same-module/package rules, record and enum implementations, and exhaustiveness.
+- [x] **[Annotations](annotations/annotations.adoc):** custom annotations, elements and defaults, `@Retention`, `@Target`, `@Inherited`, `@Documented`, `@Repeatable`, type annotations, and built-ins such as `@SuppressWarnings`.
+- [x] **Control flow ([conditionals](control-flow/conditionals.adoc), [loops](control-flow/loops.adoc)):** `break`, `continue`, labels, multiple `for` variables, fall-through, arrow vs. colon scope, and exhaustive switch expressions.
+- [x] **[Exceptions](errors/exceptions.adoc):** multi-catch, precise rethrow, chaining, suppressed exceptions, helpful `NullPointerException` messages (14), and custom checked exceptions.
+- [x] **[Try-with-resources](errors/try-finally.adoc):** multiple resources, close order, existing effectively final variables (9), and why not to `return` from `finally`.
 
 ## Phase 4: Update the main APIs
 

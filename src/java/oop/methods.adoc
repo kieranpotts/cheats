@@ -1,0 +1,315 @@
+= Java: Methods
+
+A method's *signature* is its name and its parameter types. It doesn't include
+the return type or parameter names. A class can't declare two methods with the
+same signature. Methods with the same name and different parameter types are
+*overloaded*.
+
+== Varargs
+
+A *varargs* parameter (5) accepts any number of arguments, including none. It's
+written with `+...+` after the type. A method can have only one, and it MUST be
+the last parameter. Inside the method, it's an array.
+
+The calling code can also pass in an array, which isn't copied.
+
+[source,java]
+----
+class Demo {
+  static int sum(String label, int... numbers) {
+    int total = 0;
+    for (int number : numbers) {
+      total += number;
+    }
+    System.out.println(label + ": " + total);
+    return total;
+  }
+
+  static int count(Object... items) {
+    return items == null ? -1 : items.length;
+  }
+
+  /* Compile-time error: the varargs parameter MUST be last. */
+  // static void invalid(int... numbers, String label) {}
+
+  public static void main(String[] args) {
+    sum("None"); // Prints "None: 0"
+    sum("Three", 1, 2, 3); // Prints "Three: 6"
+    sum("Array", new int[] {4, 5}); // Prints "Array: 9"
+
+    /* If the parameter is `Object...`, a String[] could be passed as the whole
+    array, or as a single argument. Use a cast to show which one you want. */
+    String[] letters = {"a", "b"};
+    System.out.println(count((Object[]) letters)); // 2
+    System.out.println(count((Object) letters)); // 1
+
+    /* An int[] isn't an Object[], so it's always a single argument. */
+    System.out.println(count(new int[] {1, 2})); // 1
+
+    /* This passes an array that contains null. */
+    System.out.println(count((Object) null)); // 1
+
+    /* This passes null instead of an array. */
+    System.out.println(count((Object[]) null)); // -1
+  }
+}
+----
+
+Without a cast, `count(null)` also passes null instead of an array, and the
+compiler gives a warning. If the type of a varargs parameter is generic, see
+xref:../types/generics.adoc#varargs[Varargs and @SafeVarargs].
+
+== Pass-by-value
+
+Java always passes arguments *by value*. A parameter is a new variable that
+contains a copy of the argument. So, assigning a new value to a parameter never
+affects the calling code.
+
+For objects and arrays, the value that is copied is the reference, not the
+object itself. Both variables refer to the same object. So, if the method
+changes the object, the calling code sees the change.
+
+[source,java]
+----
+class Demo {
+  static void increment(int number) {
+    number++; // Changes only the copy.
+  }
+
+  static void append(StringBuilder builder) {
+    builder.append(" world"); // Changes the shared object.
+  }
+
+  static void replace(StringBuilder builder) {
+    builder = new StringBuilder("Goodbye"); // Changes only the copy.
+  }
+
+  public static void main(String[] args) {
+    int number = 1;
+    increment(number);
+    System.out.println(number); // 1
+
+    StringBuilder builder = new StringBuilder("Hello");
+    append(builder);
+    System.out.println(builder); // "Hello world"
+
+    replace(builder);
+    System.out.println(builder); // "Hello world"
+  }
+}
+----
+
+[#overload-resolution]
+== Overload resolution
+
+If a method is overloaded, the compiler chooses which version to call. It uses
+the compile-time types of the arguments, not the types of the objects at
+runtime. It looks for matching methods in three phases, and stops after the
+first phase that finds a match.
+
+1. Without boxing, unboxing, or varargs. This includes widening primitives, eg.
+   `int` to `long`, and passing an object as one of its supertypes.
+
+2. With boxing and unboxing as well.
+
+3. With varargs as well.
+
+If a phase finds more than one match, the compiler chooses the most specific
+one. For example, `String` is more specific than `Object`. If no match is the
+most specific, the call is *ambiguous*, which is a compile-time error. You can
+fix this by casting an argument.
+
+[source,java]
+----
+class Demo {
+  static String number(long n) { return "long"; }
+  static String number(Integer n) { return "Integer"; }
+  static String number(int... n) { return "int..."; }
+  static String number(Object n) { return "Object"; }
+
+  static String text(Object o) { return "Object"; }
+  static String text(String s) { return "String"; }
+
+  static String either(String s) { return "String"; }
+  static String either(Integer i) { return "Integer"; }
+
+  public static void main(String[] args) {
+    /* Phase 1. Widening to long is preferred to boxing. */
+    System.out.println(number(1)); // "long"
+
+    /* Phase 1. Integer is more specific than Object. */
+    System.out.println(number(Integer.valueOf(1))); // "Integer"
+
+    /* Phase 2. A double can't become a long. It's boxed as a Double, which is
+    an Object. */
+    System.out.println(number(1.5)); // "Object"
+
+    /* Phase 3. */
+    System.out.println(number(1, 2)); // "int..."
+
+    /* The variable's type is Object, so that decides which method is called. */
+    Object obj = "Hello";
+    System.out.println(text(obj)); // "Object"
+    System.out.println(text("Hello")); // "String"
+
+    /* Null matches both methods. String is more specific than Object. */
+    System.out.println(text(null)); // "String"
+
+    /* Compile-time error: String and Integer are equally specific. */
+    // either(null);
+
+    System.out.println(either((String) null)); // "String"
+  }
+}
+----
+
+This is different from xref:./method-overriding.adoc[overriding], where the
+method is chosen at runtime, based on the type of the object. Avoid overloading
+methods in ways that make it unclear which one will be called. `List.remove()`
+is a common example.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> numbers = new ArrayList<>(List.of(3, 2, 1));
+
+    numbers.remove(1); // Calls `remove(int index)`.
+    System.out.println(numbers); // "[3, 1]"
+
+    numbers.remove(Integer.valueOf(1)); // Calls `remove(Object o)`.
+    System.out.println(numbers); // "[3]"
+  }
+}
+----
+
+== Recursion
+
+A *recursive* method calls itself. It needs a *base case*, which returns a
+result without another recursive call. Each recursive call MUST get closer to
+the base case.
+
+[source,java]
+----
+class Demo {
+  static long factorial(int n) {
+    if (n < 0) {
+      throw new IllegalArgumentException("Must not be negative: " + n);
+    }
+    if (n <= 1) {
+      return 1; // Base case.
+    }
+    return n * factorial(n - 1);
+  }
+
+  static int endless(int n) {
+    return endless(n + 1) + 1;
+  }
+
+  public static void main(String[] args) {
+    System.out.println(factorial(5)); // 120
+
+    /* Only to demonstrate the error. Don't catch it in real code. */
+    try {
+      endless(0);
+    } catch (StackOverflowError e) {
+      System.out.println("Stack overflow");
+    }
+  }
+}
+----
+
+Each call uses some of the thread's stack. If there are too many nested calls,
+Java throws a `StackOverflowError`. The Java compiler and HotSpot don't optimize
+*tail calls*, where the recursive call is the last thing that a method does. So,
+if there could be a lot of nested calls, use a loop instead. If you need to
+keep track of items to process later, you can use an `ArrayDeque` as a stack.
+
+[#this]
+== this
+
+In an instance method or constructor, `this` refers to the current object. It
+can't be used in a static context, such as a static method. It has the following
+uses.
+
+* Access a field that is xref:../basics/scope-names.adoc#shadowing[shadowed] by
+  a parameter or local variable, eg. `this.name = name`.
+
+* Call another constructor in the same class, using `this(...)`. In Java 21,
+  this MUST be the first statement in the constructor. See
+  xref:./super.adoc[super()].
+
+* Pass the current object to another method.
+
+* Return the current object, so that method calls can be chained.
+
+* Refer to the enclosing object from an inner class, eg. `Outer.this`. See
+  xref:./inner-classes.adoc#outer-this[Inner classes].
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Kitchen {
+  private final List<Pizza> orders = new ArrayList<>();
+
+  void add(Pizza pizza) {
+    orders.add(pizza);
+  }
+
+  int countOrders() {
+    return orders.size();
+  }
+}
+
+class Pizza {
+  private final String size;
+  private final List<String> toppings = new ArrayList<>();
+
+  Pizza() {
+    this("medium"); // Calls the other constructor.
+  }
+
+  Pizza(String size) {
+    this.size = size;
+  }
+
+  Pizza addTopping(String topping) {
+    toppings.add(topping);
+    return this; // Allows calls to be chained.
+  }
+
+  Pizza orderFrom(Kitchen kitchen) {
+    kitchen.add(this); // Passes the current object.
+    return this;
+  }
+
+  @Override
+  public String toString() {
+    return size + " " + toppings;
+  }
+
+  /* Compile-time error: there is no current object in a static method. */
+  // static String getSize() { return this.size; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Kitchen kitchen = new Kitchen();
+    Pizza pizza = new Pizza()
+      .addTopping("cheese")
+      .addTopping("basil")
+      .orderFrom(kitchen);
+
+    System.out.println(pizza); // "medium [cheese, basil]"
+    System.out.println(kitchen.countOrders()); // 1
+  }
+}
+----
+
+Avoid passing `this` to other code from a constructor. The other code could use
+the object before it has been fully initialized.

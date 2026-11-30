@@ -1,0 +1,208 @@
+= Java: Inheritance
+
+A class can use the `extends` keyword to inherit from another class. The new
+class is the *subclass*, and the class it extends is the *superclass*. The
+subclass can add new members, and can
+xref:./method-overriding.adoc[override] methods.
+
+A class can have only one direct superclass, but it can implement any number of
+interfaces. If there's no `extends` clause, the superclass of a normal class is
+`Object`. Records, enums, and arrays can't extend another class.
+
+[source,java]
+----
+class Animal {
+  private final String name;
+
+  Animal(String name) {
+    this.name = name;
+  }
+
+  String getName() {
+    return name;
+  }
+
+  String describe() {
+    return "I'm " + name;
+  }
+}
+
+class Dog extends Animal {
+  Dog(String name) {
+    super(name); // Constructors aren't inherited, so call the parent's.
+  }
+
+  /* Compile-time error: private members aren't inherited. */
+  // String shout() { return name.toUpperCase(); }
+
+  String fetch() {
+    return getName() + " fetches the ball";
+  }
+
+  @Override
+  String describe() {
+    return super.describe() + ", and I'm a dog";
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Dog dog = new Dog("Rex");
+    System.out.println(dog.fetch()); // "Rex fetches the ball"
+    System.out.println(dog.describe()); // "I'm Rex, and I'm a dog"
+
+    /* A Dog is also an Animal. */
+    Animal animal = dog;
+    System.out.println(animal.describe()); // "I'm Rex, and I'm a dog"
+    System.out.println(animal instanceof Dog); // true
+  }
+}
+----
+
+Subclasses inherit the following members of their superclass, unless they
+override or hide them.
+
+* `public` and `protected` members.
+
+* Members without an access modifier, but only if the subclass is in the same
+  package.
+
+Private members and constructors aren't inherited. A subclass object still
+contains the private fields of its superclass, but the subclass's code can't use
+them directly. It can use inherited methods that read or change them. See
+xref:./access-modifiers.adoc[Access modifiers].
+
+`final` classes can't be extended. xref:./sealed-classes.adoc[Sealed classes]
+can be extended only by the classes that they permit.
+
+== Calling superclass methods
+
+Use `super.method()` to call the superclass's version of a method. This is
+useful if you want to add to the method's behavior instead of replacing it.
+
+The call goes to the closest superclass that has the method. You can't skip a
+level, so `super.super.method()` is a compile-time error. To call an interface's
+default method, include the name of the interface. See
+xref:./interfaces.adoc#default-method-conflicts[Interfaces].
+
+[source,java]
+----
+class A {
+  String path() {
+    return "A";
+  }
+}
+
+class B extends A {}
+
+class C extends B {
+  @Override
+  String path() {
+    return super.path() + " > C"; // B inherits `path()` from A.
+  }
+}
+
+class D extends C {
+  @Override
+  String path() {
+    return super.path() + " > D";
+  }
+
+  /* Compile-time error: `super.super` isn't allowed. */
+  // String skip() { return super.super.path(); }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new D().path()); // "A > C > D"
+  }
+}
+----
+
+[#hiding]
+== Hiding
+
+Instance methods are overridden, so the type of the object decides which version
+is called. Fields and static methods are different. If a subclass declares one
+that is already in its superclass, it *hides* the original instead.
+
+* A field hides any field with the same name, even if it has a different type.
+
+* A static method hides a static method with the same signature. Its return
+  type, access level, and checked exceptions MUST follow the same rules as for
+  overriding.
+
+With hiding, the compile-time type of the expression decides which version is
+used. The type of the object at runtime makes no difference.
+
+[source,java]
+----
+class Parent {
+  String name = "parent field";
+
+  static String getType() {
+    return "parent static";
+  }
+
+  String describe() {
+    return "parent instance";
+  }
+}
+
+class Child extends Parent {
+  String name = "child field"; // Hides the field.
+
+  /* Hides the static method. */
+  static String getType() {
+    return "child static";
+  }
+
+  @Override
+  String describe() {
+    return "child instance";
+  }
+
+  String getParentName() {
+    return super.name;
+  }
+
+  /* Compile-time error: a static method can't hide an instance method. */
+  // static String toString() { return "child"; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Child child = new Child();
+    Parent parent = child; // The same object, with a different variable type.
+
+    System.out.println(child.name); // "child field"
+    System.out.println(parent.name); // "parent field"
+    System.out.println(((Parent) child).name); // "parent field"
+    System.out.println(child.getParentName()); // "parent field"
+
+    System.out.println(Child.getType()); // "child static"
+    System.out.println(Parent.getType()); // "parent static"
+
+    /* The method is overridden, so the variable's type makes no difference. */
+    System.out.println(parent.describe()); // "child instance"
+  }
+}
+----
+
+Hiding is confusing, so avoid it. Make fields private, and use different names.
+Call static methods using the name of their class, and not a variable.
+`@Override` can't be used on a static method, so it won't help you to spot
+mistakes.
+
+An instance method can't override a static method either. Both cases are
+compile-time errors.
+
+== When to use inheritance
+
+Use inheritance only if every instance of the subclass really is an instance of
+the superclass, and can be used anywhere that the superclass can. If you only
+want to reuse some code, use *composition* instead. Store an instance of the
+other class in a field, and call its methods. This avoids depending on how the
+other class is implemented, and lets you choose which methods to make available.
+
+If a class isn't designed to be extended, make it `final` or `sealed`.

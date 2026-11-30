@@ -1,7 +1,7 @@
 = Java: Final
 
-The `final` keyword can be used on classes, methods, and class variables
-(fields).
+The `final` keyword can be used on classes, methods, and variables. This
+includes fields, local variables, and parameters.
 
 You should always use the `final` keyword for values that are intended to be
 constants.
@@ -54,6 +54,219 @@ methods and add new methods.
 class Calculator {
   public final int add(int x, int y) {
     return x + y;
+  }
+}
+----
+
+== Parameters
+
+A `final` parameter can't be assigned a new value inside the method. This
+doesn't affect the calling code, and isn't part of the method's signature. A
+subclass can override the method without using `final`. You can also use `final`
+for `catch` parameters, and for the variable in an enhanced `for` loop.
+
+[source,java]
+----
+class Demo {
+  static int square(final int number) {
+    /* Compile-time error: `number` is final. */
+    // number = 5;
+
+    return number * number;
+  }
+
+  public static void main(String[] args) {
+    System.out.println(square(3)); // 9
+
+    /* `n` is a new variable each time, so it can be final. */
+    for (final int n : new int[] {1, 2}) {
+      System.out.println(square(n));
+      // "1"
+      // "4"
+    }
+  }
+}
+----
+
+[#blank-final-variables]
+== Blank final variables
+
+A *blank final* variable is declared without an initial value. The compiler
+checks that it's never assigned more than once, and that it has a value before
+it's read.
+
+* A blank final instance field MUST be assigned by the end of every constructor.
+  This can be done in an instance initializer block, or in each constructor that
+  doesn't start with `this(...)`.
+
+* A blank final static field MUST be assigned in a static block.
+
+[source,java]
+----
+class User {
+  static final int LIMIT;
+
+  static {
+    LIMIT = 100;
+  }
+
+  private final String name;
+
+  User() {
+    this("Guest"); // The other constructor assigns `name`.
+  }
+
+  User(String name) {
+    this.name = name;
+
+    /* Compile-time error: `name` might already have been assigned. */
+    // this.name = "Someone else";
+  }
+
+  String getName() {
+    return name;
+  }
+
+  /* Compile-time error: a final field can't be assigned in a method. */
+  // void setName(String name) { this.name = name; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new User().getName()); // "Guest"
+    System.out.println(User.LIMIT); // 100
+
+    final String size;
+    if (User.LIMIT > 50) {
+      size = "large";
+    } else {
+      size = "small";
+    }
+    System.out.println(size); // "large"
+  }
+}
+----
+
+[#effectively-final]
+== Effectively final variables
+
+A local variable or parameter is *effectively final* (8) if it isn't declared
+`final`, but adding `final` wouldn't cause an error. Usually, this means that
+its value never changes after it's first assigned.
+
+A variable from the surrounding code MUST be `final` or effectively final to be
+used in the following places.
+
+* Lambda expressions
+
+* Local and anonymous classes
+
+* Guards in a `switch` (21)
+
+* The resource list of a `try`-with-resources statement, for an existing
+  variable (9)
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    String name = "Alice"; // Effectively final.
+    Runnable greet = () -> System.out.println("Hello, " + name);
+    greet.run(); // Prints "Hello, Alice"
+
+    int count = 0;
+    count++; // So, `count` isn't effectively final.
+
+    /* Compile-time error: `count` isn't effectively final. */
+    // Runnable print = () -> System.out.println(count);
+
+    /* To use the current value, copy it to another variable. */
+    int copy = count;
+    Runnable printCopy = () -> System.out.println(copy);
+    printCopy.run(); // Prints "1"
+  }
+}
+----
+
+[#constants]
+== Compile-time constants
+
+A *constant variable* is a `final` variable that has a primitive type or is a
+`String`, and is initialized with a *constant expression*. The compiler works
+out the value of a constant expression. It can contain literals, other constant
+variables, most operators, and casts to primitive types or `String`. It can't
+contain method calls, `++`, `--`, or assignments. Wrapper objects and enum
+constants aren't compile-time constants.
+
+Constants can be used where the compiler needs to know the value, such as `case`
+labels and annotation elements.
+
+[source,java]
+----
+class Demo {
+  static final int SMALL = 1;
+  static final int LARGE = SMALL * 10;
+  static final String LABEL = "Size " + LARGE;
+
+  /* These are final, but they aren't compile-time constants. */
+  static final Integer BOXED = 5;
+  static final int LENGTH = "Hello".length();
+
+  static String describe(int size) {
+    return switch (size) {
+      case SMALL -> "Small";
+      case LARGE -> "Large";
+
+      /* Compile-time error: LENGTH isn't a compile-time constant. */
+      // case LENGTH -> "Length";
+
+      default -> "Other";
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe(10)); // "Large"
+    System.out.println(LABEL); // "Size 10"
+  }
+}
+----
+
+The compiler copies the values of constants into the classes that use them. If
+you change a constant, you MUST also recompile those classes. Otherwise, they
+keep using the old value. This can be a problem if the constant is in a library.
+To avoid it, use a method to return the value.
+
+== Final references
+
+If a `final` variable contains a reference, only the reference is fixed. The
+object that it refers to can still change. To make an object immutable, its own
+state MUST NOT change. For example, use a record or `List.copyOf()`, and make
+sure that any objects inside it are immutable, too.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    final List<String> names = new ArrayList<>();
+    names.add("Alice"); // Allowed. This changes the list, not the reference.
+    System.out.println(names); // "[Alice]"
+
+    /* Compile-time error: the reference can't change. */
+    // names = new ArrayList<>();
+
+    final int[] numbers = {1, 2};
+    numbers[0] = 10; // Array elements can always be changed.
+    System.out.println(numbers[0]); // 10
+
+    List<String> copy = List.copyOf(names);
+    try {
+      copy.add("Bob");
+    } catch (UnsupportedOperationException e) {
+      System.out.println("Can't be changed");
+    }
   }
 }
 ----

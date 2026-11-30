@@ -36,7 +36,7 @@ float num4 = 5.6f;
 /* double, 8 bytes, stores fractional numbers of 15 decimal digits. */
 double num3 = 5.6;
 
-/* char, 2 bytes, stores a single character/letter or ASCII/Unicode value. */
+/* char, 2 bytes, stores a single UTF-16 code unit. */
 char c = 'k';
 
 /* boolean, no specified storage size, stores true or false values. */
@@ -46,21 +46,21 @@ boolean b = true;
 == Integer literals
 
 Integer literals represent whole numbers, and can be expressed in four different
-number systems:
+number systems.
 
 * decimal (base 10)
 * octal (base 8)
 * hexadecimal (base 16)
 * binary (base 2)
 
-Integers are Base 10 by default. You can specify base 8 or 16 by adding `0` or
-`0x` prefix respectively. You can specify base 2 (ie. a binary literal, a number
-represented only by 0s and 1s) by adding the `0b` or `0B` prefix.
+Integers are Base 10 by default. You can specify base 8 or 16 by adding the `0`
+or `0x` prefix respectively. You can specify base 2 (ie. a binary literal, a
+number represented only by 0s and 1s) by adding the `0b` or `0B` prefix.
 
 [source,java]
 ----
 /* Decimal (base 10) */
-int decimal = 101; // 101
+int decimal = 101; // = 101
 
 /* Octal (base 8 - uses digits 0-7 and prefixed with 0) */
 int octal = 0146; // = 102 in decimal
@@ -128,6 +128,24 @@ Exponential notation can also be used for floating-point literals, where `e` or
 double scientific = 1.234e42;
 ----
 
+Floating-point literals can also be hexadecimal (5). The `p` or `P` is required,
+and means "times 2 to the power of". The exponent after it is decimal. These
+literals can represent a binary value exactly.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(0x1.8p1); // 3.0
+    System.out.println(0x1p-2); // 0.25
+    System.out.println(0x1p3f); // 8.0
+
+    /* Converts a double to hexadecimal. */
+    System.out.println(Double.toHexString(0.1)); // "0x1.999999999999ap-4"
+  }
+}
+----
+
 Floating point literals are also known as *real literals*.
 
 == Boolean literals
@@ -158,6 +176,85 @@ use them for line breaks. The escape for a carriage return (`000d`) becomes a
 real line break inside the quotes, which is a compile error. Use `'\r'` or
 `'\n'` instead.
 
+[#escape-sequences]
+=== Escape sequences
+
+Escape sequences can be used in character literals, string literals, and text
+blocks.
+
+[cols="1,3"]
+|===
+| Sequence | Meaning
+
+| `\b`
+| Backspace
+
+| `\t`
+| Tab
+
+| `\n`
+| Line feed
+
+| `\f`
+| Form feed
+
+| `\r`
+| Carriage return
+
+| `\s`
+| Space (15). This is mostly used in xref:./text-blocks.adoc[text blocks], to keep spaces at the end of a line.
+
+| `\"`
+| Double quote
+
+| `\'`
+| Single quote
+
+| `\\`
+| Backslash
+
+| `\0` to `\377`
+| The character with this octal value
+
+| `\` at the end of a line
+| Joins the line to the next one (15). This is allowed only in text blocks.
+|===
+
+=== Unicode characters
+
+Java represents text using UTF-16. A `char` is a single UTF-16 *code unit*,
+which isn't always a full character. Each Unicode character has a number, called
+its *code point*. Characters with code points above `U+FFFF`, including most
+emojis, need two `char` values. These are called a *surrogate pair*. So, the
+`length()` of a string is the number of `char` values, not characters.
+
+To work with full characters, use code points, which are stored as `int` values.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    String text = "Hi😀";
+    System.out.println(text.length()); // 4
+    System.out.println(text.codePointCount(0, text.length())); // 3
+
+    /* This is only the first half of the emoji. */
+    System.out.println(Character.isHighSurrogate(text.charAt(2))); // true
+
+    int codePoint = text.codePointAt(2);
+    System.out.println(Integer.toHexString(codePoint)); // "1f600"
+    System.out.println(Character.toString(codePoint)); // "😀"
+  }
+}
+----
+
+Don't use one of these characters in a character literal, eg. `'😀'`. The Java
+specification says this is a compile-time error, and `javac` 11 rejects it. But
+`javac` 17 and 21 compile it, and keep only the first half of the pair.
+
+Some symbols that look like one character are made up of several code points,
+such as flags and some accented letters.
+
 == String literals
 
 String literals are sequences of characters enclosed in double quotes.
@@ -174,3 +271,107 @@ String newLine = "\n";
 There is a special literal called `null`, which represents the absence of a
 value. It can be assigned to any reference type, indicating that the variable
 does not point to any object.
+
+== Integer overflow
+
+If the result of integer arithmetic is too big or too small for its type, it
+*overflows*. The value wraps around, and there's no error. To get an
+`ArithmeticException` instead, use methods such as `Math.addExact()` and
+`Math.multiplyExact()` (8). For integers of any size, use `BigInteger`.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int max = Integer.MAX_VALUE;
+    System.out.println(max); // 2147483647
+    System.out.println(max + 1); // -2147483648
+
+    /* The ints overflow before the result is converted to a long. */
+    long wrong = 1000 * 60 * 60 * 24 * 30;
+    System.out.println(wrong); // -1702967296
+
+    /* Use a long for the first operand. */
+    long right = 1000L * 60 * 60 * 24 * 30;
+    System.out.println(right); // 2592000000
+
+    /* There's no positive int that is big enough for the result. */
+    System.out.println(Math.abs(Integer.MIN_VALUE)); // -2147483648
+
+    try {
+      Math.addExact(max, 1);
+    } catch (ArithmeticException e) {
+      System.out.println(e.getMessage()); // "integer overflow"
+    }
+  }
+}
+----
+
+[#precision]
+== Floating-point precision
+
+`float` and `double` store numbers in binary. Most decimal fractions, such as
+0.1, can't be stored exactly. So, calculations can have small rounding errors.
+They can't store every large integer either. A `float` can store all integers up
+to 2^24^, and a `double` can store all integers up to 2^53^.
+
+Don't use `==` to compare the results of floating-point calculations. Check that
+the difference is small enough for your needs. For exact decimal values, such as
+money, use `BigDecimal` or store a whole number of the smallest unit, eg. cents.
+Create a `BigDecimal` from a string, because a `double` might already be
+inexact.
+
+[source,java]
+----
+import java.math.BigDecimal;
+
+class Demo {
+  public static void main(String[] args) {
+    double sum = 0.1 + 0.2;
+    System.out.println(sum); // 0.30000000000000004
+    System.out.println(sum == 0.3); // false
+    System.out.println(Math.abs(sum - 0.3) < 1e-9); // true
+
+    System.out.println(16_777_217f == 16_777_216f); // true
+
+    BigDecimal exact = new BigDecimal("0.1").add(new BigDecimal("0.2"));
+    System.out.println(exact); // 0.3
+  }
+}
+----
+
+== Infinity and NaN
+
+Floating-point arithmetic never throws an exception. If a result is too big, or
+you divide a number other than zero by zero, the result is positive or negative
+infinity. If there's no meaningful result, it's `NaN` ("not a number"). By
+contrast, dividing an integer by zero throws an `ArithmeticException`.
+
+`NaN` isn't equal to anything, including itself. Use `Double.isNaN()` to check
+for it. Any other comparison with `NaN` is false, except for `!=`.
+
+There are also two zeros, `0.0` and `-0.0`. They're equal, but can give
+different results.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(1.0 / 0); // "Infinity"
+    System.out.println(-1.0 / 0); // "-Infinity"
+    System.out.println(Double.MAX_VALUE * 2); // "Infinity"
+
+    double nan = 0.0 / 0;
+    System.out.println(nan); // "NaN"
+    System.out.println(Math.sqrt(-1)); // "NaN"
+    System.out.println(nan == nan); // false
+    System.out.println(nan != nan); // true
+    System.out.println(Double.isNaN(nan)); // true
+    System.out.println(Double.isFinite(nan)); // false
+
+    System.out.println(0.0 == -0.0); // true
+    System.out.println(1 / 0.0); // "Infinity"
+    System.out.println(1 / -0.0); // "-Infinity"
+  }
+}
+----

@@ -144,3 +144,156 @@ public class ConditionalsInJava {
   }
 }
 ----
+
+== Fall-through
+
+With the colon syntax, the code continues into the next `case`, unless something
+stops it. This is called *fall-through*. To leave a `switch` statement, use
+`break`. You can also use `return`, `throw`, or `continue` if the `switch` is in
+a loop. Forgetting `break` is a common mistake. If you want to fall through, add
+a comment to make it clear. To get a warning about fall-through, use
+`javac -Xlint:fallthrough`.
+
+The arrow syntax never falls through. You can't use both kinds of syntax in the
+same `switch`.
+
+[source,java]
+----
+class Demo {
+  static void printSteps(int start) {
+    switch (start) {
+      case 1:
+        System.out.println("One");
+        // Fall through.
+      case 2:
+        System.out.println("Two");
+        break;
+      default:
+        System.out.println("Other");
+    }
+  }
+
+  public static void main(String[] args) {
+    printSteps(1);
+    // "One"
+    // "Two"
+  }
+}
+----
+
+== Scope in a switch
+
+With the colon syntax, the whole `switch` block is a single scope. A variable
+declared in one `case` is also in scope in later ones, but its initializer might
+not have run. So you can't declare the same name again, unless you put the code
+for each `case` in its own block.
+
+With the arrow syntax, the code after each arrow MUST be an expression, a block,
+or a `throw` statement. Variables can be declared only inside a block, so each
+`case` has its own scope.
+
+[source,java]
+----
+class Demo {
+  static void colon(int number) {
+    switch (number) {
+      case 1:
+        String text = "One";
+        System.out.println(text);
+        break;
+      case 2:
+        /* Compile-time error: `text` is already in scope. */
+        // String text = "Two";
+
+        /* Compile-time error: `text` might not have a value. */
+        // System.out.println(text);
+
+        text = "Two"; // Allowed, but confusing.
+        System.out.println(text);
+        break;
+      default: {
+        String other = "Other"; // This variable is only in scope in this block.
+        System.out.println(other);
+      }
+    }
+  }
+
+  static void arrow(int number) {
+    switch (number) {
+      case 1 -> {
+        String text = "One";
+        System.out.println(text);
+      }
+      case 2 -> {
+        String text = "Two";
+        System.out.println(text);
+      }
+      default -> throw new IllegalArgumentException("Unknown: " + number);
+    }
+  }
+
+  public static void main(String[] args) {
+    colon(2); // Prints "Two"
+    arrow(1); // Prints "One"
+  }
+}
+----
+
+== Exhaustive switch expressions
+
+A `switch` expression always has to produce a value or throw an exception. So,
+it MUST be *exhaustive*, which means that it covers every possible value. For
+types such as `int` and `String`, you need a `default` label. For an enum or a
+sealed type, you can list all the possibilities instead. If you add a constant
+or subclass later, the compiler reports any `switch` expressions that don't
+handle it.
+
+With the arrow syntax, a block MUST use `yield` to return a value, or throw an
+exception. You can't use `return`, or use `break` or `continue` to leave a
+`switch` expression.
+
+A `switch` statement doesn't have to be exhaustive, unless it uses patterns or
+`case null`, or its selector's type wasn't allowed before Java 21. If nothing
+matches, it does nothing.
+
+[source,java]
+----
+enum Light { RED, AMBER, GREEN }
+
+class Demo {
+  static String getAction(Light light) {
+    return switch (light) {
+      case RED -> "Stop";
+      case AMBER -> {
+        String action = "Slow";
+        yield action + " down";
+      }
+      case GREEN -> "Go";
+    };
+  }
+
+  static int getLength(String size) {
+    /* Compile-time error: there's no `default`, so it isn't exhaustive. */
+    // int invalid = switch (size) { case "small" -> 1; case "large" -> 2; };
+
+    return switch (size) {
+      case "small" -> 1;
+      case "large" -> 2;
+      default -> throw new IllegalArgumentException("Unknown: " + size);
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(getAction(Light.AMBER)); // "Slow down"
+    System.out.println(getLength("large")); // 2
+
+    /* This statement isn't exhaustive, so it does nothing. */
+    switch (Light.RED) {
+      case GREEN -> System.out.println("Go");
+    }
+  }
+}
+----
+
+For more about exhaustiveness, null, and patterns, see
+xref:../pattern-matching/switch.adoc[Pattern matching for switch].

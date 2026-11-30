@@ -23,7 +23,8 @@ is the same default behavior as classes themselves).
 Adding one of the three access modifiers changes the scope of access to the
 member, as follows:
 
-* `private` members can be accessed only from within the same class.
+* `private` members can be accessed only from within the same top-level class,
+  including its nested classes.
 
 * `protected` members can be accessed from anywhere within the same package (the
   default behavior), and in addition they can be accessed from any subclass –
@@ -132,6 +133,199 @@ public class AccessModifiersInJava {
   */
   public void publicMethod() {
       System.out.println("publicMethod() called");
+  }
+}
+----
+
+== Nested types
+
+A type that is declared directly inside a class is a member of that class. So,
+it can be `private`, `protected`, `public`, or have no modifier (package-private
+access). Members of an interface are always `public`. Local classes can't have
+access modifiers.
+
+To use a nested type, you also need access to the types that contain it. For
+example, a `public` class inside a package-private class can't be used by name
+in other packages.
+
+[source,java]
+----
+class Outer {
+  private static class PrivateNested {
+    private int value = 1;
+  }
+
+  static class PackagePrivateNested {}
+
+  protected static class ProtectedNested {}
+
+  public static class PublicNested {}
+
+  /* The outer class can access the private members of its nested classes. */
+  static int readNested() {
+    return new PrivateNested().value;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Outer.readNested()); // 1
+
+    /* These are all accessible, because Demo is in the same package. */
+    new Outer.PackagePrivateNested();
+    new Outer.ProtectedNested();
+    new Outer.PublicNested();
+
+    /* Compile-time error: PrivateNested is private to Outer. */
+    // new Outer.PrivateNested();
+  }
+}
+----
+
+== Nestmates
+
+A top-level class and all the types nested inside it form a *nest*. They are
+*nestmates*, and can access each other's private members. This includes nested
+types that are inside other nested types, as well as local and anonymous
+classes.
+
+The Java language has always allowed this. But before Java 11, the JVM didn't,
+so the compiler had to generate hidden methods to provide access. Since Java 11,
+the JVM allows it directly. Reflection now follows the same rule, so nestmates
+don't need to call `setAccessible()` to use each other's private members.
+
+[source,java]
+----
+class Outer {
+  private static String secret = "outer secret";
+
+  static class A {
+    private String secret = "A's secret";
+
+    String readOuter() {
+      return Outer.secret;
+    }
+  }
+
+  static class B {
+    String readSibling() {
+      return new A().secret;
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new Outer.A().readOuter()); // "outer secret"
+    System.out.println(new Outer.B().readSibling()); // "A's secret"
+
+    System.out.println(Outer.A.class.isNestmateOf(Outer.B.class)); // true
+    System.out.println(Outer.A.class.getNestHost()); // "class Outer"
+  }
+}
+----
+
+== Private constructors
+
+If all of a class's constructors are private, only code in the same nest can
+create instances. Other classes can't extend it, either. This is useful in the
+following cases.
+
+* Utility classes that contain only static members.
+
+* Classes that create objects with *static factory methods*. These methods can
+  have descriptive names, check their arguments, and reuse existing objects.
+
+* Classes that limit the number of instances, such as singletons.
+
+[source,java]
+----
+final class Temperature {
+  private final double celsius;
+
+  private Temperature(double celsius) {
+    this.celsius = celsius;
+  }
+
+  static Temperature ofCelsius(double celsius) {
+    return new Temperature(celsius);
+  }
+
+  static Temperature ofFahrenheit(double fahrenheit) {
+    return new Temperature((fahrenheit - 32) * 5 / 9);
+  }
+
+  double getCelsius() {
+    return celsius;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Temperature.ofCelsius(20).getCelsius()); // 20.0
+    System.out.println(Temperature.ofFahrenheit(212).getCelsius()); // 100.0
+
+    /* Compile-time error: the constructor is private. */
+    // new Temperature(20);
+  }
+}
+----
+
+== Protected access from other packages
+
+A subclass in another package can access inherited `protected` members. But for
+instance members, the type of the expression before the `.` MUST be the subclass
+itself, or one of its own subclasses. It can't be the superclass, or a different
+subclass. This stops a class from accessing the protected members of unrelated
+objects.
+
+This restriction doesn't apply to static members, or to calls that use `super`.
+
+A subclass in another package can use a `protected` constructor only by calling
+`super(...)`, or by creating an anonymous subclass. It can't use `new` to create
+an instance of the superclass itself.
+
+.base/Account.java
+[source,java]
+----
+package base;
+
+public class Account {
+  protected int balance = 10;
+  protected static int count = 1;
+
+  protected Account() {}
+}
+----
+
+.other/SavingsAccount.java
+[source,java]
+----
+package other;
+
+import base.Account;
+
+public class SavingsAccount extends Account {
+  int compare(SavingsAccount savings, Account account) {
+    int own = balance; // Allowed. This is the same as `this.balance`.
+    int same = savings.balance; // Allowed. The type is SavingsAccount.
+    int shared = Account.count; // Allowed, because it's static.
+
+    /* Compile-time error: the type is Account, not SavingsAccount. */
+    // int invalid = account.balance;
+
+    /* Compile-time error: the constructor is protected. */
+    // Account created = new Account();
+
+    /* Allowed, because this creates an anonymous subclass. */
+    Account anonymous = new Account() {};
+
+    return own + same + shared;
+  }
+
+  public static void main(String[] args) {
+    SavingsAccount savings = new SavingsAccount();
+    System.out.println(savings.compare(savings, savings)); // 21
   }
 }
 ----

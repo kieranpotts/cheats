@@ -35,7 +35,7 @@ interface A {
 }
 
 class Demo {
-  public static void main(String args[]) {
+  public static void main(String[] args) {
     A obj = (num, name) -> System.out.println(num + " " + name);
     obj.check(10, "Hello");
   }
@@ -60,7 +60,7 @@ The syntax is further simplified for arrays:
 [source,java]
 ----
 /* Previously: */
-int nums[] = new int[10];
+int[] nums = new int[10];
 
 /* From Java 10: */
 var nums2 = new int[10];
@@ -115,4 +115,196 @@ context. By contrast, instance variables, say, are a form of data storage, and
 therefore it is desirable to always be explicit about their expected types.
 
 Even with the introduction of `var`, Java remains a strong statically-typed
-language
+language.
+
+== Where var can be used
+
+As well as ordinary local variables, you can use `var` in the following places.
+
+* The header of a `for` loop, including an enhanced `for` loop.
+
+* The resources in a `try`-with-resources statement. You don't need `var` if you
+  use an existing variable (9).
+
+* Lambda parameters (11). If you use `var` for one parameter, you MUST use it
+  for all of them, and the parentheses are required. The types are inferred
+  either way, so this is only useful if you want to add an annotation or
+  `final`.
+
+* xref:../pattern-matching/record-patterns.adoc[Record patterns] (21). `var` can
+  be used for the components of a record, but not as a pattern on its own.
+
+[source,java]
+----
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.StringReader;
+import java.util.List;
+import java.util.function.BinaryOperator;
+
+class Demo {
+  public static void main(String[] args) throws IOException {
+    for (var i = 0; i < 2; i++) {
+      System.out.println(i);
+      // "0"
+      // "1"
+    }
+
+    for (var name : List.of("Alice", "Bob")) {
+      System.out.println(name.length());
+      // "5"
+      // "3"
+    }
+
+    try (var reader = new BufferedReader(new StringReader("Hello"))) {
+      System.out.println(reader.readLine()); // "Hello"
+    }
+
+    BinaryOperator<Integer> add = (final var a, final var b) -> a + b;
+    System.out.println(add.apply(1, 2)); // 3
+
+    /* Compile-time error: `var` MUST be used for all the parameters. */
+    // BinaryOperator<Integer> mixed = (var a, b) -> a + b;
+  }
+}
+----
+
+== Where var can't be used
+
+`var` can't be used for fields, method or constructor parameters, return types,
+or `catch` parameters. The following local variables are also compile-time
+errors.
+
+[source,java]
+----
+class Demo {
+  /* Compile-time error: fields can't use `var`. */
+  // var field = 1;
+
+  public static void main(String[] args) {
+    /* Compile-time error: there's no initializer. */
+    // var a;
+
+    /* Compile-time error: null doesn't have a useful type. */
+    // var b = null;
+
+    /* Compile-time error: a lambda needs a target type. */
+    // var c = () -> 1;
+
+    /* Compile-time error: a method reference needs a target type. */
+    // var d = String::length;
+
+    /* Compile-time error: an array initializer needs a type. */
+    // var e = {1, 2};
+
+    /* Compile-time error: only one variable can be declared at a time. */
+    // var f = 1, g = 2;
+
+    /* Compile-time error: `var` can't be used with array brackets. */
+    // var h[] = new int[2];
+
+    /* Compile-time error: the initializer can't use its own variable. */
+    // var i = (i = 1);
+
+    var j = new int[] {1, 2}; // Allowed.
+    System.out.println(j.length); // 2
+  }
+}
+----
+
+The inferred type might be more specific, or less specific, than you want.
+
+* `var list = new ArrayList<String>()` is an `ArrayList<String>`, not a
+  `List<String>`.
+
+* `var list = new ArrayList<>()` is an `ArrayList<Object>`, because there's
+  nothing else to infer the type from.
+
+* `var number = 1` is always an `int`. For other types, use a literal such as
+  `1L` or add a cast.
+
+* The type doesn't change if you assign another value. For example, if you write
+  `var number = 1`, you can't later assign it a string.
+
+`var` can also give a variable a type that has no name. For example, you can use
+it to call a new method that you've added to an anonymous class.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    var counter = new Object() {
+      int count = 0;
+
+      void increment() {
+        count++;
+      }
+    };
+
+    counter.increment();
+    System.out.println(counter.count); // 1
+  }
+}
+----
+
+Use `var` where the type is clear from the initializer, or isn't important.
+Otherwise, write the type.
+
+== Generic methods and the diamond operator
+
+For a generic method or the diamond operator, the compiler looks at the
+arguments, and usually the *target type* as well. This is the type that the code
+around the expression needs, eg. the type of the variable that the result is
+assigned to. Since Java 8, this also works if the expression is an argument to
+another method.
+
+A method call that comes before a `.` has no target type, so information from
+later in the chain isn't used. In this case, you can give the type explicitly,
+by putting it before the method name. The diamond operator can also be used with
+anonymous classes (9).
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+class Demo {
+  static int count(List<String> items) {
+    return items.size();
+  }
+
+  public static void main(String[] args) {
+    /* Inferred from the arguments. */
+    var numbers = List.of(1, 2, 3);
+    int first = numbers.get(0);
+    System.out.println(first); // 1
+
+    /* Inferred from the target type, which is the parameter's type. */
+    System.out.println(count(new ArrayList<>())); // 0
+    System.out.println(count(List.of())); // 0
+
+    /* Compile-time error: `comparing()` comes before a `.`, so the type of `s`
+    is inferred as Object. */
+    // Comparator<String> invalid =
+    //   Comparator.comparing(s -> s.length()).reversed();
+
+    /* Give the types explicitly. A method reference or an explicit lambda
+    parameter type would also work. */
+    Comparator<String> longestFirst =
+      Comparator.<String, Integer>comparing(s -> s.length()).reversed();
+    System.out.println(longestFirst.compare("a", "bb")); // 1
+
+    /* The diamond operator with an anonymous class (9). */
+    Comparator<String> byLength = new Comparator<>() {
+      @Override
+      public int compare(String a, String b) {
+        return Integer.compare(a.length(), b.length());
+      }
+    };
+    System.out.println(byLength.compare("a", "bb")); // -1
+  }
+}
+----
+
+See xref:./generics.adoc[Generics].

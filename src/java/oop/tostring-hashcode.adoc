@@ -129,3 +129,6 @@ class Laptop {
 There's a lot of boilerplate here, but IDEs can auto-generate these kinds of
 methods. In VS Code, for example, go to *Context Menu* > *Source Action* >
 *Generate hashcode() and equals()...*.
+
+For more about `==`, `equals()`, and the full contract, see
+xref:./object-equality.adoc[Object equality].

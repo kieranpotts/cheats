@@ -188,3 +188,261 @@ try {
 
 throw new MyCustomException("This is a custom exception");
 ----
+
+=== Custom checked exceptions
+
+To create a checked exception, extend `Exception`, or one of its subclasses
+other than `RuntimeException`. Use one if the calling code can be expected to
+recover, and shouldn't be able to ignore the problem by accident.
+
+Add a constructor that accepts a cause, so that the original exception isn't
+lost. You can also add fields with details that help the calling code to
+recover. Exceptions are serializable, so declare a `serialVersionUID` as well.
+
+[source,java]
+----
+class InsufficientFundsException extends Exception {
+  private static final long serialVersionUID = 1L;
+
+  private final int shortfall;
+
+  InsufficientFundsException(String message, int shortfall) {
+    this(message, shortfall, null);
+  }
+
+  InsufficientFundsException(String message, int shortfall, Throwable cause) {
+    super(message, cause);
+    this.shortfall = shortfall;
+  }
+
+  int getShortfall() {
+    return shortfall;
+  }
+}
+
+class Demo {
+  static void pay(int balance, int price) throws InsufficientFundsException {
+    if (price > balance) {
+      throw new InsufficientFundsException("Not enough money", price - balance);
+    }
+  }
+
+  public static void main(String[] args) {
+    /* Compile-time error: the exception MUST be caught or declared. */
+    // pay(5, 8);
+
+    try {
+      pay(5, 8);
+    } catch (InsufficientFundsException e) {
+      System.out.println(e.getMessage() + ": " + e.getShortfall());
+      // "Not enough money: 3"
+    }
+  }
+}
+----
+
+== Catching multiple types
+
+A *multi-catch* block (7) handles several types of exception in the same way.
+Separate the types with `|`. None of them can be a subclass of another one. The
+parameter is implicitly `final`. Its type is treated as the closest shared
+superclass of the exceptions, as well as any interfaces they share.
+
+[source,java]
+----
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+class Demo {
+  static int parse(String text) throws IOException {
+    if (text.isEmpty()) {
+      throw new FileNotFoundException("Nothing to read");
+    }
+    return Integer.parseInt(text);
+  }
+
+  public static void main(String[] args) {
+    for (String text : new String[] {"", "abc"}) {
+      try {
+        parse(text);
+      } catch (IOException | NumberFormatException e) {
+        System.out.println(e.getClass().getSimpleName());
+        // "FileNotFoundException"
+        // "NumberFormatException"
+
+        /* Compile-time error: the parameter is implicitly final. */
+        // e = new IOException();
+      }
+    }
+
+    try {
+      parse("1");
+    } catch (IOException e) {
+      System.out.println("Not reached");
+    }
+
+    /* Compile-time error: one type is a subclass of the other. */
+    // try { parse("1"); } catch (FileNotFoundException | IOException e) {}
+  }
+}
+----
+
+== Precise rethrow
+
+If you catch a general type, such as `Exception`, and throw it again, the
+compiler works out which checked exceptions the `try` block can throw (7). The
+method only needs to declare those exceptions. The `catch` parameter MUST be
+`final` or xref:../oop/final.adoc#effectively-final[effectively final].
+
+[source,java]
+----
+import java.io.IOException;
+
+class Demo {
+  static void load() throws IOException {
+    throw new IOException("Failed to load");
+  }
+
+  /* `throws Exception` isn't needed. */
+  static void loadAndLog() throws IOException {
+    try {
+      load();
+    } catch (Exception e) {
+      System.out.println("Logged: " + e.getMessage());
+      throw e;
+    }
+  }
+
+  public static void main(String[] args) {
+    try {
+      loadAndLog();
+      // "Logged: Failed to load"
+    } catch (IOException e) {
+      System.out.println("Caught: " + e.getMessage());
+      // "Caught: Failed to load"
+    }
+  }
+}
+----
+
+This example is only to show how the types work. If you log an exception and
+also throw it again, the same problem is often logged more than once.
+
+[#chaining]
+== Exception chaining
+
+When you throw a new exception because of another one, pass in the original as
+the *cause*. This is called *exception chaining*. The stack trace then includes
+both exceptions, with the cause after `Caused by:`. Use it to add context, or to
+convert a low-level exception to one that makes sense to the calling code.
+
+Most exceptions have a constructor that accepts a cause. If not, call
+`initCause()`. It can be called only once, and only if the constructor didn't
+set the cause.
+
+[source,java]
+----
+class ConfigException extends RuntimeException {
+  private static final long serialVersionUID = 1L;
+
+  ConfigException(String message, Throwable cause) {
+    super(message, cause);
+  }
+}
+
+class Demo {
+  static int readPort(String text) {
+    try {
+      return Integer.parseInt(text);
+    } catch (NumberFormatException e) {
+      throw new ConfigException("Invalid port: " + text, e);
+    }
+  }
+
+  public static void main(String[] args) {
+    try {
+      readPort("abc");
+    } catch (ConfigException e) {
+      System.out.println(e.getMessage()); // "Invalid port: abc"
+      System.out.println(e.getCause().getMessage());
+      // "For input string: "abc""
+    }
+  }
+}
+----
+
+[#suppressed]
+== Suppressed exceptions
+
+If both the body of a `try`-with-resources statement and a `close()` method
+throw an exception, the one from the body is thrown. The one from `close()` is
+added to it as a *suppressed exception* (7), so it isn't lost. It's included in
+the stack trace, after `Suppressed:`. If the body succeeds, the exception from
+`close()` is thrown as normal.
+
+A suppressed exception isn't a cause. The cause led to the exception, but a
+suppressed exception is a separate problem that happened afterward. To add one
+yourself, call `addSuppressed()`.
+
+[source,java]
+----
+class Resource implements AutoCloseable {
+  @Override
+  public void close() {
+    throw new IllegalStateException("Failed to close");
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (Resource resource = new Resource()) {
+      throw new IllegalArgumentException("Failed in body");
+    } catch (IllegalArgumentException e) {
+      System.out.println(e.getMessage()); // "Failed in body"
+
+      for (Throwable suppressed : e.getSuppressed()) {
+        System.out.println(suppressed.getMessage()); // "Failed to close"
+      }
+    }
+  }
+}
+----
+
+== Helpful NullPointerException messages
+
+Since Java 14, the JVM can describe exactly what was null in the message of a
+`NullPointerException`. This is on by default since Java 15. In Java 14, you
+need to use the `-XX:+ShowCodeDetailsInExceptionMessages` option.
+
+This applies only when the JVM itself throws the exception. If your code creates
+a `NullPointerException`, eg. by calling `Objects.requireNonNull()`, the message
+is whatever your code sets.
+
+[source,java]
+----
+class Address {
+  String city;
+}
+
+class Person {
+  Address address;
+}
+
+class Demo {
+  static Person person = new Person();
+
+  public static void main(String[] args) {
+    try {
+      System.out.println(person.address.city);
+    } catch (NullPointerException e) {
+      System.out.println(e.getMessage());
+      // "Cannot read field "city" because "Demo.person.address" is null"
+    }
+  }
+}
+----
+
+The message includes the names of local variables only if the code was compiled
+with `javac -g`, which many build tools use by default. Otherwise, it uses names
+such as `<local1>`. The messages can reveal details of your code, so don't show
+them to users.

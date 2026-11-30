@@ -177,6 +177,7 @@ class Demo {
 }
 ----
 
+[#invariance]
 == Invariance
 
 Generic types are *invariant*. `Integer` is a subtype of `Number`, but
@@ -496,6 +497,7 @@ To track down the cause of heap pollution, wrap the collection with a method
 such as `Collections.checkedList()`. The wrapper checks the type of each element
 when it is added.
 
+[#varargs]
 == Varargs and @SafeVarargs
 
 Java creates an array to hold varargs. If the type of the varargs parameter

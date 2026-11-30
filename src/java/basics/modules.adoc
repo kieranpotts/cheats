@@ -1,0 +1,211 @@
+= Java: Modules
+
+Modules (9) group related packages together. A module declares which other
+modules it needs, and which of its packages other modules can use. Everything
+else in the module is hidden from other modules, even `public` types. This is
+called *strong encapsulation*.
+
+The JDK is made up of modules, such as `java.base` and `java.sql`. Every module
+automatically requires `java.base`, which contains packages such as `java.lang`
+and `java.util`. Your own code doesn't have to use modules. Many applications
+still use only the classpath.
+
+[source,sh]
+----
+# Lists the modules in the JDK.
+java --list-modules
+
+# Shows what a module exports and requires.
+java --describe-module java.sql
+----
+
+== Declaring modules
+
+A module is declared in a file named `module-info.java`, in the root directory
+of the module's source code. Module names usually follow the same convention as
+package names, eg. `com.example.greeting`.
+
+In the following example, there are two modules. The source code for each one is
+in a directory with the same name as the module. The first module exports a
+package, but keeps its implementation package hidden.
+
+.com.example.greeting/module-info.java
+[source,java]
+----
+module com.example.greeting {
+  exports com.example.greeting;
+
+  provides com.example.greeting.Greeter
+    with com.example.greeting.internal.EnglishGreeter;
+}
+----
+
+.com.example.greeting/com/example/greeting/Greeter.java
+[source,java]
+----
+package com.example.greeting;
+
+public interface Greeter {
+  String greet(String name);
+}
+----
+
+.com.example.greeting/com/example/greeting/internal/EnglishGreeter.java
+[source,java]
+----
+package com.example.greeting.internal;
+
+import com.example.greeting.Greeter;
+
+public class EnglishGreeter implements Greeter {
+  @Override
+  public String greet(String name) {
+    return "Hello, " + name;
+  }
+}
+----
+
+The second module uses the first. It can't access `EnglishGreeter` directly, so
+it uses `ServiceLoader` to find an implementation of `Greeter`.
+
+.com.example.app/module-info.java
+[source,java]
+----
+module com.example.app {
+  requires com.example.greeting;
+  uses com.example.greeting.Greeter;
+}
+----
+
+.com.example.app/com/example/app/Main.java
+[source,java]
+----
+package com.example.app;
+
+import com.example.greeting.Greeter;
+import java.util.ServiceLoader;
+
+public class Main {
+  public static void main(String[] args) {
+    /* Compile-time error: the package is not exported. */
+    // new com.example.greeting.internal.EnglishGreeter();
+
+    Greeter greeter = ServiceLoader.load(Greeter.class)
+      .findFirst()
+      .orElseThrow();
+    System.out.println(greeter.greet("Alice")); // "Hello, Alice"
+  }
+}
+----
+
+Run the following commands from the directory that contains both modules.
+
+[source,sh]
+----
+# Compiles both modules into the "mods" directory.
+javac -d mods --module-source-path . \
+  --module com.example.greeting,com.example.app
+
+# Runs a class in a module. The syntax is <module>/<class>.
+java --module-path mods --module com.example.app/com.example.app.Main
+----
+
+== Directives
+
+[cols="2,3"]
+|===
+| Directive | Meaning
+
+| `requires <module>`
+| This module needs the other module, both to compile and to run.
+
+| `requires transitive <module>`
+| The same, but any module that requires this one can also use the other module. Use this if your exported API uses types from the other module.
+
+| `requires static <module>`
+| The other module is required to compile, but is optional at runtime. Your code MUST be able to work without it.
+
+| `exports <package>`
+| Other modules can use the package's `public` types, and their `public` and `protected` members.
+
+| `exports <package> to <modules>`
+| The same, but only for the named modules. This is called a *qualified export*.
+
+| `opens <package>`
+| Other modules can use reflection at runtime to access everything in the package, including private members. It doesn't give access at compile time. Frameworks often need this, eg. for dependency injection. Use `opens <package> to <modules>` to open it only to the named modules.
+
+| `uses <service>`
+| This module uses `ServiceLoader` to find implementations of the service, which is usually an interface.
+
+| `provides <service> with <classes>`
+| This module contains implementations of the service.
+|===
+
+You can also open every package in a module, using `open module <name>`. An open
+module can't contain `opens` directives.
+
+Modules follow these rules.
+
+* `exports` and `opens` don't include sub-packages. Each package is separate.
+
+* To use a type in another module, the package MUST be exported to your module,
+  and your module MUST read the other module. This is usually done with
+  `requires`. See xref:../oop/access-modifiers.adoc[Access modifiers].
+
+* A package can't be split between modules. For example, two modules on the
+  module path can't both contain a package named `com.example.util`.
+
+* Modules can't require each other in a cycle.
+
+* A service provider class MUST be `public`, and MUST have either a `public`
+  constructor with no parameters, or a `public static` method named `provider`
+  with no parameters. Its package doesn't have to be exported.
+
+== Module path and classpath
+
+The *module path* is where Java looks for modules. The *classpath* is where it
+looks for classes that aren't in named modules. A program can use both. How a
+JAR file or directory is treated depends on which path it's on, not only on
+whether it contains a `module-info.class` file.
+
+[cols="1,2,3"]
+|===
+| Kind | Where it comes from | Behavior
+
+| Explicit module
+| The module path, with a `module-info.class` file.
+| It reads only the modules that it requires. Only its exported packages are accessible. It can't require code on the classpath.
+
+| Automatic module
+| A JAR file on the module path, without a `module-info.class` file.
+| It exports and opens all its packages. It reads all other modules, as well as code on the classpath.
+
+| Unnamed module
+| Everything on the classpath. Any `module-info.class` files are ignored.
+| It exports and opens all its packages. It reads all the modules that were loaded.
+|===
+
+Automatic modules help you to move to modules gradually, because your modules
+can require libraries that don't have a `module-info.class` file yet. An
+automatic module's name comes from the `Automatic-Module-Name` entry in its
+manifest. If there isn't one, the name is based on the JAR's filename. Filenames
+can change, so avoid publishing a module that depends on a name of this kind.
+
+== Breaking encapsulation
+
+Since Java 17, strong encapsulation of the JDK's internal code can no longer be
+turned off with a single option. A few critical internal APIs, such as
+`sun.misc.Unsafe`, are still accessible. If a library isn't compatible, try
+upgrading it first. As a last resort, you can give it access to specific
+packages. `ALL-UNNAMED` means all code on the classpath.
+
+[source,sh]
+----
+# Allows reflection on everything in java.lang, including private members.
+java --add-opens java.base/java.lang=ALL-UNNAMED -cp <classpath> <ClassName>
+
+# Allows access to the public types in an internal package. This option also
+# works with javac, but it can't be combined with --release for JDK modules.
+java --add-exports java.base/sun.security.x509=ALL-UNNAMED \
+  -cp <classpath> <ClassName>
+----

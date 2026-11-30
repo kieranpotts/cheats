@@ -113,3 +113,259 @@ variable:
 ----
 byte result2 = ten * thirty;
 ----
+
+== Widening conversions
+
+A *widening* conversion is to a type that covers a larger range of values. It
+doesn't need a cast.
+
+[cols="1,3"]
+|===
+| From | To
+
+| `byte`
+| `short`, `int`, `long`, `float`, `double`
+
+| `short`
+| `int`, `long`, `float`, `double`
+
+| `char`
+| `int`, `long`, `float`, `double`
+
+| `int`
+| `long`, `float`, `double`
+
+| `long`
+| `float`, `double`
+
+| `float`
+| `double`
+|===
+
+Widening never changes the overall size of a number, but it can lose precision.
+This can happen when converting `int` to `float`, or `long` to `float` or
+`double`.
+
+`boolean` can't be converted to or from any other primitive type.
+
+== Narrowing conversions
+
+A *narrowing* conversion is to a type that can't represent all the values of the
+original type. All the conversions in the opposite direction to the table above
+are narrowing. So are conversions between `char` and either `byte` or `short`,
+in both directions. This is because `char` is unsigned. Except for
+<<constant-narrowing,some constants>>, narrowing needs a cast.
+
+* *Integer to a smaller integer type.* Only the lowest-order bits are kept. The
+  sign can change.
+
+* *Floating-point to `int` or `long`.* The value is rounded toward zero. If it's
+  too big or too small, the result is the type's maximum or minimum value. `NaN`
+  becomes 0.
+
+* *Floating-point to `byte`, `short`, or `char`.* The value is converted to an
+  `int` first. The `int` is then narrowed to the smaller type.
+
+* *`double` to `float`.* The value is rounded to the nearest `float`. If it's
+  too big, the result is infinity. If it's too close to zero, the result is
+  zero.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    /* Widening can lose precision. */
+    int big = 123_456_789;
+    float f = big;
+    System.out.println((int) f); // 123456792
+
+    System.out.println((int) -4.9); // -4
+    System.out.println((int) 1e10); // 2147483647
+    System.out.println((int) Double.NaN); // 0
+
+    /* 300.7 becomes the int 300, which is then narrowed. */
+    System.out.println((byte) 300.7); // 44
+
+    System.out.println((float) 1e40); // "Infinity"
+
+    /* -1 is widened to an int, and then narrowed to a char. */
+    char c = (char) (byte) -1;
+    System.out.println((int) c); // 65535
+
+    /* To round to the nearest integer, use `Math.round()`. */
+    System.out.println(Math.round(4.5)); // 5
+
+    /* Use `Math.toIntExact()` (8) to throw an exception on overflow. */
+    try {
+      Math.toIntExact(3_000_000_000L);
+    } catch (ArithmeticException e) {
+      System.out.println(e.getMessage()); // "integer overflow"
+    }
+  }
+}
+----
+
+== Numeric promotion
+
+*Numeric promotion* converts operands before a calculation. Wrapper objects are
+unboxed first.
+
+If an operator has one operand, such as unary `-` or `~`, then `byte`, `short`,
+and `char` become `int`. Array indexes are promoted in this way, too. So is each
+operand of a shift operator, separately.
+
+Most arithmetic, comparison, and bitwise operators have two operands. Both are
+converted to the same type, using the first rule that applies.
+
+1. If either operand is a `double`, the other becomes a `double`.
+
+2. If either operand is a `float`, the other becomes a `float`.
+
+3. If either operand is a `long`, the other becomes a `long`.
+
+4. Otherwise, both become an `int`.
+
+The numeric operands of `?:` can be promoted too, even though only one of them
+is used.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    /* Both operands are ints, so the result is rounded before it's widened. */
+    double wrong = 7 / 2;
+    System.out.println(wrong); // 3.0
+    System.out.println(7 / 2.0); // 3.5
+
+    System.out.println('a' + 1); // 98
+    System.out.println((char) ('a' + 1)); // 'b'
+
+    short s = 1;
+
+    /* Compile-time error: `-s` is an int. */
+    // short negative = -s;
+
+    /* The int is promoted to a double. */
+    Object number = true ? 1 : 2.0;
+    System.out.println(number); // 1.0
+  }
+}
+----
+
+Compound assignments include an implicit cast. See
+xref:../operators/assignment.adoc[Assignment operators].
+
+[#constant-narrowing]
+== Narrowing constants
+
+You can assign an integer constant to a smaller type without a cast, if its
+value fits. The value MUST be a
+xref:../oop/final.adoc#constants[compile-time constant] of type `byte`, `short`,
+`char`, or `int`, and the variable MUST be a `byte`, `short`, or `char`. It can
+also be a `Byte`, `Short`, or `Character`, so the value is boxed too.
+
+This applies to assignments and return values, but not to method arguments. It
+doesn't apply to `long` or floating-point constants.
+
+[source,java]
+----
+class Demo {
+  static void print(byte b) {
+    System.out.println(b);
+  }
+
+  static byte getDefault() {
+    return 10;
+  }
+
+  public static void main(String[] args) {
+    byte a = 100;
+    char c = 97;
+    Byte boxed = 5;
+    System.out.println(a + " " + c + " " + boxed); // "100 a 5"
+
+    final int constant = 20;
+    byte b = constant; // Allowed, because `constant` is a constant.
+    System.out.println(b + getDefault()); // 30
+
+    /* Compile-time error: 200 doesn't fit in a byte. */
+    // byte tooBig = 200;
+
+    int variable = 20;
+
+    /* Compile-time error: `variable` isn't a constant. */
+    // byte notConstant = variable;
+
+    /* Compile-time error: this doesn't apply to longs. */
+    // int fromLong = 5L;
+
+    /* Compile-time error: this doesn't apply to method arguments. */
+    // print(5);
+
+    print((byte) 5); // Prints "5"
+  }
+}
+----
+
+== Casting references
+
+Casting a reference doesn't change the object. It only changes the type that the
+compiler uses for the reference.
+
+* *Upcasting* to a supertype is always safe, so it doesn't need a cast.
+
+* *Downcasting* to a subtype needs a cast. This is checked at runtime. If the
+  object isn't an instance of the type, Java throws a `ClassCastException`. Null
+  can be cast to any reference type.
+
+If the compiler can tell that a cast could never succeed, it's a compile-time
+error. For example, you can't cast between two classes if neither one is a
+subclass of the other. But you can usually cast to an unrelated interface,
+because a subclass might implement it. This isn't allowed if the class is
+`final`, or if it's sealed and none of its permitted subclasses could implement
+the interface.
+
+[source,java]
+----
+class Animal {}
+class Dog extends Animal {}
+class Cat extends Animal {}
+
+class Demo {
+  public static void main(String[] args) {
+    Animal animal = new Dog();
+    Dog dog = (Dog) animal;
+    System.out.println(dog == animal); // true
+
+    try {
+      Cat cat = (Cat) animal;
+    } catch (ClassCastException e) {
+      System.out.println("Not a cat");
+    }
+
+    /* Compile-time error: a Dog can never be a Cat. */
+    // Cat impossible = (Cat) dog;
+
+    /* Compiles, because a subclass of Dog could implement Runnable. */
+    System.out.println(((Object) dog) instanceof Runnable); // false
+    try {
+      Runnable runnable = (Runnable) dog;
+    } catch (ClassCastException e) {
+      System.out.println("Not runnable");
+    }
+
+    /* Compile-time error: String is final, and doesn't implement Runnable. */
+    // Runnable text = (Runnable) "Hello";
+
+    System.out.println((String) null); // "null"
+  }
+}
+----
+
+Before downcasting, use
+xref:../pattern-matching/instanceof.adoc[pattern matching for instanceof] to
+check the type. See also
+xref:../oop/upcasting-downcasting.adoc[Upcasting and downcasting].
+
+Casts to generic types can't be fully checked at runtime. See
+xref:./generics.adoc#type-erasure[Type erasure].

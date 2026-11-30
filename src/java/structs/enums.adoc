@@ -107,3 +107,178 @@ public class EnumsInJava {
   }
 }
 ----
+
+== Built-in methods
+
+* `values()` returns an array of all the constants, in the order in which
+  they're declared. It creates a new array each time.
+
+* `valueOf()` finds a constant by its exact name. If there isn't one, it throws
+  an `IllegalArgumentException`. If the name is null, it throws a
+  `NullPointerException`.
+
+* `name()` returns the constant's exact name. It can't be overridden. By
+  default, `toString()` returns the same value, but it can be overridden.
+
+* `ordinal()` returns the constant's position. Don't store this number, or use
+  it in your program's logic, because it changes if the constants are reordered.
+  Use a field instead.
+
+* `compareTo()` compares the positions of two constants.
+
+[source,java]
+----
+enum Size {
+  SMALL, LARGE;
+
+  @Override
+  public String toString() {
+    return name().toLowerCase();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Size size = Size.valueOf("LARGE");
+    System.out.println(size); // "large"
+    System.out.println(size.name()); // "LARGE"
+    System.out.println(size.compareTo(Size.SMALL) > 0); // true
+
+    try {
+      Size.valueOf("large");
+    } catch (IllegalArgumentException e) {
+      System.out.println(e.getMessage()); // "No enum constant Size.large"
+    }
+  }
+}
+----
+
+== Constant-specific behavior
+
+Each constant can have its own class body, which can override the enum's
+methods. If the enum has an abstract method, every constant MUST implement it.
+So, if you add a constant, you can't forget to define its behavior.
+
+Enums can also implement interfaces. The methods can be implemented once for the
+whole enum, or separately for each constant.
+
+[source,java]
+----
+import java.util.function.IntBinaryOperator;
+
+enum Operation implements IntBinaryOperator {
+  ADD("+") {
+    @Override
+    public int applyAsInt(int a, int b) {
+      return a + b;
+    }
+  },
+
+  MULTIPLY("*") {
+    @Override
+    public int applyAsInt(int a, int b) {
+      return a * b;
+    }
+
+    @Override
+    boolean isFirst() {
+      return true;
+    }
+  };
+
+  private final String symbol;
+
+  Operation(String symbol) {
+    this.symbol = symbol;
+  }
+
+  String getSymbol() {
+    return symbol;
+  }
+
+  boolean isFirst() {
+    return false;
+  }
+}
+
+enum Planet {
+  EARTH {
+    @Override
+    int countMoons() {
+      return 1;
+    }
+  },
+
+  MARS {
+    @Override
+    int countMoons() {
+      return 2;
+    }
+  };
+
+  abstract int countMoons();
+}
+
+class Demo {
+  public static void main(String[] args) {
+    for (Operation op : Operation.values()) {
+      System.out.println("2 " + op.getSymbol() + " 3 = " + op.applyAsInt(2, 3));
+      // "2 + 3 = 5"
+      // "2 * 3 = 6"
+    }
+    System.out.println(Operation.MULTIPLY.isFirst()); // true
+    System.out.println(Planet.MARS.countMoons()); // 2
+
+    /* A constant with a body has its own class. To get the enum's class, use
+    `getDeclaringClass()`. */
+    System.out.println(Planet.MARS.getClass() == Planet.class); // false
+    System.out.println(Planet.MARS.getDeclaringClass() == Planet.class); // true
+  }
+}
+----
+
+If only the data is different, use fields instead. If each constant needs a
+short function, you can pass a lambda expression to the constructor.
+
+== Restrictions
+
+* Enum constructors are always private. You can't use `new` to create an
+  instance of an enum.
+
+* Enums can't be declared `final`, `sealed`, `non-sealed`, or `abstract`. An
+  enum is implicitly `final`, unless any of its constants has a class body. In
+  that case, it's implicitly `sealed` (17), and its permitted subclasses are the
+  classes of those constants. No other class can extend it.
+
+* Nested and local enums are implicitly `static`.
+
+* Constructors and instance initializers can't use the enum's static fields,
+  unless they're compile-time constants. The enum's constants are created before
+  its other static fields are initialized.
+
+[source,java]
+----
+enum Color {
+  RED, GREEN;
+
+  static int count = 0;
+
+  Color() {
+    /* Compile-time error: `count` hasn't been initialized yet. */
+    // count++;
+  }
+
+  static {
+    count = values().length; // Allowed. This runs after the constructors.
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Color.count); // 2
+
+    /* Compile-time error: enums can't be instantiated. */
+    // new Color();
+  }
+}
+----

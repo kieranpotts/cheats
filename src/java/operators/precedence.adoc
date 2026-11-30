@@ -1,0 +1,183 @@
+= Java: Operator precedence and evaluation order
+
+== Precedence
+
+*Precedence* decides how operators are grouped in an expression. For example,
+`*` has higher precedence than `+`, so `1 + 2 * 3` means `1 + (2 * 3)`.
+
+*Associativity* decides how operators with the same precedence are grouped. Most
+operators are grouped from left to right, so `10 - 5 - 2` means `(10 - 5) - 2`.
+
+The following table lists the operators from highest to lowest precedence.
+
+[cols="1,4,2"]
+|===
+| Level | Operators | Associativity
+
+| 1
+| Member access (`.`), array access (`[]`), method calls, `new`, and method references (`::`)
+| Left to right
+
+| 2
+| Postfix `pass:[++]` and `pass:[--]`
+| Left to right
+
+| 3
+| Prefix `pass:[++]` and `pass:[--]`, unary `pass:[+]` and `pass:[-]`, `~`, `!`, and casts
+| Right to left
+
+| 4
+| `*`, `/`, `%`
+| Left to right
+
+| 5
+| `+` and `-`, including string concatenation
+| Left to right
+
+| 6
+| `<<`, `>>`, `>>>`
+| Left to right
+
+| 7
+| `<`, `>`, `+<=+`, `>=`, `instanceof`
+| Left to right
+
+| 8
+| `==`, `!=`
+| Left to right
+
+| 9
+| `&`
+| Left to right
+
+| 10
+| `^`
+| Left to right
+
+| 11
+| `\|`
+| Left to right
+
+| 12
+| `&&`
+| Left to right
+
+| 13
+| `\|\|`
+| Left to right
+
+| 14
+| `? :`
+| Right to left
+
+| 15
+| `=`, and all the compound assignment operators
+| Right to left
+
+| 16
+| Lambda arrow (`+->+`)
+| Right to left
+|===
+
+Use parentheses if the order isn't obvious. The following mistakes are common.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int flags = 6;
+    Object obj = "Hello";
+    String a = "x";
+    String b = "x";
+
+    /* Compile-time error: this means `flags & (2 == 0)`. */
+    // boolean unset = flags & 2 == 0;
+
+    System.out.println((flags & 2) == 0); // false
+
+    /* Compile-time error: this means `(!obj) instanceof String`. */
+    // boolean notString = !obj instanceof String;
+
+    System.out.println(!(obj instanceof String)); // false
+
+    /* This means `("Equal: " + a) == b`. */
+    System.out.println("Equal: " + a == b); // false
+    System.out.println("Equal: " + (a == b)); // "Equal: true"
+
+    /* A cast applies only to the value directly after it. */
+    System.out.println((int) 1.9 + 1.9); // 2.9
+    System.out.println((int) (1.9 + 1.9)); // 3
+
+    /* `+` has higher precedence than `<<`. */
+    System.out.println(1 << 2 + 1); // 8
+
+    /* `&&` has higher precedence than `||`. */
+    System.out.println(true || false && false); // true
+    System.out.println((true || false) && false); // false
+
+    /* Compile-time error: `1 < 2` is a boolean, so `< 3` isn't allowed. */
+    // System.out.println(1 < 2 < 3);
+  }
+}
+----
+
+[#evaluation-order]
+== Evaluation order
+
+Precedence decides how an expression is grouped, but not the order in which its
+operands are evaluated. Java always evaluates operands from left to right. It
+evaluates both operands before applying the operator, except for `&&`, `||`, and
+`?:`, which don't always evaluate all their operands.
+
+Method arguments are also evaluated from left to right. If evaluating an operand
+or argument throws an exception, the ones to its right aren't evaluated.
+
+[source,java]
+----
+class Demo {
+  static int get(String name, int value) {
+    System.out.println(name);
+    return value;
+  }
+
+  public static void main(String[] args) {
+    /* `*` has higher precedence, but "A" is still evaluated first. */
+    int result = get("A", 1) + get("B", 2) * get("C", 3);
+    // "A"
+    // "B"
+    // "C"
+    System.out.println(result); // 7
+  }
+}
+----
+
+Side effects in an expression can make its result hard to predict. Avoid
+changing a variable more than once in the same expression, or changing it and
+also using it elsewhere in that expression.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int i = 1;
+    int sum = i++ + ++i; // 1 + 3
+    System.out.println(sum); // 4
+
+    /* `i++` returns the old value, which is then assigned back to `i`. */
+    int j = 1;
+    j = j++;
+    System.out.println(j); // 1
+
+    /* The old value of `k` is saved before the right operand is evaluated. */
+    int k = 5;
+    k += k++ * 2; // 5 + (5 * 2)
+    System.out.println(k); // 15
+
+    /* The array index is evaluated before the assignment on the right. */
+    int[] numbers = {0, 0};
+    int index = 0;
+    numbers[index] = index = 1;
+    System.out.println(numbers[0] + ", " + numbers[1]); // "1, 0"
+  }
+}
+----

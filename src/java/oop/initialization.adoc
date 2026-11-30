@@ -1,0 +1,265 @@
+= Java: Initialization
+
+== Ways to initialize fields
+
+Fields can be initialized in the following ways. If a field isn't initialized,
+it has the xref:../types/variables.adoc[default value] for its type.
+
+* *Field initializer.* A value that is assigned where the field is declared.
+
+* *Initializer block.* A block of code in the body of a class. A static
+  initializer block can initialize static fields. An instance initializer block
+  can initialize instance fields.
+
+* *Constructor.* Use this for instance fields that depend on an argument.
+
+Field initializers are usually the clearest choice for values that don't depend
+on an argument. Use an initializer block if you need more than one statement.
+The code in instance initializers runs for every constructor, unless it starts
+with `this(...)`. In that case, it runs as part of the constructor that is
+called.
+
+[source,java]
+----
+import java.util.HashMap;
+import java.util.Map;
+
+class Order {
+  /* Static field initializer. */
+  static final int MAX_ITEMS = 10;
+
+  /* Static initializer block. */
+  static final Map<String, Integer> PRICES = new HashMap<>();
+  static {
+    PRICES.put("tea", 2);
+    PRICES.put("coffee", 3);
+  }
+
+  /* Instance field initializer. */
+  private String status = "new";
+
+  /* Instance initializer block. */
+  private final long id;
+  {
+    id = 42;
+    System.out.println("Created order " + id);
+  }
+
+  private final String item;
+
+  Order() {
+    this("tea"); // The instance initializers run only once.
+  }
+
+  Order(String item) {
+    this.item = item;
+  }
+
+  @Override
+  public String toString() {
+    return status + " " + item + ": " + PRICES.get(item);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Order order = new Order();
+    // "Created order 42"
+    System.out.println(order); // "new tea: 2"
+  }
+}
+----
+
+Instance initializer blocks are rarely needed in normal classes. But they're
+useful in anonymous classes, which can't have constructors. Records can't have
+instance initializer blocks.
+
+== Class initialization
+
+A class is initialized once, the first time that it's used. See
+xref:./classes.adoc#class-initialization[Classes] for what counts as using it.
+The steps are done in the following order.
+
+1. Static fields that are
+   xref:./final.adoc#constants[compile-time constants] are set.
+
+2. The superclass is initialized, if it hasn't been already. This is followed by
+   any superinterfaces that declare default methods.
+
+3. Static field initializers and static blocks run in the order in which they're
+   written.
+
+Interfaces are different. Initializing an interface doesn't initialize its
+superinterfaces.
+
+Class initialization is thread-safe. If several threads try to use a class at
+the same time, one of them initializes it, and the others wait. This is the
+basis of the *lazy holder* pattern, which creates an object only when it's first
+needed.
+
+[source,java]
+----
+class Settings {
+  private Settings() {
+    System.out.println("Loading settings");
+  }
+
+  /* Initialized only when `getInstance()` is first called. */
+  private static class Holder {
+    static final Settings INSTANCE = new Settings();
+  }
+
+  static Settings getInstance() {
+    return Holder.INSTANCE;
+  }
+
+  static String getVersion() {
+    return "1.0";
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Settings.getVersion()); // "1.0"
+
+    boolean same = Settings.getInstance() == Settings.getInstance();
+    // "Loading settings"
+    System.out.println(same); // true
+  }
+}
+----
+
+If a static initializer throws an unchecked exception, Java throws an
+`ExceptionInInitializerError`. The class can't be used after that. Any later
+attempts to use it throw a `NoClassDefFoundError`. Static initializers can't
+throw checked exceptions, so catch them in a static block.
+
+== Instance initialization
+
+When you create an object, its class is initialized first, if necessary. The
+following steps are then done in order.
+
+1. All the object's fields are set to their default values, including fields
+   declared in its superclasses.
+
+2. The constructor is called. If it starts with `this(...)`, the other
+   constructor runs first, including steps 3 to 5. The rest of the first
+   constructor's body runs last.
+
+3. The superclass constructor runs, because of either an explicit or an implicit
+   call to `super(...)`. This repeats steps 2 to 5 for the superclass, and so on
+   up to `Object`.
+
+4. Instance field initializers and instance initializer blocks run in the order
+   in which they're written.
+
+5. The rest of the constructor's body runs.
+
+[source,java]
+----
+class Parent {
+  static { System.out.println("1. Parent static block"); }
+
+  { System.out.println("3. Parent instance block"); }
+
+  Parent() {
+    System.out.println("4. Parent constructor");
+  }
+}
+
+class Child extends Parent {
+  static { System.out.println("2. Child static block"); }
+
+  { System.out.println("5. Child instance block"); }
+
+  Child() {
+    System.out.println("6. Child constructor");
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    new Child(); // Prints 1 to 6, in order.
+
+    System.out.println("Second object");
+    new Child(); // Prints only 3 to 6.
+  }
+}
+----
+
+== Calling methods from constructors
+
+Don't call methods that can be overridden from a constructor or an instance
+initializer. If a subclass overrides the method, its version is called before
+the subclass's fields have been initialized.
+
+[source,java]
+----
+class Parent {
+  Parent() {
+    print(); // Calls `Child.print()`, if the object is a Child.
+  }
+
+  void print() {
+    System.out.println("Parent");
+  }
+}
+
+class Child extends Parent {
+  private String name = "Child".toLowerCase();
+
+  @Override
+  void print() {
+    System.out.println(name);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Child child = new Child(); // Prints "null"
+    child.print(); // Prints "child"
+  }
+}
+----
+
+To avoid this, call only methods that are `private`, `static`, or `final`, or
+make the class `final`. These methods MUST NOT call overridable methods either.
+
+[#forward-references]
+== Forward references
+
+An initializer can't read a field by its simple name if the field is declared
+later in the class. The same applies to a field's own initializer. Initializer
+blocks can assign a value to the field. But if the field has its own
+initializer, that runs later and replaces the value.
+
+This applies to static fields in static initializers, and instance fields in
+instance initializers. Instance initializers can use all the static fields.
+
+[source,java]
+----
+class Demo {
+  /* Compile-time error: illegal forward reference. */
+  // static int total = price + 1;
+
+  static {
+    price = 5; // Allowed, but `price` is set to 10 later.
+  }
+
+  static int price = 10;
+
+  /* Methods aren't checked, so this reads the default value of `later`. */
+  static int early = getLater();
+  static int later = 20;
+
+  static int getLater() {
+    return later;
+  }
+
+  public static void main(String[] args) {
+    System.out.println(price); // 10
+    System.out.println(early); // 0
+    System.out.println(later); // 20
+  }
+}
+----

@@ -29,3 +29,43 @@ public class LogicalOperatorsInJava {
   }
 }
 ----
+
+`&&` and `||` are *short-circuit* operators. They evaluate the right operand
+only if it can affect the result. This is useful for checks such as
+`s != null && s.length() > 5`.
+
+[#non-short-circuit]
+== Non-short-circuit operators
+
+The `&`, `|`, and `^` operators can also be used with booleans. They always
+evaluate both operands. `^` (XOR) is true if the operands are different, so it
+gives the same result as `!=`.
+
+[source,java]
+----
+class Demo {
+  static boolean check(String name, boolean result) {
+    System.out.println(name);
+    return result;
+  }
+
+  public static void main(String[] args) {
+    boolean shortCircuit = check("A", false) && check("B", true);
+    // "A"
+    System.out.println(shortCircuit); // false
+
+    boolean both = check("C", false) & check("D", true);
+    // "C"
+    // "D"
+    System.out.println(both); // false
+
+    System.out.println(true ^ true); // false
+    System.out.println(true ^ false); // true
+  }
+}
+----
+
+Use `&&` and `||` unless the right operand has a side effect that MUST always
+happen. Even then, it's clearer to evaluate the operand first, and store the
+result in a variable. With integers, `&`, `|`, and `^` are
+xref:./bitwise.adoc[bitwise operators].

@@ -50,3 +50,102 @@ class Mondeo extends Car {
 It is not compulsory to have abstract methods in an abstract class. The only
 requirement is that all the abstract methods be implemented in whatever subclass
 that gets instantiated.
+
+== Constructors and state
+
+Abstract classes can have constructors, even though you can't create instances
+of them directly. Subclass constructors call them using `super(...)`. Abstract
+classes can also have instance fields, and methods with any access level.
+
+Abstract methods can't be `private`, `static`, or `final`, because subclasses
+need to override them. An abstract class can't be `final`, either. A class that
+has any abstract methods, including inherited ones that it doesn't implement,
+MUST be abstract.
+
+The following example also shows the *template method* pattern. The abstract
+class defines the overall steps, and its subclasses fill in the details.
+
+[source,java]
+----
+abstract class Report {
+  private final String title;
+
+  protected Report(String title) {
+    this.title = title;
+  }
+
+  /* `final` stops subclasses from changing the overall steps. */
+  public final String build() {
+    return title + ": " + getBody();
+  }
+
+  protected abstract String getBody();
+
+  /* Compile-time error: a private method can't be abstract. */
+  // private abstract void invalid();
+}
+
+class SalesReport extends Report {
+  private final int total;
+
+  SalesReport(int total) {
+    super("Sales");
+    this.total = total;
+  }
+
+  @Override
+  protected String getBody() {
+    return total + " sold";
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Report report = new SalesReport(5);
+    System.out.println(report.build()); // "Sales: 5 sold"
+
+    /* Compile-time error: Report is abstract. */
+    // new Report("Invalid");
+  }
+}
+----
+
+Avoid calling abstract methods from the constructor. The subclass's fields won't
+have been initialized yet. See xref:./initialization.adoc[Initialization].
+
+[#abstract-class-or-interface]
+== Abstract class or interface
+
+[cols="1,2,2"]
+|===
+| Feature | Abstract class | Interface
+
+| Inheritance
+| A class can extend only one class.
+| A class can implement any number of interfaces, and so can a record or enum.
+
+| Fields
+| Any kind of field.
+| Only constants (`public static final`).
+
+| Constructors
+| Yes.
+| No.
+
+| Methods with a body
+| Any kind of method.
+| `default`, `static`, and `private` methods.
+
+| Access to members
+| Any access level.
+| `public` or `private`. Only methods can be `private`.
+
+| Lambda expressions
+| Can't be used to implement it.
+| Can be used if it's a functional interface.
+|===
+
+Use an interface to define what a type can do, especially if unrelated classes
+might implement it. Use an abstract class if closely related classes need to
+share state, constructors, or methods that aren't public. You can also use both,
+eg. `AbstractList` implements most of the `List` interface.

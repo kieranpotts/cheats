@@ -75,3 +75,178 @@ a2.show(); // "Hello from the anonymous class"
 
 You can use anonymous inner classes to implement abstract classes and then
 immediately instantiate them. This is a common pattern.
+
+[#outer-this]
+== Accessing the outer object
+
+Each instance of an inner class is linked to an instance of its outer class. It
+can use the outer object's fields and methods directly, even if they're private.
+If the inner class has a member with the same name, use `Outer.this` to refer to
+the outer object, where `Outer` is the name of the outer class.
+
+[source,java]
+----
+class Outer {
+  private String name = "outer";
+
+  class Inner {
+    private String name = "inner";
+
+    void print(String name) {
+      System.out.println(name); // "parameter"
+      System.out.println(this.name); // "inner"
+      System.out.println(Outer.this.name); // "outer"
+    }
+  }
+
+  Inner createInner() {
+    return new Inner(); // The same as `this.new Inner()`.
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    new Outer().createInner().print("parameter");
+  }
+}
+----
+
+An inner class object can stop its outer object from being garbage collected. So
+if a nested class doesn't need the outer object, make it `static`.
+
+== Local classes
+
+A *local class* is declared inside a block, usually in a method. It can be used
+only in that block. It can't have an access modifier or be `static`. Use one if
+you need a named class in only one place, eg. because you need a constructor, or
+more than one instance. Otherwise, an anonymous class or a lambda expression is
+usually shorter.
+
+Local and anonymous classes can use local variables and parameters from the
+surrounding code. This is called *capture*. Captured variables MUST be `final`
+or xref:./final.adoc#effectively-final[effectively final], because the object
+stores a copy of each value. If the code is in an instance method, the class can
+also use the members of the outer object.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Greeter {
+  private final String greeting = "Hello";
+
+  List<String> greetAll(List<String> names, String ending) {
+    class Message {
+      private final String name;
+
+      Message(String name) {
+        this.name = name;
+      }
+
+      String getText() {
+        /* `greeting` is a field of the outer object. `ending` is captured. */
+        return greeting + ", " + name + ending;
+      }
+    }
+
+    /* Compile-time error: `ending` would no longer be effectively final. */
+    // ending = "?";
+
+    List<String> result = new ArrayList<>();
+    for (String name : names) {
+      result.add(new Message(name).getText());
+    }
+    return result;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> names = List.of("Alice", "Bob");
+    List<String> greetings = new Greeter().greetAll(names, ".");
+    System.out.println(greetings); // "[Hello, Alice., Hello, Bob.]"
+  }
+}
+----
+
+== Static members in inner classes
+
+Since Java 16, inner classes can have static members, including static methods
+and nested records. This also applies to local and anonymous classes. Before
+that, the only static members they could have were compile-time constants.
+
+[source,java]
+----
+class Outer {
+  class Inner {
+    static int count = 0;
+
+    Inner() {
+      count++;
+    }
+
+    static int getCount() {
+      return count;
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Outer outer = new Outer();
+    outer.new Inner();
+    outer.new Inner();
+
+    /* No instance of Outer or Inner is needed. */
+    System.out.println(Outer.Inner.getCount()); // 2
+  }
+}
+----
+
+== Local records, enums, and interfaces
+
+Since Java 16, records, enums, and interfaces can also be declared inside a
+block. Local records are useful for temporary results, eg. in a stream.
+
+They're implicitly static. So unlike local classes, they can't capture local
+variables, or use the instance members of the outer class. They can use its
+static members. Nested records, enums, and interfaces are implicitly static,
+too.
+
+[source,java]
+----
+import java.util.Comparator;
+import java.util.List;
+
+class Demo {
+  static String findLongest(List<String> words) {
+    int minimum = 1;
+
+    record WordLength(String word, int length) {
+      /* Compile-time error: a local record can't capture variables. */
+      // boolean isValid() { return length >= minimum; }
+    }
+
+    return words.stream()
+      .map(word -> new WordLength(word, word.length()))
+      .filter(w -> w.length() >= minimum)
+      .max(Comparator.comparingInt(WordLength::length))
+      .map(WordLength::word)
+      .orElse("");
+  }
+
+  public static void main(String[] args) {
+    enum Level { LOW, HIGH }
+
+    interface Formatter {
+      String format(Level level);
+    }
+
+    Formatter formatter = level -> "Level: " + level;
+    System.out.println(formatter.format(Level.HIGH)); // "Level: HIGH"
+
+    System.out.println(findLongest(List.of("a", "ccc", "bb"))); // "ccc"
+  }
+}
+----

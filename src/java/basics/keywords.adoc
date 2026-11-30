@@ -1,0 +1,200 @@
+= Java: Other keywords
+
+This page covers some of the less common keywords. For a list of all the
+keywords, see xref:./scope-names.adoc[Scope and names].
+
+== assert
+
+An *assertion* checks something that should always be true. If the condition is
+false, it throws an `AssertionError`. You can add a message after a colon.
+
+Assertions are disabled by default. When they're disabled, neither the condition
+nor the message is evaluated.
+
+[source,java]
+----
+class Demo {
+  static int daysInWeeks(int weeks) {
+    int days = weeks * 7;
+    assert days % 7 == 0 : "Not a whole number of weeks: " + days;
+    return days;
+  }
+
+  public static void main(String[] args) {
+    System.out.println(daysInWeeks(2)); // 14
+
+    /* Prints "false", unless assertions are enabled. */
+    System.out.println(Demo.class.desiredAssertionStatus()); // false
+  }
+}
+----
+
+Use the `-enableassertions` option, or `-ea`, to enable assertions. By default,
+it applies to all classes except the JDK's own classes.
+
+[source,sh]
+----
+java -ea <ClassName>
+
+# Enables assertions only in com.example and its sub-packages.
+java -ea:com.example... <ClassName>
+----
+
+Use assertions to find bugs in your own code during development and testing.
+Follow these rules.
+
+* Don't use them to check the arguments of public methods. Those checks MUST
+  always run, so throw an exception instead, eg. `IllegalArgumentException`.
+
+* Don't use conditions that have side effects, such as
+  `assert list.remove(item)`. The program would then behave differently when
+  assertions are disabled.
+
+* Don't catch `AssertionError`. Fix the bug instead.
+
+== transient
+
+Java's built-in serialization doesn't save the values of `transient` fields.
+When the object is deserialized, they have their default values, such as null.
+Static fields aren't saved either. Use `transient` for data that is sensitive,
+can be recalculated, or can't be serialized. Other serialization libraries may
+handle `transient` differently.
+
+[source,java]
+----
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
+
+class Session implements Serializable {
+  private static final long serialVersionUID = 1L;
+
+  final String user;
+  transient String token;
+
+  Session(String user, String token) {
+    this.user = user;
+    this.token = token;
+  }
+}
+
+class Demo {
+  public static void main(String[] args)
+      throws IOException, ClassNotFoundException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(new Session("alice", "secret"));
+    }
+
+    ByteArrayInputStream input = new ByteArrayInputStream(bytes.toByteArray());
+    try (ObjectInputStream in = new ObjectInputStream(input)) {
+      Session session = (Session) in.readObject();
+      System.out.println(session.user + ", " + session.token); // "alice, null"
+    }
+  }
+}
+----
+
+[WARNING]
+====
+Never use Java's built-in serialization to deserialize untrusted data. It can
+allow an attacker to run code on your system.
+====
+
+[#volatile]
+== volatile
+
+When one thread writes to a `volatile` field, other threads that then read the
+field see the new value, along with everything else that the first thread wrote
+before it. Without `volatile`, or some other form of synchronization, other
+threads might never see the change.
+
+Only fields can be `volatile`. A field can't be both `volatile` and `final`.
+
+[source,java]
+----
+class Worker implements Runnable {
+  private volatile boolean running = true;
+
+  @Override
+  public void run() {
+    while (running) {
+      Thread.onSpinWait();
+    }
+    System.out.println("Stopped");
+  }
+
+  void stop() {
+    running = false;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Worker worker = new Worker();
+    Thread thread = new Thread(worker);
+    thread.start();
+
+    /* Without `volatile`, the thread might never stop. */
+    worker.stop();
+    thread.join();
+  }
+}
+----
+
+Each read or write of a `volatile` field is atomic, including for `long` and
+`double`. But `count++` is a read followed by a write, so it isn't atomic. Two
+threads could read the same value, and one of the updates would be lost. Use a
+class such as `AtomicInteger`, or a lock. See
+xref:../concurrency/threads.adoc[Threads].
+
+`volatile` applies to the field, not to the object or array that it refers to.
+For example, the elements of a `volatile` array aren't volatile.
+
+== native
+
+A `native` method is implemented in another language, such as C or C++, using
+the *Java Native Interface (JNI)*. It has no body. The native library MUST be
+loaded before the method is called, usually with `System.loadLibrary()`.
+Otherwise, calling the method throws an `UnsatisfiedLinkError`.
+
+[source,java]
+----
+class Demo {
+  static native int add(int a, int b);
+
+  public static void main(String[] args) {
+    try {
+      add(1, 2);
+    } catch (UnsatisfiedLinkError e) {
+      System.out.println("The native library hasn't been loaded");
+    }
+  }
+}
+----
+
+To generate C header files for native methods, use `javac -h <directory>`.
+
+The Foreign Function and Memory API is a newer way to call native code, and it
+doesn't use `native` methods. It became final in Java 22, and is a preview
+feature in Java 21.
+
+[#strictfp]
+== strictfp
+
+`strictfp` made floating-point calculations give the same results on all
+platforms. Since Java 17, all floating-point calculations work this way, so
+`strictfp` has no effect. Don't use it in new code. By default, the compiler
+gives a warning if you do.
+
+== Keywords covered elsewhere
+
+* `synchronized`: see xref:../concurrency/threads.adoc[Threads]
+* `final`: see xref:../oop/final.adoc[Final]
+* `instanceof`: see
+  xref:../pattern-matching/instanceof.adoc[Pattern matching for instanceof]
+* `this`: see xref:../oop/methods.adoc#this[Methods]
+* `super`: see xref:../oop/super.adoc[super()]

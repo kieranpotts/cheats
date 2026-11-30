@@ -28,7 +28,7 @@ class, which is part of the Collections Framework.
 An array of integers that are known from the start.
 */
 
-int arr1[] = {3,7,4,2};
+int[] arr1 = {3,7,4,2};
 System.out.println(arr1[1]); // 7
 
 arr1[1] = 5;
@@ -39,7 +39,7 @@ An array of integers with unknown initial values, which will
 therefore be 0 by default.
 */
 
-int arr2[] = new int[4];
+int[] arr2 = new int[4];
 System.out.println(arr2[1]); // 0
 
 arr2[0] = 3;
@@ -55,7 +55,7 @@ for (int i = 0; i < arr2.length; i++) {
 Multi-dimensional array. 3 rows, 4 columns.
 */
 
-int multiArr[][] = new int[3][4];
+int[][] multiArr = new int[3][4];
 
 /* Assign random values < 100. */
 for (int i = 0; i < multiArr.length; i++) {
@@ -73,8 +73,8 @@ for (int i = 0; i < multiArr.length; i++) {
 }
 
 /* An alternative way to print the values in a grid. */
-for(int n[]: multiArr) {
-  for(int element: n) {
+for (int[] n : multiArr) {
+  for (int element : n) {
     System.out.print(element + " ");
   }
   System.out.println();
@@ -87,7 +87,7 @@ the first row has 3 columns, the second row has 2 columns, and
 the third row has 4 columns.
 */
 
-int jaggedArr[][] = new int[3][];
+int[][] jaggedArr = new int[3][];
 jaggedArr[0] = new int[3];
 jaggedArr[1] = new int[2];
 jaggedArr[2] = new int[4];
@@ -97,7 +97,7 @@ jaggedArr[2] = new int[4];
 */
 
 @SuppressWarnings("unused")
-int threeDArr[][][] = new int[3][4][5];
+int[][][] threeDArr = new int[3][4][5];
 
 /*
 You can also have arrays of objects.
@@ -120,11 +120,11 @@ Student s3 = new Student();
 s3.name = "Peter";
 s3.mark = 70;
 
-Student students[] = {s1, s2, s3};
+Student[] students = {s1, s2, s3};
 
 /* Or, create the array first, then assign its elements: */
 
-Student students2[] = new Student[3];
+Student[] students2 = new Student[3];
 students2[0] = s1;
 students2[1] = s2;
 students2[2] = s3;
@@ -139,5 +139,206 @@ for (Student student: students) {
 
 for (int i = 0; i < students.length; i++) {
   System.out.println(students[i].name + " " + students[i].mark);
+}
+----
+
+== Declaration syntax
+
+Put the brackets after the type, eg. `int[] numbers`. This keeps the whole type
+in one place. Java also allows the C-style syntax, `int numbers[]`, but this is
+NOT RECOMMENDED. It can be confusing when you declare more than one variable.
+For example, in `int[] a, b[]`, `a` is an `int[]` but `b` is an `int[][]`.
+
+== Array initializers
+
+An *array initializer* is a list of values in curly braces. You can use it on
+its own only when you declare a variable. Elsewhere, add `new` and the type. You
+can't give both a length and an initializer.
+
+[source,java]
+----
+class Demo {
+  static int sum(int[] numbers) {
+    int total = 0;
+    for (int number : numbers) {
+      total += number;
+    }
+    return total;
+  }
+
+  public static void main(String[] args) {
+    int[] numbers = {1, 2, 3,}; // A comma at the end is allowed.
+    System.out.println(sum(numbers)); // 6
+
+    numbers = new int[] {4, 5};
+    System.out.println(sum(numbers)); // 9
+    System.out.println(sum(new int[] {6, 7})); // 13
+
+    /* Compile-time error: `new int[]` is needed here. */
+    // numbers = {4, 5};
+
+    /* Compile-time error: you can't give the length as well. */
+    // numbers = new int[2] {4, 5};
+
+    /* Initializers can be nested. Each row can have a different length. */
+    int[][] grid = {{1, 2}, {3}};
+    System.out.println(grid[1].length); // 1
+
+    /* Arrays can be empty. */
+    System.out.println(new int[0].length); // 0
+  }
+}
+----
+
+If the length is negative, Java throws a `NegativeArraySizeException`. If an
+index is less than 0, or not less than the length, it throws an
+`ArrayIndexOutOfBoundsException`.
+
+== Covariance
+
+Arrays of reference types are *covariant*. `String[]` is a subtype of
+`Object[]`, because `String` is a subtype of `Object`. But the array still knows
+its real element type. If you try to store an object of the wrong type, Java
+throws an `ArrayStoreException` at runtime.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    Object[] objects = new String[2];
+    objects[0] = "Hello";
+
+    try {
+      objects[1] = 42; // Compiles, but it's actually a String[].
+    } catch (ArrayStoreException e) {
+      System.out.println(e.getMessage()); // "java.lang.Integer"
+    }
+
+    /* Compile-time error: arrays of primitives aren't covariant. */
+    // long[] longs = new int[2];
+  }
+}
+----
+
+Generic types are xref:./generics.adoc#invariance[invariant], so the compiler
+catches this mistake. This is one reason to prefer lists to arrays of objects.
+
+== Cloning
+
+`clone()` creates a new array with the same type, length, and elements. It's a
+*shallow copy*. If the elements are references, both arrays refer to the same
+objects. This includes the rows of a multi-dimensional array, so you need to
+clone each row as well.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int[] original = {1, 2, 3};
+    int[] copy = original.clone();
+    copy[0] = 100;
+    System.out.println(original[0]); // 1
+
+    int[][] grid = {{1, 2}, {3, 4}};
+    int[][] shallow = grid.clone();
+    shallow[0][0] = 100;
+    System.out.println(grid[0][0]); // 100
+
+    int[][] deep = grid.clone();
+    for (int i = 0; i < deep.length; i++) {
+      deep[i] = deep[i].clone();
+    }
+    deep[1][0] = 200;
+    System.out.println(grid[1][0]); // 3
+  }
+}
+----
+
+== The Arrays class
+
+The `java.util.Arrays` class has static methods for working with arrays.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `toString()`, `deepToString()`
+| Converts an array to text. Use `deepToString()` for nested arrays. Printing an array directly only shows its type and hash code.
+
+| `equals()`, `deepEquals()`
+| Checks whether two arrays have equal elements in the same order. Use `deepEquals()` for nested arrays.
+
+| `hashCode()`, `deepHashCode()`
+| Calculates a hash code from the elements.
+
+| `compare()`, `mismatch()`
+| Compares the order of two arrays, or finds the first index where they differ (9). If there's no difference, `mismatch()` returns -1.
+
+| `sort()`, `parallelSort()`
+| Sorts an array in place. You can pass in a `Comparator` for arrays of objects. `parallelSort()` (8) can be faster for large arrays.
+
+| `binarySearch()`
+| Finds an element. The array MUST already be sorted in the same order. If the element isn't found, the result is negative.
+
+| `fill()`, `setAll()`
+| Sets every element to the same value, or to the result of a function of its index (8).
+
+| `copyOf()`, `copyOfRange()`
+| Copies all or part of an array. If the new array is longer, the remaining elements have their default value.
+
+| `asList()`
+| Creates a fixed-size list that uses the same array. Changes to either one affect the other, and you can't add or remove elements. Don't use it with an array of primitives, which would be a single element.
+
+| `stream()`
+| Creates a stream from all or part of an array (8).
+|===
+
+To copy elements into an existing array, use `System.arraycopy()`.
+
+[source,java]
+----
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    int[] numbers = {3, 1, 2};
+    Arrays.sort(numbers);
+    System.out.println(Arrays.toString(numbers)); // "[1, 2, 3]"
+    System.out.println(Arrays.binarySearch(numbers, 2)); // 1
+
+    int[] longer = Arrays.copyOf(numbers, 5);
+    System.out.println(Arrays.toString(longer)); // "[1, 2, 3, 0, 0]"
+    System.out.println(Arrays.mismatch(numbers, longer)); // 3
+    System.out.println(Arrays.equals(numbers, longer)); // false
+
+    int[] squares = new int[4];
+    Arrays.setAll(squares, i -> i * i);
+    System.out.println(Arrays.toString(squares)); // "[0, 1, 4, 9]"
+    System.out.println(Arrays.stream(squares).sum()); // 14
+
+    int[][] grid = {{1, 2}, {3}};
+    System.out.println(Arrays.deepToString(grid)); // "[[1, 2], [3]]"
+
+    /* A comparator can't be used with an array of primitives. */
+    Integer[] boxed = {1, 3, 2};
+    Arrays.sort(boxed, Collections.reverseOrder());
+    System.out.println(Arrays.toString(boxed)); // "[3, 2, 1]"
+
+    String[] letters = {"a", "b"};
+    List<String> list = Arrays.asList(letters);
+    list.set(0, "z");
+    System.out.println(letters[0]); // "z"
+
+    try {
+      list.add("c");
+    } catch (UnsupportedOperationException e) {
+      System.out.println("Fixed size");
+    }
+
+    /* To create a list that can change size, copy the elements. */
+    System.out.println(new java.util.ArrayList<>(list)); // "[z, b]"
+  }
 }
 ----

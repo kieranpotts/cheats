@@ -92,3 +92,332 @@ class B extends A {
   }
 }
 ----
+
+[#built-in-annotations]
+== Built-in annotations
+
+The following annotations are in the `java.lang` package, so you don't need to
+import them.
+
+[cols="1,3"]
+|===
+| Annotation | Use
+
+| `@Override`
+| Checks that a method overrides or implements another method. See xref:../oop/method-overriding.adoc[Method overriding].
+
+| `@Deprecated`
+| Shows that something SHOULD NOT be used any more. The compiler gives a warning where it's used. Since Java 9, you can also say when it was deprecated (`since`), and whether it will be removed (`forRemoval`).
+
+| `@SuppressWarnings`
+| Turns off certain compiler warnings, eg. `"unchecked"`, `"rawtypes"`, `"deprecation"`, or `"removal"`. Apply it to the smallest possible scope, and explain why it's safe. The compiler ignores names that it doesn't recognize.
+
+| `@FunctionalInterface`
+| Checks that an interface has exactly one abstract method (8). See xref:../functional/functional-interfaces.adoc[Functional interfaces].
+
+| `@SafeVarargs`
+| Shows that a method uses its generic varargs parameter safely (7). See xref:../types/generics.adoc#varargs[Varargs and @SafeVarargs].
+|===
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+class Printer {
+  @Deprecated(since = "2.0", forRemoval = true)
+  static void oldPrint(String text) {
+    System.out.println("Old: " + text);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    /* Without this, there would be a warning. */
+    @SuppressWarnings("removal")
+    Runnable print = () -> Printer.oldPrint("Hello");
+    print.run(); // Prints "Old: Hello"
+
+    Object obj = new ArrayList<>(List.of("a"));
+
+    /* Safe, because the list was created with only strings. */
+    @SuppressWarnings("unchecked")
+    List<String> list = (List<String>) obj;
+    System.out.println(list); // "[a]"
+  }
+}
+----
+
+== Custom annotations
+
+Use `@interface` to declare an annotation. Its methods are called *elements*,
+and they define the values that you can set. They can't have parameters, a
+`throws` clause, or type parameters. Use `default` to make an element optional.
+
+An element MUST have one of the following types.
+
+* A primitive type
+
+* `String`
+
+* `Class`, eg. `Class<?>`
+
+* An enum
+
+* Another annotation
+
+* A one-dimensional array of any of these types
+
+Values MUST be known at compile time, and can't be null. Primitive and `String`
+values MUST be xref:../oop/final.adoc#constants[compile-time constants]. The
+syntax can be shortened in the following cases.
+
+* If an element is named `value`, and it's the only one you set, you can leave
+  out its name.
+
+* If an array contains only one value, you can leave out the curly braces.
+
+* If you don't set any elements, you can leave out the parentheses.
+
+An annotation doesn't do anything by itself. Something has to read it, such as
+the compiler, an annotation processor, or code that uses reflection.
+
+[source,java]
+----
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.lang.reflect.Method;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+@interface Check {
+  String value();
+  int priority() default 1;
+  String[] tags() default {};
+}
+
+class Checks {
+  @Check("Fast check")
+  public void first() {}
+
+  @Check(value = "Slow check", priority = 2, tags = {"slow", "network"})
+  public void second() {}
+
+  /* Compile-time error: `value` doesn't have a default. */
+  // @Check(priority = 3) public void third() {}
+
+  /* Compile-time error: null isn't allowed. */
+  // @Check(null) public void fourth() {}
+}
+
+class Demo {
+  static void describe(String methodName) throws NoSuchMethodException {
+    Method method = Checks.class.getMethod(methodName);
+    Check check = method.getAnnotation(Check.class);
+    System.out.println(
+      check.value() + ", " + check.priority() + ", " + check.tags().length
+    );
+  }
+
+  public static void main(String[] args) throws NoSuchMethodException {
+    describe("first"); // Prints "Fast check, 1, 0"
+    describe("second"); // Prints "Slow check, 2, 2"
+  }
+}
+----
+
+== Meta-annotations
+
+*Meta-annotations* are annotations that you use on other annotations. They're in
+the `java.lang.annotation` package.
+
+[cols="1,3"]
+|===
+| Annotation | Use
+
+| `@Retention`
+| Sets how long the annotation is kept.
+
+| `@Target`
+| Sets where the annotation can be used.
+
+| `@Inherited`
+| Subclasses inherit the annotation from their superclass. It works only for annotations on classes. It doesn't apply to methods, or to annotations on interfaces.
+
+| `@Documented`
+| Includes the annotation in the Javadoc of anything that uses it.
+
+| `@Repeatable`
+| Allows the annotation to be used more than once in the same place (8).
+|===
+
+=== Retention
+
+[cols="1,3"]
+|===
+| Policy | Meaning
+
+| `SOURCE`
+| The compiler discards the annotation. It can still be used by the compiler and annotation processors. `@Override` is an example.
+
+| `CLASS`
+| The annotation is kept in the class file, but isn't available using reflection. This is the default.
+
+| `RUNTIME`
+| The annotation is kept in the class file, and is available using reflection.
+|===
+
+Many frameworks read annotations at runtime, so they need `RUNTIME`. Forgetting
+to set this is a common mistake.
+
+[#targets]
+=== Targets
+
+The targets are the values of the `ElementType` enum.
+
+[cols="1,2"]
+|===
+| Target | Where the annotation can be used
+
+| `TYPE`
+| Classes, interfaces, enums, records, and annotations
+
+| `FIELD`
+| Fields and enum constants
+
+| `METHOD`
+| Methods, including annotation elements
+
+| `PARAMETER`
+| Method and constructor parameters
+
+| `CONSTRUCTOR`
+| Constructors
+
+| `LOCAL_VARIABLE`
+| Local variables
+
+| `ANNOTATION_TYPE`
+| Annotations only
+
+| `PACKAGE`
+| Packages, in `package-info.java`
+
+| `MODULE`
+| Modules (9)
+
+| `RECORD_COMPONENT`
+| Record components (16)
+
+| `TYPE_PARAMETER`
+| Declarations of type parameters (8), eg. the `T` in `class Box<T>`
+
+| `TYPE_USE`
+| Anywhere a type is used (8). It also includes declarations of types and type parameters.
+|===
+
+Without `@Target`, an annotation can be used on any declaration (14), but not
+where a type is only used. Before Java 14, it couldn't be used on type
+parameters, either.
+
+=== Inherited and repeatable annotations
+
+To make an annotation repeatable, you also need a *container annotation*. Its
+`value` element MUST be an array of the repeatable annotation. Any other
+elements MUST have defaults. It MUST be kept for at least as long as the
+repeatable annotation, and can't have any extra targets. If the repeatable
+annotation is documented or inherited, the container MUST be, too.
+
+If the annotation is used more than once, the compiler puts them all in the
+container. `getAnnotation()` then returns null for the repeatable annotation.
+Use `getAnnotationsByType()` instead, which works however many there are.
+
+[source,java]
+----
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Inherited;
+import java.lang.annotation.Repeatable;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Documented
+@Inherited
+@Repeatable(Roles.class)
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+@interface Role {
+  String value();
+}
+
+@Documented
+@Inherited
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+@interface Roles {
+  Role[] value();
+}
+
+@Role("admin")
+@Role("editor")
+class Page {}
+
+class HomePage extends Page {}
+
+class Demo {
+  public static void main(String[] args) {
+    /* HomePage inherits both annotations from Page. */
+    for (Role role : HomePage.class.getAnnotationsByType(Role.class)) {
+      System.out.println(role.value());
+      // "admin"
+      // "editor"
+    }
+
+    System.out.println(Page.class.getAnnotation(Role.class)); // null
+    Roles roles = Page.class.getAnnotation(Roles.class);
+    System.out.println(roles.value().length); // 2
+  }
+}
+----
+
+== Type annotations
+
+Annotations with the `TYPE_USE` target (8) can be used wherever a type is used.
+This includes type arguments, casts, `new`, `extends`, `implements`, and
+`throws`. Java doesn't do anything with them itself. They're used by tools such
+as the Checker Framework, eg. to find code that could cause a
+`NullPointerException`.
+
+For arrays, the position matters. `@NonNull String[]` is an array whose elements
+aren't null, while `String @NonNull []` is an array that isn't null itself.
+
+[source,java]
+----
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
+import java.util.ArrayList;
+import java.util.List;
+
+/* This is only an example. Java doesn't check it. */
+@Target(ElementType.TYPE_USE)
+@interface NonNull {}
+
+class Demo {
+  static @NonNull String join(List<@NonNull String> items) {
+    return String.join(", ", items);
+  }
+
+  public static void main(String[] args) {
+    List<@NonNull String> items = new @NonNull ArrayList<>();
+    items.add((@NonNull String) "a");
+
+    @NonNull String @NonNull [] array = {"b"};
+    items.add(array[0]);
+
+    System.out.println(join(items)); // "a, b"
+  }
+}
+----

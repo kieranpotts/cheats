@@ -98,6 +98,7 @@ class MyClass {
 }
 ----
 
+[#class-initialization]
 A class is initialized immediately before the first time you do any of the
 following:
 
@@ -109,6 +110,9 @@ following:
 Initializing a subclass also initializes its superclass first. Some reflection
 methods trigger initialization, too, such as `Class.forName("ClassName")`. This
 is useful when the class name is known only at runtime, but it is rarely needed.
+
+For the order in which everything is initialized, see
+xref:./initialization.adoc[Initialization].
 
 Instance variables can be initialized where they are declared, in an instance
 initializer block, or in a constructor. Use a constructor when the initial value

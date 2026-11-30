@@ -1,6 +1,6 @@
 = Java: Compilation and execution
 
-To run a Java program, there are two steps:
+To run a Java program, there are two steps.
 
 * Compile the Java source code into bytecode using the `javac` command.
 * Execute the compiled bytecode using the `java` command.
@@ -31,3 +31,111 @@ only for use in development.
 ----
 java <filename>.java
 ----
+
+[NOTE]
+====
+The following features are newer than Java 21. Since Java 22, you can also run a
+program directly from several source files. Since Java 25, you can use *compact
+source files*, where you don't need to declare a class. The `main` method also
+doesn't have to be `public` or `static`, or have any parameters. Compact source
+files automatically import everything exported by the `java.base` module. These
+features were previewed in Java 21 in an earlier form. They were called unnamed
+classes and instance `main` methods.
+====
+
+== Packages and output directories
+
+By default, `javac` puts each `.class` file next to its source file. Use `-d` to
+choose a different directory. `javac` creates it if necessary, and adds a
+subdirectory for each part of the package name. For example, the class
+`com.example.Main` goes in `out/com/example/Main.class`.
+
+By convention, source files are also organized by package. This lets `javac`
+find other classes that your code uses. Use `--source-path` to tell it where to
+look.
+
+[source,sh]
+----
+# Compiles Main.java, and any other source files that it needs.
+javac -d out --source-path src src/com/example/Main.java
+
+# Compiles all the source files. This also includes classes that are only loaded
+# at runtime, eg. using reflection. Filenames can't contain spaces.
+javac -d out $(find src -name "*.java")
+
+# Runs the program. Use the directory that contains the top-level package, and
+# the full name of the class.
+java -cp out com.example.Main
+----
+
+== Classpath
+
+The *classpath* tells `javac` and `java` where to find compiled classes. It's a
+list of directories and JAR files. Use `--class-path`, or its short forms `-cp`
+and `-classpath`. Separate the entries with `:` on Linux and macOS, or `;` on
+Windows.
+
+[source,sh]
+----
+# "lib/*" means all the JAR files in the directory, but not its subdirectories.
+# The quotes stop the shell from expanding it.
+javac -cp "lib/*" -d out --source-path src src/com/example/Main.java
+java -cp "out:lib/*" com.example.Main
+----
+
+If you don't set the classpath, the `CLASSPATH` environment variable is used. If
+that isn't set either, the current directory is used. Setting the classpath
+replaces the default, so add `.` if you still need the current directory. Avoid
+using `CLASSPATH`, because it affects every Java program that you run.
+
+If a class was available when the code was compiled, but can't be found at
+runtime, Java usually throws a `NoClassDefFoundError`. If the class was loaded
+by name, eg. using `Class.forName()`, it throws a `ClassNotFoundException`.
+
+To use the module path instead, see xref:./modules.adoc[Modules].
+
+== Compiling for older versions
+
+Use `--release` (9) to compile code that also runs on an older version of Java.
+It limits both the language features and the standard APIs to that version. The
+older `-source` and `-target` options don't check which APIs you use. The code
+could compile, but then fail on the older version, eg. with a
+`NoSuchMethodError`.
+
+[source,sh]
+----
+# The code can run on Java 17 and later.
+javac --release 17 -d out --source-path src src/com/example/Main.java
+----
+
+By default, the compiled classes need at least the same version of Java as the
+compiler. On older versions, Java throws an `UnsupportedClassVersionError`. The
+error includes the version of the class file. Java 21 uses version 65, and Java
+17 uses version 61.
+
+== JAR files
+
+A *Java archive (JAR)* is a ZIP file that contains compiled classes and other
+files, such as images. Its *manifest* (`META-INF/MANIFEST.MF`) contains
+information about the JAR, such as its main class.
+
+[source,sh]
+----
+# Creates a JAR with all the files in the "out" directory.
+jar --create --file app.jar --main-class com.example.Main -C out .
+
+# Lists the files in the JAR.
+jar --list --file app.jar
+
+# Runs the main class from the manifest.
+java -jar app.jar
+
+# Runs a specific class, with other JARs on the classpath.
+java -cp "app.jar:lib/*" com.example.Main
+----
+
+With `-jar`, the JAR is the whole classpath. `-cp` and `CLASSPATH` are ignored.
+To use other JARs, add them to the `Class-Path` entry in the manifest, or use
+`-cp` instead of `-jar`. A JAR that also contains all its dependencies is called
+a *fat JAR* or *uber JAR*. Build tools such as Maven and Gradle can create
+these, usually with a plugin.

@@ -106,3 +106,145 @@ try {
   e.printStackTrace();
 }
 ----
+
+== Multiple resources
+
+A `try`-with-resources statement can have more than one resource, separated by
+semicolons. Each resource can use the ones before it. They're closed in the
+opposite order, so each one is closed before anything that it depends on. If
+opening a resource fails, the ones that were already opened are still closed.
+
+Even if one `close()` method throws an exception, the others are still called.
+See xref:./exceptions.adoc#suppressed[Suppressed exceptions].
+
+[source,java]
+----
+class Resource implements AutoCloseable {
+  private final String name;
+
+  Resource(String name) {
+    this.name = name;
+    System.out.println("Open " + name);
+  }
+
+  /* `close()` doesn't have to declare any checked exceptions. */
+  @Override
+  public void close() {
+    System.out.println("Close " + name);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      Resource first = new Resource("first");
+      Resource second = new Resource("second")
+    ) {
+      System.out.println("Body");
+    } finally {
+      System.out.println("Finally");
+    }
+    // "Open first"
+    // "Open second"
+    // "Body"
+    // "Close second"
+    // "Close first"
+    // "Finally"
+  }
+}
+----
+
+Declare each resource separately. In
+`new BufferedReader(new FileReader("a.txt"))`, the `FileReader` isn't closed if
+the `BufferedReader` constructor throws an exception.
+
+== Existing variables
+
+Since Java 9, a resource can be an existing variable, if it's `final` or
+xref:../oop/final.adoc#effectively-final[effectively final]. It can also be a
+`final` field. Before Java 9, you had to declare a new variable.
+
+The variable is still in scope after the `try` statement, but the resource has
+been closed, so don't use it. If an exception is thrown between opening the
+resource and the start of the `try` statement, the resource won't be closed. So
+if possible, declare the resource in the `try` statement.
+
+[source,java]
+----
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.StringReader;
+
+class Demo {
+  static void printFirstLine(BufferedReader reader) throws IOException {
+    try (reader) {
+      System.out.println(reader.readLine());
+    }
+  }
+
+  public static void main(String[] args) throws IOException {
+    BufferedReader reader = new BufferedReader(new StringReader("Hello"));
+    printFirstLine(reader); // Prints "Hello"
+
+    try {
+      reader.readLine();
+    } catch (IOException e) {
+      System.out.println(e.getMessage()); // "Stream closed"
+    }
+
+    BufferedReader other = new BufferedReader(new StringReader("A"));
+    other = new BufferedReader(new StringReader("B"));
+
+    /* Compile-time error: `other` isn't effectively final. */
+    // try (other) {}
+  }
+}
+----
+
+== Don't return from finally
+
+Don't use `return` in a `finally` block. It replaces any value that was already
+being returned. It also discards any exception that was being thrown, so the
+calling code never finds out about the problem. Using `break` or `continue` to
+leave a `finally` block also discards exceptions. If a `finally` block throws an
+exception, it replaces the original one, which isn't added as a suppressed
+exception.
+
+If a `return` statement is followed by a `finally` block, the value to return is
+worked out first. So assigning a new value to a local variable in `finally`
+doesn't change the result. But if the result is a reference to an object, any
+changes to that object are still visible.
+
+[source,java]
+----
+class Demo {
+  @SuppressWarnings("finally")
+  static int hideException() {
+    try {
+      throw new IllegalStateException("This is lost");
+    } finally {
+      return 1;
+    }
+  }
+
+  static int assign() {
+    int result = 1;
+    try {
+      return result;
+    } finally {
+      result = 2; // Doesn't change the value that is returned.
+    }
+  }
+
+  public static void main(String[] args) {
+    System.out.println(hideException()); // 1
+    System.out.println(assign()); // 1
+  }
+}
+----
+
+To get a warning about `finally` blocks that can't complete normally, use
+`javac -Xlint:finally`.
+
+A `finally` block doesn't run if the JVM stops first, eg. because the code calls
+`System.exit()`, or the process is killed.

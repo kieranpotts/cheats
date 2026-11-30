@@ -1,0 +1,253 @@
+= Java: Comments and Javadoc
+
+There are three kinds of comment.
+
+[source,java]
+----
+/**
+ * A documentation comment, which is used to generate API documentation.
+ */
+class Demo {
+  public static void main(String[] args) {
+    // A single-line comment, which ends at the end of the line.
+    System.out.println("Hello"); // It can also follow code.
+
+    /* A block comment, which can
+    cover more than one line. */
+    System.out.println(1 + /* or be in the middle of a line */ 2); // 3
+  }
+}
+----
+
+Block comments can't be nested. The first `+*/+` ends the comment.
+
+Unicode escapes are translated before comments are removed. So, a backslash
+followed by `u` MUST be followed by four hexadecimal digits, even in a comment.
+Otherwise, the code won't compile. This can be a problem in comments that
+contain Windows file paths.
+
+Use comments to explain why the code does something, if it isn't clear. The code
+itself should show what it does.
+
+== Javadoc
+
+The `javadoc` tool generates HTML documentation from documentation comments.
+IDEs show these comments, too. A documentation comment starts with `+/**+`. It
+goes directly before the declaration of a module, package, type, field,
+constructor, or method. Any annotations and modifiers go after the comment. To
+document a package, put the comment in a file named `package-info.java`, before
+the `package` statement.
+
+A documentation comment is made up of a description, followed by any block tags.
+The first sentence is used as the summary, so keep it short. The description is
+written in HTML. For example, `<p>` starts a new paragraph. Markdown is
+supported only since Java 23, in comments where each line starts with `///`.
+
+[source,java]
+----
+/**
+ * A bank account that can't be overdrawn.
+ *
+ * <p>The balance is in cents. This class isn't thread-safe.
+ *
+ * @since 1.2
+ * @see java.math.BigDecimal
+ */
+public class Account {
+  private long balance;
+
+  /**
+   * Creates an account.
+   *
+   * @param balance the opening balance, in cents
+   */
+  public Account(long balance) {
+    this.balance = balance;
+  }
+
+  /**
+   * {@return the current balance, in cents}
+   */
+  public long getBalance() {
+    return balance;
+  }
+
+  /**
+   * Withdraws money from this account.
+   *
+   * <p>The amount can't be more than the {@linkplain #getBalance() balance}.
+   *
+   * @param amount the amount to withdraw, in cents
+   * @return the new balance, in cents
+   * @throws IllegalArgumentException if {@code amount} is negative, or is more
+   *     than the balance
+   */
+  public long withdraw(long amount) {
+    if (amount < 0 || amount > balance) {
+      throw new IllegalArgumentException("Invalid amount: " + amount);
+    }
+    balance -= amount;
+    return balance;
+  }
+
+  /**
+   * Withdraws all the money from this account.
+   *
+   * @deprecated Use {@link #withdraw(long)} instead.
+   */
+  @Deprecated(since = "1.3", forRemoval = true)
+  public void empty() {
+    withdraw(balance);
+  }
+}
+----
+
+The `@deprecated` tag explains what to use instead. Use it with the
+`@Deprecated` annotation, which makes the compiler give warnings. See
+xref:../annotations/annotations.adoc#built-in-annotations[Built-in annotations].
+
+== Block tags
+
+Block tags go at the start of a line, after the description.
+
+[cols="1,2"]
+|===
+| Tag | Use
+
+| `+@param <name>+`
+| Describes a parameter or a record component. For a type parameter, put the name in angle brackets, eg. `+@param <T>+`.
+
+| `@return`
+| Describes the return value.
+
+| `+@throws <exception>+`
+| Describes when an exception is thrown. Include any unchecked exceptions that calling code might need to know about.
+
+| `+@see <reference>+`
+| Adds a link to the "See Also" section.
+
+| `@since`
+| Gives the version in which the API was added.
+
+| `@deprecated`
+| Explains why the API is deprecated, and what to use instead.
+|===
+
+== Inline tags
+
+Inline tags can be used within text. They're written in curly braces.
+
+[cols="1,2"]
+|===
+| Tag | Use
+
+| `+{@code <text>}+`
+| Shows the text as code. Characters such as `<` don't need to be escaped.
+
+| `+{@literal <text>}+`
+| Shows the text as it is, without using a code font.
+
+| `+{@link <reference> <label>}+`
+| Adds a link. The label is optional. The reference can be to a type or a member, eg. `List#size()`. Use `+{@linkplain}+` if the label isn't code.
+
+| `+{@value <reference>}+`
+| Shows the value of a constant.
+
+| `+{@inheritDoc}+`
+| Copies documentation from the method that is overridden or implemented. If a method has no comment, or parts of it are missing, the missing parts are usually inherited anyway.
+
+| `+{@return <text>}+`
+| Adds both the summary and the `@return` tag (16). It MUST be at the start of the description.
+
+| `+{@snippet ...}+`
+| Adds a code example (18). See <<snippets>>.
+|===
+
+[#snippets]
+== Snippets
+
+The `+{@snippet}+` tag (18) adds code examples to the documentation. You don't
+need to escape characters such as `<` and `@`, and the indentation is kept.
+Before Java 18, examples were usually written as `+<pre>{@code ...}</pre>+`.
+
+*Inline snippets* put the code in the comment, after a colon and a new line. The
+code can't contain `+*/+`. Any curly braces in it MUST be balanced.
+
+You can use *markup comments* to change how the code is displayed. They start
+with `// @`, and aren't included in the output. The markup tags are
+`@highlight`, `@replace`, and `@link`. By default, each one applies to its own
+line. If the markup comment ends with a colon, it applies to the next line
+instead.
+
+*External snippets* are in a separate file. This means that the examples can be
+compiled and tested. By default, the file goes in a directory named
+`snippet-files`, next to the source file. You can also set the location with
+javadoc's `--snippet-path` option. To include only part of the file, mark the
+region with `@start` and `@end`.
+
+[source,java]
+----
+/**
+ * Utility methods for text.
+ */
+public class TextUtils {
+  private TextUtils() {}
+
+  /**
+   * Repeats some text. This is an inline snippet:
+   *
+   * {@snippet :
+   * // @highlight substring="repeat" :
+   * String result = TextUtils.repeat("ab", 3);
+   * System.out.println(result); // "ababab"
+   * }
+   *
+   * @param text the text to repeat
+   * @param count the number of times to repeat it
+   * @return the repeated text
+   */
+  public static String repeat(String text, int count) {
+    return text.repeat(count);
+  }
+
+  /**
+   * Reverses some text. This is an external snippet:
+   *
+   * {@snippet file="ReverseExample.java" region="reverse"}
+   *
+   * @param text the text to reverse
+   * @return the reversed text
+   */
+  public static String reverse(String text) {
+    return new StringBuilder(text).reverse().toString();
+  }
+}
+----
+
+.snippet-files/ReverseExample.java
+[source,java]
+----
+class ReverseExample {
+  public static void main(String[] args) {
+    // @start region="reverse"
+    String result = TextUtils.reverse("abc");
+    System.out.println(result); // "cba"
+    // @end
+  }
+}
+----
+
+== Generating documentation
+
+[source,sh]
+----
+# Generates HTML documentation in the "docs" directory, for a package and all
+# its sub-packages.
+javadoc -d docs --source-path src -subpackages com.example
+
+# Checks documentation comments when compiling, eg. for missing tags.
+javac -Xdoclint:all -d out src/com/example/*.java
+----
+
+By default, `javadoc` includes only `public` and `protected` members. Use
+`-package` or `-private` to include more.

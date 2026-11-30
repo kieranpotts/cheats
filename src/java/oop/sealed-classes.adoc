@@ -64,3 +64,81 @@ implicitly `sealed` if any of their constants has a class body.
 
 Interfaces can never be `final`, so you MUST use either `sealed` or `non-sealed`
 when extending an interface from a sealed interface.
+
+== Where subclasses can be declared
+
+A sealed class or interface and its permitted direct subclasses MUST be in the
+same xref:../basics/modules.adoc[module]. They can be in different packages. If
+they're in the unnamed module, ie. on the classpath, they MUST be in the same
+package.
+
+The permitted subclasses can't be local or anonymous classes. So, a sealed
+interface can't be implemented using a lambda expression.
+
+If you leave out `permits`, the permitted subclasses are all the direct
+subclasses in the same source file. They can be nested types or other top-level
+types. There MUST be at least one. This works well for small hierarchies.
+
+[source,java]
+----
+sealed interface Result {
+  record Success(String value) implements Result {}
+  record Failure(String error) implements Result {}
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Result result = new Result.Success("Done");
+    System.out.println(result); // "Success[value=Done]"
+    System.out.println(Result.class.getPermittedSubclasses().length); // 2
+
+    /* Compile-time error: an anonymous class can't implement Result. */
+    // Result invalid = new Result() {};
+  }
+}
+----
+
+== Records, enums, and exhaustiveness
+
+The compiler knows all the permitted subclasses of a sealed type. So, a `switch`
+can cover all the possible types without a `default` label. If you add another
+subclass, the compiler reports each `switch` that doesn't handle it. This works
+best if the subclasses are records, enums, or final classes.
+
+In an exhaustive `switch`, you can match an enum using a type pattern, or list
+all its constants. If a subclass is `non-sealed`, use a type pattern for that
+subclass. The pattern matches all its subclasses, too.
+
+[source,java]
+----
+sealed interface Payment permits Card, Transfer, Other {}
+
+record Card(String number) implements Payment {}
+
+final class Transfer implements Payment {}
+
+enum Other implements Payment { CASH, VOUCHER }
+
+class Demo {
+  static String describe(Payment payment) {
+    return switch (payment) {
+      case Card(String number) -> "Card " + number;
+      case Transfer t -> "Transfer";
+      case Other.CASH -> "Cash";
+      case Other.VOUCHER -> "Voucher";
+    };
+  }
+
+  /* Compile-time error: the `switch` doesn't cover Transfer or Other. */
+  // static int count(Payment p) { return switch (p) { case Card c -> 1; }; }
+
+  public static void main(String[] args) {
+    System.out.println(describe(new Card("1234"))); // "Card 1234"
+    System.out.println(describe(Other.CASH)); // "Cash"
+  }
+}
+----
+
+If a sealed class isn't abstract, the `switch` MUST also cover instances of the
+sealed class itself. See
+xref:../pattern-matching/switch.adoc[Pattern matching for switch].

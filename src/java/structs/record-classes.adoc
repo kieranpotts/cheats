@@ -172,3 +172,205 @@ to access the `name` field, you would use the `name()` method. To access the
 ----
 System.out.println(p.name() + " is " + p.age() + " years old.");
 ----
+
+== Overriding accessors
+
+You can write your own version of an accessor method. It MUST be `public`, have
+the same return type as the component, and have no parameters or `throws`
+clause. It can't be static or generic. You can use `@Override` (16) to check
+that the method is an accessor.
+
+If you create a copy of a record by passing the results of its accessors to the
+constructor, the copy SHOULD be equal to the original. So don't use an accessor
+to change a value, eg. to convert text to uppercase. Do this in the constructor
+instead.
+
+The generated `equals()`, `hashCode()`, and `toString()` methods use the values
+of the fields. They don't depend on your accessors, so they can give results
+that don't match.
+
+== Shallow immutability
+
+Records are only *shallowly immutable*. Their fields can't be assigned a new
+value, but the objects that they refer to can still change. If a component can
+be changed, make a *defensive copy* in the constructor. If the copy can also be
+changed, return another copy from the accessor.
+
+For collections, use methods such as `List.copyOf()`. The copy can't be changed,
+so the accessor doesn't need to copy it again. These methods don't allow nulls.
+The elements aren't copied, so they need to be immutable, too.
+
+Arrays can always be changed. The generated `equals()` method also checks
+whether two arrays are the same object, instead of comparing their elements. So,
+it's usually better to use a `List`.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+
+record Team(String name, List<String> members) {
+  Team {
+    /* This assigns the parameter. The field is assigned automatically at the
+    end of the constructor. */
+    members = List.copyOf(members);
+
+    /* Compile-time error: a compact constructor can't assign fields. */
+    // this.name = name;
+  }
+}
+
+record Scores(int[] values) {
+  Scores {
+    values = values.clone();
+  }
+
+  @Override
+  public int[] values() {
+    return values.clone();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> members = new ArrayList<>(List.of("Alice"));
+    Team team = new Team("Red", members);
+    members.add("Bob");
+    System.out.println(team); // "Team[name=Red, members=[Alice]]"
+
+    Scores scores = new Scores(new int[] {1, 2});
+    scores.values()[0] = 100;
+    System.out.println(scores.values()[0]); // 1
+
+    /* The arrays have the same elements, but they're different objects. */
+    System.out.println(scores.equals(new Scores(new int[] {1, 2}))); // false
+  }
+}
+----
+
+Because it returns a copy, the accessor in `Scores` also breaks the rule that a
+copy of a record should be equal to the original. To fix this, override
+`equals()` and `hashCode()` to use `Arrays.equals()` and `Arrays.hashCode()`.
+
+== Static members and generic records
+
+Records can have static fields, methods, and initializer blocks, as well as
+nested types. They can also be generic. The compiler can infer the type
+arguments when you use the diamond operator, or
+xref:../pattern-matching/record-patterns.adoc[record patterns] (21).
+
+[source,java]
+----
+record Pair<A, B>(A first, B second) {
+  static int created = 0;
+
+  Pair {
+    created++;
+  }
+
+  static <T> Pair<T, T> twice(T value) {
+    return new Pair<>(value, value);
+  }
+
+  Pair<B, A> swap() {
+    return new Pair<>(second, first);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Pair<String, Integer> pair = new Pair<>("a", 1);
+    System.out.println(pair.swap()); // "Pair[first=1, second=a]"
+    System.out.println(Pair.twice("b")); // "Pair[first=b, second=b]"
+    System.out.println(Pair.created); // 3
+  }
+}
+----
+
+== Annotations on components
+
+A component defines several things: the record component itself, a private
+field, an accessor method, and a parameter of the canonical constructor. An
+annotation on a component is copied to each of these that its `@Target` allows.
+But it isn't copied to an accessor or canonical constructor that you write
+yourself. The exception is a compact constructor, where the parameters still get
+the annotations. See
+xref:../annotations/annotations.adoc#targets[Annotation targets].
+
+[source,java]
+----
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.FIELD, ElementType.METHOD})
+@interface Label {
+  String value();
+}
+
+record Product(@Label("Product name") String name) {}
+
+class Demo {
+  public static void main(String[] args) throws ReflectiveOperationException {
+    var field = Product.class.getDeclaredField("name");
+    System.out.println(field.isAnnotationPresent(Label.class)); // true
+
+    var accessor = Product.class.getMethod("name");
+    System.out.println(accessor.isAnnotationPresent(Label.class)); // true
+
+    /* `@Target` doesn't include RECORD_COMPONENT. */
+    var component = Product.class.getRecordComponents()[0];
+    System.out.println(component.isAnnotationPresent(Label.class)); // false
+  }
+}
+----
+
+== Restrictions
+
+* Records can't extend another class, because they already extend
+  `java.lang.Record`. They can implement interfaces.
+
+* Records are implicitly `final`, so they can't be extended. They can't be
+  `abstract`, `sealed`, or `non-sealed`.
+
+* Records can't have any instance fields other than their components. They can't
+  have instance initializer blocks or `native` methods, either.
+
+* Component fields are always `final`, and can't be changed using reflection.
+
+* The canonical constructor can't have a `throws` clause, or be less accessible
+  than the record. For example, if the record is `public`, its canonical
+  constructor MUST be, too. It can't call another constructor using `this(...)`.
+
+* A compact constructor can't contain a `return` statement.
+
+* Nested and local records are implicitly `static`. See
+  xref:../oop/inner-classes.adoc[Inner classes].
+
+[source,java]
+----
+record Point(int x, int y) {
+  /* Compile-time error: records can't have other instance fields. */
+  // private int z;
+
+  /* Compile-time error: records can't have instance initializers. */
+  // { System.out.println("Created"); }
+
+  /* Static fields are allowed. */
+  static final Point ORIGIN = new Point(0, 0);
+}
+
+/* Compile-time error: records can't extend a class. */
+// record Point3D(int x, int y, int z) extends Object {}
+
+/* Compile-time error: records are final. */
+// class SpecialPoint extends Point {}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Point.ORIGIN); // "Point[x=0, y=0]"
+  }
+}
+----

@@ -30,3 +30,6 @@ public class RelationalOperatorsInJava {
   }
 }
 ----
+
+For references, `==` and `!=` check whether both operands refer to the same
+object. See xref:../oop/object-equality.adoc[Object equality].

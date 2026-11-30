@@ -25,8 +25,8 @@ a language is thus platform-independent.
 
 When you run a compiled Java program, you specify its main class, either
 directly or via a JAR file or module. The JVM loads that class and calls its
-`main` method, which has a specific signature
-(`public static void main(String[] args)`). This method serves as the entry
+`main` method, which has a specific signature —
+`public static void main(String[] args)`. This method serves as the entry
 point for the program.
 
 == Java Runtime Environment (JRE)

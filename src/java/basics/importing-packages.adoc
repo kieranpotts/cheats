@@ -50,3 +50,77 @@ public class ImportingPackagesInJava {
   }
 }
 ----
+
+== Static imports
+
+A *static import* (5) lets you use static members of a class without the class
+name. You can import a specific name, including all its overloads, or use `*` to
+make all the accessible static members available.
+
+[source,java]
+----
+import static java.lang.Math.PI;
+import static java.lang.Math.max;
+import static java.util.Map.*;
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(max(3, 7)); // 7
+    System.out.println(max(1.5, 0.5)); // 1.5
+    System.out.println(PI > 3); // true
+
+    /* Map's static members include `entry()`. */
+    System.out.println(entry("a", 1)); // "a=1"
+  }
+}
+----
+
+Use static imports only where the meaning is still clear, eg. for assertions in
+tests. Otherwise, it can be hard to tell where a name comes from.
+
+== Name conflicts
+
+If two types have the same simple name, Java uses the first match in the
+following order.
+
+1. A type declared in the same file, or imported by name, eg.
+   `import java.util.Date`.
+
+2. A type in the same package.
+
+3. A type imported with `*`, including from `java.lang`.
+
+The following cases are compile-time errors.
+
+* Importing two types with the same simple name, eg. both `java.util.Date` and
+  `java.sql.Date`.
+
+* Importing a type by name if the file declares a top-level type with the same
+  name.
+
+* Using a simple name that matches more than one `*` import. The imports are
+  allowed if you don't use that name.
+
+To fix a conflict, import one of the types by name, and use the full name of the
+other. You can't give a type a different name when you import it.
+
+[source,java]
+----
+import java.sql.*;
+import java.util.*;
+import java.util.Date; // Without this, `Date` would be ambiguous.
+
+class Demo {
+  public static void main(String[] args) {
+    Date date = new Date(0);
+    System.out.println(date.getClass()); // "class java.util.Date"
+
+    java.sql.Date sqlDate = new java.sql.Date(0);
+    System.out.println(sqlDate.getClass()); // "class java.sql.Date"
+  }
+}
+----
+
+Imports don't affect performance at runtime. Importing types by name avoids
+conflicts. It also shows which types a file uses. With `*`, a new version of a
+library could add a type that causes a conflict.

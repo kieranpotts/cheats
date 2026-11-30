@@ -1,0 +1,117 @@
+= Java: Assignment operators
+
+The `=` operator assigns a value to a variable. An assignment is also an
+expression, and its result is the value that was assigned. Assignments are
+grouped from right to left, so they can be chained. They can also be used within
+other expressions, but this can make code harder to read.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int a;
+    int b;
+    a = b = 5;
+    System.out.println(a + b); // 10
+
+    boolean done = false;
+
+    /* Be careful. This assigns `true`, instead of comparing the values. */
+    if (done = true) {
+      System.out.println("Done");
+    }
+
+    /* Compile-time error: the condition is an int. So, this mistake can only
+    happen with booleans. */
+    // if (a = 5) {}
+  }
+}
+----
+
+== Compound assignment
+
+A *compound assignment* does a calculation, and assigns the result to the left
+operand.
+
+[cols="1,3"]
+|===
+| Type | Operators
+
+| Arithmetic
+| `+=`, `-=`, `*=`, `/=`, `%=`
+
+| Bitwise or logical
+| `&=`, `\|=`, `^=`
+
+| Shift
+| `+<<=+`, `+>>=+`, `+>>>=+`
+|===
+
+With boolean operands, `&=`, `|=`, and `^=` always evaluate the right operand.
+There are no `&&=` or `||=` operators.
+
+`+=` also joins strings. See
+xref:./string-concatenation.adoc[String concatenation].
+
+== Implicit casts
+
+A compound assignment includes an implicit cast. If `T` is the type of `a`, then
+`a += b` is similar to `a = (T) (a + b)`. So, it can lose data without causing
+an error. Use `javac -Xlint:lossy-conversions` (20) to get a warning.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    byte b = 10;
+
+    /* Compile-time error: the result of `b + 5` is an int. */
+    // b = b + 5;
+
+    b += 5; // The same as `b = (byte) (b + 5)`.
+    System.out.println(b); // 15
+
+    b += 300; // 315 doesn't fit in a byte.
+    System.out.println(b); // 59
+
+    int i = 10;
+    i *= 1.55; // 15.5 is cast to an int.
+    System.out.println(i); // 15
+
+    /* `++` and `--` also include a cast. */
+    byte max = 127;
+    max++;
+    System.out.println(max); // -128
+
+    char c = 'a';
+    c += 1;
+    System.out.println(c); // 'b'
+  }
+}
+----
+
+== Evaluating the left operand
+
+In a compound assignment, the left operand is evaluated only once. So, `a += b`
+isn't always the same as `a = (T) (a + b)`. It makes a difference if evaluating
+`a` has side effects.
+
+[source,java]
+----
+import java.util.Arrays;
+
+class Demo {
+  public static void main(String[] args) {
+    int[] numbers = {1, 2, 3};
+    int i = 0;
+
+    numbers[i++] += 10; // `i` is incremented only once.
+    System.out.println(Arrays.toString(numbers)); // "[11, 2, 3]"
+    System.out.println(i); // 1
+  }
+}
+----
+
+The value of the left operand is also saved before the right operand is
+evaluated. See
+xref:./precedence.adoc#evaluation-order[Evaluation order].

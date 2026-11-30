@@ -29,3 +29,128 @@ a.show(); // "A"
 B b = new B();
 b.show(); // "B"
 ----
+
+The version that is called depends on the type of the object, not the type of
+the variable. See xref:./polymorphism.adoc[Polymorphism].
+
+== Rules
+
+The overriding method MUST follow these rules.
+
+* *Signature.* It has the same name and parameter types. If the parameter types
+  are different, it's an overload instead. `@Override` catches this mistake. If
+  the original method uses generics, the parameter types can also match its
+  erasure.
+
+* *Return type.* Primitive and `void` return types MUST be the same. A reference
+  type can be the same, or a subtype. This is called a *covariant return type*
+  (5).
+
+* *Access.* It can't be less accessible. For example, a `protected` method can
+  be made `public`, but a `public` method can't be made `protected`.
+
+* *Checked exceptions.* It can't declare checked exceptions that the original
+  doesn't allow. It can declare the same exceptions, their subclasses, or none.
+  There's no limit on unchecked exceptions.
+
+Parameter names, annotations, and modifiers such as `synchronized` can be
+different. These rules also apply when you implement a method from an interface.
+Interface methods are usually `public`, so the implementations MUST be too.
+
+[source,java]
+----
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+class Shape {
+  protected Shape copy() throws IOException {
+    return new Shape();
+  }
+
+  public void draw() {}
+
+  void load() throws IOException {}
+
+  void save() {}
+}
+
+class Circle extends Shape {
+  /* A more specific return type, more access, and no checked exceptions. */
+  @Override
+  public Circle copy() {
+    return new Circle();
+  }
+
+  /* A subclass of IOException is allowed. */
+  @Override
+  void load() throws FileNotFoundException {}
+
+  /* Compile-time error: `draw()` can't be less accessible. */
+  // @Override protected void draw() {}
+
+  /* Compile-time error: `save()` doesn't allow checked exceptions. */
+  // @Override void save() throws IOException {}
+
+  /* Compile-time error: this is an overload, not an override. */
+  // @Override public void draw(int size) {}
+}
+
+class Demo {
+  public static void main(String[] args) {
+    /* No cast is needed, and there's no checked exception to catch. */
+    Circle circle = new Circle().copy();
+    System.out.println(circle.getClass()); // "class Circle"
+  }
+}
+----
+
+== Methods that can't be overridden
+
+* *`final` methods.* Declaring a method with the same signature in a subclass is
+  a compile-time error.
+
+* *`static` methods.* They belong to a class, not an object, so there's no
+  object to decide which version to call. A subclass can only
+  xref:./inheritance.adoc#hiding[hide] them.
+
+* *`private` methods.* They aren't inherited. A method with the same signature
+  in a subclass is a separate method. The superclass still calls its own
+  version.
+
+* *Package-private methods, from another package.* These aren't inherited
+  either, so a method with the same signature is separate.
+
+* *Constructors.* They aren't inherited.
+
+[source,java]
+----
+class Parent {
+  private String getName() {
+    return "parent";
+  }
+
+  String describe() {
+    return getName(); // Always calls the private method in Parent.
+  }
+
+  final void lock() {}
+}
+
+class Child extends Parent {
+  /* This is a new method. Adding `@Override` would be a compile-time error. */
+  String getName() {
+    return "child";
+  }
+
+  /* Compile-time error: `lock()` is final. */
+  // void lock() {}
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Child child = new Child();
+    System.out.println(child.getName()); // "child"
+    System.out.println(child.describe()); // "parent"
+  }
+}
+----

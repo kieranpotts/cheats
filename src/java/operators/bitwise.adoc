@@ -1,0 +1,156 @@
+= Java: Bitwise and shift operators
+
+Bitwise and shift operators work on the individual bits of integers. They can be
+used with `byte`, `short`, `char`, `int`, and `long`, and their wrapper classes.
+
+Values smaller than an `int` are promoted to `int` first. So, the result is
+always an `int` or a `long`.
+
+Integers are stored in *two's complement* form. The first bit is the *sign bit*,
+which is 1 for negative numbers. All the bits of -1 are 1.
+
+== Bitwise operators
+
+[cols="1,2,3"]
+|===
+| Operator | Name | Each bit of the result is 1 if...
+
+| `&`
+| AND
+| Both bits are 1.
+
+| `\|`
+| OR
+| Either bit is 1, or both are.
+
+| `^`
+| XOR (exclusive OR)
+| The bits are different.
+
+| `~`
+| NOT (complement)
+| The bit is 0. This operator has only one operand.
+|===
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int a = 0b1100; // 12
+    int b = 0b1010; // 10
+
+    System.out.println(a & b); // 8
+    System.out.println(a | b); // 14
+    System.out.println(a ^ b); // 6
+    System.out.println(~a); // -13
+
+    System.out.println(Integer.toBinaryString(a & b)); // "1000"
+    System.out.println(Integer.toBinaryString(a | b)); // "1110"
+    System.out.println(Integer.toBinaryString(a ^ b)); // "110"
+  }
+}
+----
+
+For any integer, `~x` is equal to `-x - 1`.
+
+With `boolean` operands, `&`, `|`, and `^` are
+xref:./logical.adoc#non-short-circuit[logical operators].
+
+== Shift operators
+
+[cols="1,2,3"]
+|===
+| Operator | Name | Behavior
+
+| `<<`
+| Left shift
+| Moves the bits to the left, and fills the right with zeros. Shifting by `n` multiplies by 2^n^, unless the result overflows.
+
+| `>>`
+| Signed right shift
+| Moves the bits to the right, and fills the left with copies of the sign bit. Shifting by `n` divides by 2^n^, and rounds down.
+
+| `>>>`
+| Unsigned right shift
+| Moves the bits to the right, and fills the left with zeros. If a negative number is shifted by at least one bit, the result is positive.
+|===
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(5 << 2); // 20
+    System.out.println(20 >> 2); // 5
+    System.out.println(20 >>> 2); // 5
+
+    System.out.println(-20 >> 2); // -5
+    System.out.println(-20 >>> 2); // 1073741819
+
+    /* `>>` rounds down, but `/` rounds toward zero. */
+    System.out.println(-7 >> 1); // -4
+    System.out.println(-7 / 2); // -3
+
+    /* The byte is promoted to an int before it's shifted. */
+    byte b = -1;
+    System.out.println(b >>> 4); // 268435455
+
+    /* To treat a byte as unsigned, keep only its lowest 8 bits. */
+    System.out.println(b & 0xFF); // 255
+    System.out.println(Byte.toUnsignedInt(b)); // 255
+  }
+}
+----
+
+The operands are promoted separately, so the type of the result depends only on
+the left operand. For example, `1 << 2L` is an `int`.
+
+Only the lowest bits of the right operand are used. It's the lowest five bits if
+the left operand is an `int`, which gives a shift of 0–31. For a `long`, it's
+the lowest six bits, or 0–63. So, shifting an `int` by 32 does nothing.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(1 << 32); // 1
+    System.out.println(1 << 33); // 2
+    System.out.println(1 << -1); // -2147483648
+
+    /* Use a long if you need more than 32 bits. */
+    System.out.println(1L << 32); // 4294967296
+  }
+}
+----
+
+== Bit flags
+
+Bitwise operators can store several on/off settings in one integer. Each setting
+is a different bit. This is mostly used in low-level code, or to work with file
+formats and network protocols. Otherwise, use an `EnumSet`, which is type-safe
+and also efficient.
+
+[source,java]
+----
+class Demo {
+  static final int READ = 1;
+  static final int WRITE = 1 << 1;
+  static final int EXECUTE = 1 << 2;
+
+  public static void main(String[] args) {
+    int permissions = READ | WRITE;
+    System.out.println(permissions); // 3
+
+    /* Check whether a flag is set. The parentheses are required. */
+    System.out.println((permissions & WRITE) != 0); // true
+    System.out.println((permissions & EXECUTE) != 0); // false
+
+    /* Set, clear, and toggle a flag. */
+    permissions |= EXECUTE;
+    System.out.println(permissions); // 7
+    permissions &= ~WRITE;
+    System.out.println(permissions); // 5
+    permissions ^= READ;
+    System.out.println(permissions); // 4
+  }
+}
+----

@@ -80,3 +80,93 @@ int num = Integer.parseInt(str);
 
 System.out.println(num); // 123
 ----
+
+[#cache]
+== The wrapper cache
+
+Wrapper objects for common values are cached. Boxing one of these values gives
+you the same object each time. Boxing other values usually creates a new object.
+
+* `Integer`, `Short`, `Byte`, and `Long`: -128 to 127, which includes every
+  `Byte` value
+
+* `Character`: 0 to 127
+
+* `Boolean`: `true` and `false`
+
+With HotSpot, you can increase the maximum for `Integer` by using the
+`-XX:AutoBoxCacheMax` option. There's no cache for `Float` or `Double`.
+
+If both operands are wrapper objects, `==` checks whether they're the same
+object. So, it might seem to work with small numbers, but then fail with larger
+ones. Use `equals()` to compare wrapper objects. It's true only if both objects
+have the same type.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    Integer a = 127;
+    Integer b = 127;
+    System.out.println(a == b); // true
+
+    Integer c = 128;
+    Integer d = 128;
+    System.out.println(c == d); // false, by default
+    System.out.println(c.equals(d)); // true
+
+    /* If either operand is a primitive, the other one is unboxed. */
+    int e = 128;
+    System.out.println(c == e); // true
+
+    /* `<`, `>`, `<=`, and `>=` always unbox both operands. */
+    System.out.println(c <= d && c >= d); // true
+
+    /* 128 is boxed as an Integer, so it isn't equal to a Long. */
+    Long f = 128L;
+    System.out.println(f.equals(128)); // false
+    System.out.println(f.equals(128L)); // true
+  }
+}
+----
+
+== Unboxing null
+
+A wrapper variable can be null, but a primitive can't. Unboxing null throws a
+`NullPointerException`. This can be hard to spot, because the unboxing is often
+automatic.
+
+[source,java]
+----
+import java.util.Map;
+
+class Demo {
+  public static void main(String[] args) {
+    Map<String, Integer> stock = Map.of("tea", 5);
+
+    try {
+      int coffee = stock.get("coffee"); // `get()` returns null.
+    } catch (NullPointerException e) {
+      System.out.println("Can't unbox null");
+    }
+
+    /* Use a default value instead. */
+    int coffee = stock.getOrDefault("coffee", 0);
+    System.out.println(coffee); // 0
+
+    /* One operand is an int and the other is an Integer, so the result is an
+    int. This unboxes `missing`, even though `result` is an Integer. */
+    Integer missing = null;
+    boolean useDefault = false;
+    try {
+      Integer result = useDefault ? 0 : missing;
+    } catch (NullPointerException e) {
+      System.out.println("Can't unbox null here either");
+    }
+  }
+}
+----
+
+Use primitives unless you need an object, eg. for a collection, or a value that
+can be null. Boxing in a loop can be slow. For example, if `sum` is a `Long`,
+`sum += i` unboxes the old value and boxes the new one each time.

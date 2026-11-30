@@ -71,11 +71,112 @@ public class LoopsInJava {
     System.out.println("Bye " + j); // "Bye 6"
 
     /* Enhanced for loop (aka `for/each` loop) */
-    int arr[] = {3,7,4,2};
+    int[] arr = {3,7,4,2};
     for (int value: arr) {
       System.out.println(value);
     }
-    
+
   }
 }
 ----
+
+In an enhanced `for` loop, the value after the colon MUST be an array or an
+`Iterable`, such as a `List`. Assigning a new value to the loop variable doesn't
+change the array or collection.
+
+== Multiple variables in a for loop
+
+A `for` loop can declare more than one variable, but they MUST be the same basic
+type. The update section can contain more than one expression, separated by
+commas. There can be only one condition, but you can use `&&` and `||`. All
+three sections are optional, so `for (;;)` is an endless loop.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    for (int i = 0, j = 5; i < j; i++, j--) {
+      System.out.println(i + " " + j);
+      // "0 5"
+      // "1 4"
+      // "2 3"
+    }
+
+    /* Compile-time error: the variables can't have different types. */
+    // for (int i = 0, long j = 5; i < j; i++) {}
+  }
+}
+----
+
+== break and continue
+
+* `break` ends the closest loop or `switch` statement around it.
+
+* `continue` skips the rest of the closest loop's body. A `for` loop then runs
+  its update section. All loops then check their condition, or move to the next
+  element. `continue` can be used in a `switch` statement that is inside a loop.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    for (int i = 0; i < 10; i++) {
+      if (i == 1) {
+        continue; // Skips 1.
+      }
+      if (i == 4) {
+        break; // Ends the loop.
+      }
+      System.out.println(i);
+      // "0"
+      // "2"
+      // "3"
+    }
+  }
+}
+----
+
+== Labels
+
+A *label* is a name for a statement, usually a loop. In nested loops, use
+`break <label>` or `continue <label>` to apply to an outer loop instead of the
+closest one. This is also useful in a `switch` inside a loop, where `break` on
+its own would end only the `switch`.
+
+`break` can also be used to leave a labeled block that isn't a loop, but this is
+rare. Labels can't be used to jump anywhere else in the code.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    outer:
+    for (int i = 1; i <= 3; i++) {
+      for (int j = 1; j <= 3; j++) {
+        if (j == 2 && i == 1) {
+          continue outer; // Moves to the next value of `i`.
+        }
+        if (i == 2 && j == 2) {
+          break outer; // Ends both loops.
+        }
+        System.out.println(i + " " + j);
+        // "1 1"
+        // "2 1"
+      }
+    }
+
+    loop:
+    for (String command : new String[] {"start", "stop", "start"}) {
+      switch (command) {
+        case "stop":
+          break loop; // Ends the loop, not only the `switch`.
+        default:
+          System.out.println(command); // "start"
+      }
+    }
+  }
+}
+----
+
+If you need labels often, try moving the inner loop to a separate method. You
+can then use `return`.

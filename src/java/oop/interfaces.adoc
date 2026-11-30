@@ -88,3 +88,147 @@ class Laptop implements Computer, Y {
   public void jump() {}
 }
 ----
+
+== Default, static, and private methods
+
+* *Default methods* (8) are inherited by classes that implement the interface,
+  which can override them. They let you add a method to an interface without
+  breaking existing classes.
+
+* *Static methods* (8) belong to the interface itself. They aren't inherited, so
+  you MUST call them using the name of the interface.
+
+* *Private methods* (9) share code between the other methods in the interface.
+  They can be static or non-static. Only non-static private methods can call the
+  interface's default and abstract methods directly.
+
+Interfaces can't have instance fields or constructors. Default methods can't
+override the methods of `Object`, such as `equals()` and `toString()`.
+
+[source,java]
+----
+interface Logger {
+  void write(String line);
+
+  default void info(String message) {
+    write(format("INFO", message));
+  }
+
+  default void error(String message) {
+    write(format("ERROR", message));
+  }
+
+  static Logger toConsole() {
+    return line -> System.out.println(line);
+  }
+
+  private String format(String level, String message) {
+    return level + ": " + clean(message);
+  }
+
+  private static String clean(String message) {
+    return message.strip();
+  }
+
+  /* Compile-time error: a default method can't override an Object method. */
+  // default String toString() { return "Logger"; }
+}
+
+class QuietLogger implements Logger {
+  @Override
+  public void write(String line) {
+    System.out.println(line);
+  }
+
+  @Override
+  public void info(String message) {} // Overrides the default method.
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Logger logger = Logger.toConsole();
+    logger.info(" Started "); // Prints "INFO: Started"
+
+    QuietLogger quiet = new QuietLogger();
+    quiet.info("Ignored");
+    quiet.error("Failed"); // Prints "ERROR: Failed"
+
+    /* Compile-time error: static interface methods aren't inherited. */
+    // QuietLogger.toConsole();
+  }
+}
+----
+
+[#default-method-conflicts]
+== Default method conflicts
+
+A class can inherit methods with the same signature from more than one place.
+Java uses the following rules to choose between them.
+
+1. A method inherited from a superclass is used instead of a default method,
+   even if the superclass method is abstract.
+
+2. If one interface extends another and overrides its method, the more specific
+   version is used.
+
+3. Otherwise, if at least one of the methods is a default method, there's a
+   conflict. The class or interface MUST override the method, or it won't
+   compile.
+
+To call a specific default method, use `X.super.method()`, where `X` is the name
+of the interface. It MUST be a direct superinterface. The call isn't allowed if
+another direct superclass or superinterface overrides that method.
+
+[source,java]
+----
+interface Walker {
+  default String move() {
+    return "walk";
+  }
+}
+
+interface Swimmer {
+  default String move() {
+    return "swim";
+  }
+}
+
+/* Compile-time error: the class inherits unrelated defaults for `move()`. */
+// class Conflict implements Walker, Swimmer {}
+
+class Duck implements Walker, Swimmer {
+  @Override
+  public String move() {
+    return Walker.super.move() + " and " + Swimmer.super.move();
+  }
+}
+
+/* A more specific version of `move()`. */
+interface Runner extends Walker {
+  @Override
+  default String move() {
+    return "run";
+  }
+}
+
+class Athlete implements Walker, Runner {}
+
+class Robot {
+  public String move() {
+    return "roll";
+  }
+}
+
+class WalkingRobot extends Robot implements Walker {}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new Duck().move()); // "walk and swim"
+    System.out.println(new Athlete().move()); // "run"
+    System.out.println(new WalkingRobot().move()); // "roll"
+  }
+}
+----
+
+To choose between an interface and an abstract class, see
+xref:./abstract-classes.adoc#abstract-class-or-interface[Abstract classes].

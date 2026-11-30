@@ -17,6 +17,10 @@ feature was first previewed.
 * link:./basics/jshell.adoc[JShell] (9)
 * link:./basics/packages-namespaces.adoc[Packages and namespaces]
 * link:./basics/importing-packages.adoc[Importing packages]
+* link:./basics/modules.adoc[Modules] (9)
+* link:./basics/scope-names.adoc[Scope and names]
+* link:./basics/comments-javadoc.adoc[Comments and Javadoc]
+* link:./basics/keywords.adoc[Other keywords]
 
 == Types
 
@@ -34,6 +38,9 @@ feature was first previewed.
 
 * link:./oop/classes.adoc[Classes]
 * link:./oop/constructors.adoc[Constructors]
+* link:./oop/initialization.adoc[Initialization]
+* link:./oop/methods.adoc[Methods]
+* link:./oop/inheritance.adoc[Inheritance]
 * link:./oop/abstract-classes.adoc[Abstract classes]
 * link:./oop/method-overriding.adoc[Method overriding]
 * link:./oop/final.adoc[Final]
@@ -47,6 +54,7 @@ feature was first previewed.
 * link:./oop/interfaces.adoc[Interfaces]
 * link:./oop/super.adoc[super()]
 * link:./oop/tostring-hashcode.adoc[toString() and hashCode()]
+* link:./oop/object-equality.adoc[Object equality]
 
 == Functional programming
 
@@ -71,6 +79,10 @@ feature was first previewed.
 * link:./operators/logical.adoc[Logical operators]
 * link:./operators/relational.adoc[Relational operators]
 * link:./operators/arithmetic.adoc[Arithmetic operators]
+* link:./operators/assignment.adoc[Assignment operators]
+* link:./operators/bitwise.adoc[Bitwise and shift operators]
+* link:./operators/string-concatenation.adoc[String concatenation]
+* link:./operators/precedence.adoc[Operator precedence and evaluation order]
 
 == Control flow structures
 

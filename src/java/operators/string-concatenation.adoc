@@ -1,0 +1,110 @@
+= Java: String concatenation
+
+If at least one operand of `+` is a `String`, the result is a new string that
+joins both operands. The other operand is converted to a string.
+
+* Null becomes `"null"`.
+
+* Primitives are converted to their usual text form, eg. `1.0` or `true`.
+
+* For other objects, `toString()` is called. If it returns null, `"null"` is
+  used.
+
+Arrays don't override `toString()`, so use `Arrays.toString()` instead. This
+includes `char[]`. To create a string from a `char[]`, use `String.valueOf()`.
+
+[source,java]
+----
+import java.util.Arrays;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    String name = null;
+    System.out.println("Name: " + name); // "Name: null"
+    System.out.println("List: " + List.of(1, 2)); // "List: [1, 2]"
+
+    int[] numbers = {1, 2};
+    System.out.println("Array: " + Arrays.toString(numbers)); // "Array: [1, 2]"
+
+    char[] letters = {'a', 'b'};
+    System.out.println("Letters: " + String.valueOf(letters)); // "Letters: ab"
+
+    /* `+=` also works. The left operand MUST be able to hold a String. */
+    String text = "a";
+    text += 1;
+    text += 'b';
+    System.out.println(text); // "a1b"
+  }
+}
+----
+
+== Order of operations
+
+`+` is evaluated from left to right. It only joins strings if one of its own two
+operands is a string. Otherwise, it adds numbers. This includes `char` values,
+which are promoted to `int`. Use parentheses to change the order.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(1 + 2 + "a"); // "3a"
+    System.out.println("a" + 1 + 2); // "a12"
+    System.out.println("a" + (1 + 2)); // "a3"
+    System.out.println("a" + 2 * 3); // "a6"
+
+    System.out.println('a' + 'b'); // 195
+    System.out.println("" + 'a' + 'b'); // "ab"
+
+    /* Compile-time error: `-` can't be used with strings. */
+    // System.out.println("a" + 2 - 1);
+  }
+}
+----
+
+== Constants
+
+If both operands are xref:../oop/final.adoc#constants[compile-time constants],
+the compiler joins them. The result is in the string pool, so it's the same
+object as an identical string literal. Otherwise, the strings are joined at
+runtime, which creates a new object. Always compare strings with `equals()`, so
+that this doesn't matter.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    final String constant = "Hel";
+    String variable = "Hel";
+
+    System.out.println("Hel" + "lo" == "Hello"); // true
+    System.out.println(constant + "lo" == "Hello"); // true
+    System.out.println(variable + "lo" == "Hello"); // false
+    System.out.println((variable + "lo").equals("Hello")); // true
+  }
+}
+----
+
+== Performance
+
+Using `pass:[+]` in a single expression is efficient. But using `pass:[+=]` in a
+loop copies the whole string each time. Use a `StringBuilder` instead. To join
+strings with a separator, use `String.join()`.
+
+[source,java]
+----
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    StringBuilder builder = new StringBuilder();
+    for (int i = 0; i < 5; i++) {
+      builder.append(i);
+    }
+    System.out.println(builder); // "01234"
+
+    System.out.println(String.join(", ", List.of("a", "b", "c"))); // "a, b, c"
+  }
+}
+----
