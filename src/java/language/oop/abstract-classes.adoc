@@ -110,10 +110,9 @@ class Demo {
 }
 ----
 
-Avoid calling abstract methods from the constructor. The subclass's fields won't
-have been initialized yet. See xref:./initialization.adoc[Initialization].
+Avoid calling abstract methods from the constructor. The subclass's fields
+won't have been initialized yet.
 
-[#abstract-class-or-interface]
 == Abstract class or interface
 
 [cols="1,2,2"]

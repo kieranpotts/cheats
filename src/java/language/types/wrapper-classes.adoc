@@ -81,7 +81,6 @@ int num = Integer.parseInt(str);
 System.out.println(num); // 123
 ----
 
-[#cache]
 == The wrapper cache
 
 Wrapper objects for common values are cached. Boxing one of these values gives

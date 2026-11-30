@@ -24,9 +24,8 @@ where possible.
 | Lets two threads swap objects.
 |===
 
-To pass objects between threads, use a
-xref:../structs/queues.adoc#blocking-queues[BlockingQueue]. To wait for the
-results of tasks, use a xref:./executors.adoc#futures[Future].
+To pass objects between threads, use a BlockingQueue. To wait for the
+results of tasks, use a Future.
 
 Methods that wait can usually be interrupted, and there's usually a version with
 a timeout. Use timeouts if something could go wrong in another thread.

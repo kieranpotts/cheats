@@ -118,7 +118,6 @@ Don't change an element in a way that affects its order while it's in the queue.
 The queue doesn't move it to its new position. Remove the element, change it,
 and add it again.
 
-[#blocking-queues]
 == Blocking queues
 
 A `BlockingQueue` (5) is a thread-safe queue that can wait. `put()` waits for

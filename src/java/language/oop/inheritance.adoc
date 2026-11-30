@@ -2,8 +2,7 @@
 
 A class can use the `extends` keyword to inherit from another class. The new
 class is the *subclass*, and the class it extends is the *superclass*. The
-subclass can add new members, and can
-xref:./method-overriding.adoc[override] methods.
+subclass can add new members, and can override methods.
 
 A class can have only one direct superclass, but it can implement any number of
 interfaces. If there's no `extends` clause, the superclass of a normal class is
@@ -68,12 +67,11 @@ override or hide them.
   package.
 
 Private members and constructors aren't inherited. A subclass object still
-contains the private fields of its superclass, but the subclass's code can't use
-them directly. It can use inherited methods that read or change them. See
-xref:./access-modifiers.adoc[Access modifiers].
+contains the private fields of its superclass, but the subclass's code can't
+use them directly. It can use inherited methods that read or change them.
 
-`final` classes can't be extended. xref:./sealed-classes.adoc[Sealed classes]
-can be extended only by the classes that they permit.
+`final` classes can't be extended. Sealed classes can be extended only by the
+classes that they permit.
 
 == Calling superclass methods
 
@@ -82,8 +80,7 @@ useful if you want to add to the method's behavior instead of replacing it.
 
 The call goes to the closest superclass that has the method. You can't skip a
 level, so `super.super.method()` is a compile-time error. To call an interface's
-default method, include the name of the interface. See
-xref:./interfaces.adoc#default-method-conflicts[Interfaces].
+default method, include the name of the interface.
 
 [source,java]
 ----
@@ -119,7 +116,6 @@ class Demo {
 }
 ----
 
-[#hiding]
 == Hiding
 
 Instance methods are overridden, so the type of the object decides which version

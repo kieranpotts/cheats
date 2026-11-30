@@ -12,16 +12,14 @@ duplicates. Each element has an index, starting at 0.
   previous and next nodes. It uses more memory, and getting an element by its
   index is slow. Adding or removing elements is fast only at either end, or at
   the current position of an iterator. It's rarely the best choice. To use a
-  list as a stack or queue, use an xref:./queues.adoc[ArrayDeque] instead.
+  list as a stack or queue, use an ArrayDeque instead.
 
-Both can contain null. For lists that can't be changed, see
-xref:./unmodifiable-collections.adoc[Unmodifiable collections].
+Both can contain null.
 
 == Common methods
 
-Lists have all the xref:./collection.adoc[common collection methods], plus
-methods that use an index. An invalid index throws an
-`IndexOutOfBoundsException`.
+Lists have all the common collection methods, plus methods that use an index.
+An invalid index throws an `IndexOutOfBoundsException`.
 
 [source,java]
 ----
@@ -58,9 +56,6 @@ class Demo {
 
 Two lists are equal if they contain equal elements in the same order. The type
 of list doesn't matter, so an `ArrayList` can be equal to a `LinkedList`.
-
-To work with the first and last elements, or to reverse a list, see
-xref:./sequenced-collections.adoc[Sequenced collections].
 
 == Removing integers
 
@@ -134,6 +129,5 @@ class Demo {
 == Arrays and lists
 
 `Arrays.asList()` returns a fixed-size list that uses the original array. You
-can replace its elements, but you can't add or remove any. See
-xref:../../language/types/arrays.adoc[Arrays]. To create a list that can change
-size, copy it, eg. `new ArrayList<>(Arrays.asList(array))`.
+can replace its elements, but you can't add or remove any. To create a list
+that can change size, copy it, eg. `new ArrayList<>(Arrays.asList(array))`.

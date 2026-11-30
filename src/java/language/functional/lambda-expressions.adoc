@@ -95,16 +95,15 @@ int result2 = c2.add(1,2); // 3
 System.out.println(result2);
 ----
 
-If the body is a block, every path MUST return a value or throw an exception. If
-the lambda only calls an existing method, you can often use a
-xref:./method-references.adoc[method reference] instead.
+If the body is a block, every path MUST return a value or throw an exception.
+If the lambda only calls an existing method, you can often use a method
+reference instead.
 
 == Capturing variables
 
 A lambda expression can use local variables and parameters from the surrounding
-code. This is called *capture*. The variables MUST be `final` or
-xref:../oop/final.adoc#effectively-final[effectively final], because the lambda
-stores a copy of each value.
+code. This is called *capture*. The variables MUST be `final` or effectively
+final, because the lambda stores a copy of each value.
 
 This rule doesn't apply to fields. A lambda in an instance method captures
 `this`, not the values of the fields. So it always uses their current values,

@@ -3,7 +3,7 @@
 == Ways to initialize fields
 
 Fields can be initialized in the following ways. If a field isn't initialized,
-it has the xref:../types/variables.adoc[default value] for its type.
+it has the default value for its type.
 
 * *Field initializer.* A value that is assigned where the field is declared.
 
@@ -76,12 +76,10 @@ instance initializer blocks.
 
 == Class initialization
 
-A class is initialized once, the first time that it's used. See
-xref:./classes.adoc#class-initialization[Classes] for what counts as using it.
+A class is initialized once, the first time that it's used.
 The steps are done in the following order.
 
-1. Static fields that are
-   xref:./final.adoc#constants[compile-time constants] are set.
+1. Static fields that are compile-time constants are set.
 
 2. The superclass is initialized, if it hasn't been already. This is followed by
    any superinterfaces that declare default methods.
@@ -225,7 +223,6 @@ class Demo {
 To avoid this, call only methods that are `private`, `static`, or `final`, or
 make the class `final`. These methods MUST NOT call overridable methods either.
 
-[#forward-references]
 == Forward references
 
 An initializer can't read a field by its simple name if the field is declared

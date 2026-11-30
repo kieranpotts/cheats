@@ -150,11 +150,11 @@ This can happen when converting `int` to `float`, or `long` to `float` or
 
 == Narrowing conversions
 
-A *narrowing* conversion is to a type that can't represent all the values of the
-original type. All the conversions in the opposite direction to the table above
-are narrowing. So are conversions between `char` and either `byte` or `short`,
-in both directions. This is because `char` is unsigned. Except for
-<<constant-narrowing,some constants>>, narrowing needs a cast.
+A *narrowing* conversion is to a type that can't represent all the values of
+the original type. All the conversions in the opposite direction to the table
+above are narrowing. So are conversions between `char` and either `byte` or
+`short`, in both directions. This is because `char` is unsigned. Except for
+some constants, narrowing needs a cast.
 
 * *Integer to a smaller integer type.* Only the lowest-order bits are kept. The
   sign can change.
@@ -252,15 +252,12 @@ class Demo {
 }
 ----
 
-Compound assignments include an implicit cast. See
-xref:../operators/assignment.adoc[Assignment operators].
+Compound assignments include an implicit cast.
 
-[#constant-narrowing]
 == Narrowing constants
 
 You can assign an integer constant to a smaller type without a cast, if its
-value fits. The value MUST be a
-xref:../oop/final.adoc#constants[compile-time constant] of type `byte`, `short`,
+value fits. The value MUST be a compile-time constant of type `byte`, `short`,
 `char`, or `int`, and the variable MUST be a `byte`, `short`, or `char`. It can
 also be a `Byte`, `Short`, or `Character`, so the value is boxed too.
 
@@ -362,10 +359,6 @@ class Demo {
 }
 ----
 
-Before downcasting, use
-xref:../pattern-matching/instanceof.adoc[pattern matching for instanceof] to
-check the type. See also
-xref:../oop/upcasting-downcasting.adoc[Upcasting and downcasting].
+Before downcasting, use pattern matching for instanceof to check the type.
 
-Casts to generic types can't be fully checked at runtime. See
-xref:./generics.adoc#type-erasure[Type erasure].
+Casts to generic types can't be fully checked at runtime.

@@ -8,31 +8,31 @@ Don't use them in production code.
 |===
 | Feature | Java 21 | Later versions
 
-| <<unnamed,Unnamed variables and patterns>>
+| Unnamed variables and patterns
 | Preview
 | Final in 22
 
-| <<instance-main,Unnamed classes and instance main methods>>
+| Unnamed classes and instance main methods
 | Preview
 | Final in 25, as compact source files and instance `main` methods
 
-| <<scoped-values,Scoped values>>
+| Scoped values
 | Preview
 | Final in 25
 
-| <<structured-concurrency,Structured concurrency>>
+| Structured concurrency
 | Preview
 | Still in preview in 25, with a different API
 
-| <<string-templates,String templates>>
+| String templates
 | Preview
 | Also in preview in 22, then removed in 23
 
-| <<ffm,Foreign Function & Memory API>>
+| Foreign Function & Memory API
 | Preview
 | Final in 22
 
-| <<vector,Vector API>>
+| Vector API
 | Incubating
 | Still incubating in 25
 |===
@@ -59,7 +59,6 @@ jshell --enable-preview
 Unless stated otherwise, the Java examples on this page use the Java 21 version
 of each feature, with preview features enabled.
 
-[#unnamed]
 == Unnamed variables and patterns
 
 Use an underscore (`_`) for a variable or pattern that you don't need. This
@@ -112,7 +111,6 @@ class Demo {
 }
 ----
 
-[#instance-main]
 == Unnamed classes and instance main methods
 
 These features make small programs shorter. You don't need to declare a class,
@@ -143,12 +141,11 @@ automatically import everything exported by the `java.base` module, such as
 any class. In Java 25, the previous example also works without
 `--enable-preview`.
 
-[#scoped-values]
 == Scoped values
 
 A `ScopedValue` shares immutable data with the methods that a piece of code
 calls, without passing it as a parameter. It's an alternative to many uses of
-xref:../apis/concurrency/thread-locals.adoc[ThreadLocal].
+ThreadLocal.
 
 * The value is available only while `run()` is running. You don't need to remove
   it.
@@ -189,7 +186,6 @@ value, use `call()`. Its parameter type changed after Java 21, but a lambda
 expression usually works with both versions. In Java 25, the argument of
 `orElse()` can't be null.
 
-[#structured-concurrency]
 == Structured concurrency
 
 Structured concurrency treats a group of related tasks as a single piece of
@@ -205,8 +201,7 @@ In Java 21, there are two main policies.
 * `ShutdownOnSuccess` cancels the other tasks when one succeeds. Use it if you
   need only one result.
 
-Tasks are canceled using interruption, so they need to respond to it. See
-xref:../apis/concurrency/interruption.adoc[Interruption].
+Tasks are canceled using interruption, so they need to respond to it.
 
 You MUST call `join()` before you get the results. With `ShutdownOnFailure`,
 call `throwIfFailed()` next. If a task failed, it throws an
@@ -249,16 +244,13 @@ The API is different in Java 25, so this example doesn't compile. Use
 `FailedException` if a task fails, so there's no `throwIfFailed()`. To use a
 different policy, pass a `Joiner` to `open()`.
 
-[#string-templates]
 == String templates
 
 String templates inserted values directly into strings, eg.
-`STR."Hello, \{name}"`. They were a preview feature in Java 21 and 22, and were
-removed in Java 23 because of problems with the design. Don't use them. Use
-`formatted()` or string concatenation instead. See
-xref:../apis/text/formatting.adoc[Formatting text].
+`STR."Hello, \{name}"`. They were a preview feature in Java 21 and 22, and
+were removed in Java 23 because of problems with the design. Don't use them.
+Use `formatted()` or string concatenation instead.
 
-[#ffm]
 == Foreign Function & Memory API
 
 The Foreign Function & Memory (FFM) API, in the `java.lang.foreign` package, is
@@ -308,7 +300,6 @@ warning the first time that a module uses one, and treats all the code on the
 classpath as a single module. To allow code on the classpath to use them, add
 `--enable-native-access=ALL-UNNAMED`. For a named module, use its name instead.
 
-[#vector]
 == Vector API
 
 The Vector API performs the same calculation on several values at once, using

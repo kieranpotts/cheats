@@ -88,7 +88,6 @@ class Demo {
 }
 ----
 
-[#blank-final-variables]
 == Blank final variables
 
 A *blank final* variable is declared without an initial value. The compiler
@@ -147,7 +146,6 @@ class Demo {
 }
 ----
 
-[#effectively-final]
 == Effectively final variables
 
 A local variable or parameter is *effectively final* (8) if it isn't declared
@@ -188,7 +186,6 @@ class Demo {
 }
 ----
 
-[#constants]
 == Compile-time constants
 
 A *constant variable* is a `final` variable that has a primitive type or is a

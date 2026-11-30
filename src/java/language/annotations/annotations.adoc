@@ -93,7 +93,6 @@ class B extends A {
 }
 ----
 
-[#built-in-annotations]
 == Built-in annotations
 
 The following annotations are in the `java.lang` package, so you don't need to
@@ -104,7 +103,7 @@ import them.
 | Annotation | Use
 
 | `@Override`
-| Checks that a method overrides or implements another method. See xref:../oop/method-overriding.adoc[Method overriding].
+| Checks that a method overrides or implements another method.
 
 | `@Deprecated`
 | Shows that something SHOULD NOT be used any more. The compiler gives a warning where it's used. Since Java 9, you can also say when it was deprecated (`since`), and whether it will be removed (`forRemoval`).
@@ -113,10 +112,10 @@ import them.
 | Turns off certain compiler warnings, eg. `"unchecked"`, `"rawtypes"`, `"deprecation"`, or `"removal"`. Apply it to the smallest possible scope, and explain why it's safe. The compiler ignores names that it doesn't recognize.
 
 | `@FunctionalInterface`
-| Checks that an interface has exactly one abstract method (8). See xref:../functional/functional-interfaces.adoc[Functional interfaces].
+| Checks that an interface has exactly one abstract method (8).
 
 | `@SafeVarargs`
-| Shows that a method uses its generic varargs parameter safely (7). See xref:../types/generics.adoc#varargs[Varargs and @SafeVarargs].
+| Shows that a method uses its generic varargs parameter safely (7).
 |===
 
 [source,java]
@@ -169,8 +168,8 @@ An element MUST have one of the following types.
 * A one-dimensional array of any of these types
 
 Values MUST be known at compile time, and can't be null. Primitive and `String`
-values MUST be xref:../oop/final.adoc#constants[compile-time constants]. The
-syntax can be shortened in the following cases.
+values MUST be compile-time constants. The syntax can be shortened in the
+following cases.
 
 * If an element is named `value`, and it's the only one you set, you can leave
   out its name.
@@ -272,7 +271,6 @@ the `java.lang.annotation` package.
 Many frameworks read annotations at runtime, so they need `RUNTIME`. Forgetting
 to set this is a common mistake.
 
-[#targets]
 === Targets
 
 The targets are the values of the `ElementType` enum.

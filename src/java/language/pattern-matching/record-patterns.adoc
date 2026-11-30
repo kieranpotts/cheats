@@ -28,8 +28,7 @@ class Demo {
 A record pattern contains one pattern for each of the record's components, in
 the same order. The names of the pattern variables don't have to match the names
 of the components. The values are read by calling the record's accessor methods.
-The variables follow the same xref:./instanceof.adoc#pattern-scope[scope rules]
-as those in type patterns.
+The variables follow the same scope rules as those in type patterns.
 
 == Nested patterns
 

@@ -50,8 +50,8 @@ settings. For example, it was often Windows-1252 on Windows. If your code also
 needs to run on these versions, always choose an encoding. For example, use
 `new FileReader(file, StandardCharsets.UTF_8)` (11).
 
-The text methods in the xref:./files.adoc[Files] class, such as
-`readAllLines()`, have always used UTF-8 by default.
+The text methods in the Files class, such as `readAllLines()`, have always used
+UTF-8 by default.
 
 If an older program needs the previous default, use the following option.
 
@@ -132,6 +132,3 @@ either, so you need to check for it yourself.
 If you read text in chunks of bytes, don't convert each chunk to a string
 separately. A character could be split between two chunks. Use an
 `InputStreamReader` instead.
-
-For more on characters in strings, see
-xref:../../language/types/strings.adoc#code-points[Code points].

@@ -1,12 +1,9 @@
 = Java: Built-in functional interfaces
 
-The `java.util.function` package (8) contains general-purpose
-xref:../../language/functional/functional-interfaces.adoc[functional interfaces].
-Use them as the types of
-xref:../../language/functional/lambda-expressions.adoc[lambda expressions] and
-xref:../../language/functional/method-references.adoc[method references], so
-that you don't need to declare your own. Many standard APIs use them, including
-streams and `Optional`.
+The `java.util.function` package (8) contains general-purpose functional
+interfaces. Use them as the types of lambda expressions and method references,
+so that you don't need to declare your own. Many standard APIs use them,
+including streams and `Optional`.
 
 == Main interfaces
 
@@ -188,9 +185,8 @@ class Demo {
 == Using them in your own methods
 
 Functional parameters let the caller provide part of a method's behavior. To
-accept more types of function, use
-xref:../../language/types/generics.adoc[wildcards]. Usually, use `? super` for
-the types that the function takes, and `? extends` for the type that it returns.
+accept more types of function, use wildcards. Usually, use `? super` for the
+types that the function takes, and `? extends` for the type that it returns.
 
 A `Supplier` is useful for a value that might not be needed, because the value
 is created only when you call `get()`.

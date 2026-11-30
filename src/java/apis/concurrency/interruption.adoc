@@ -146,5 +146,4 @@ instead. They use interruption, so the task still needs to respond to it.
 * `ExecutorService.shutdownNow()` tries to stop all the tasks.
 
 `CompletableFuture` is different. Its `cancel()` method doesn't interrupt the
-task. See xref:./executors.adoc[Executors] and
-xref:./completable-future.adoc[CompletableFuture].
+task.

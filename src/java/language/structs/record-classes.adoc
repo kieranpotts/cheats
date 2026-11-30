@@ -256,8 +256,7 @@ copy of a record should be equal to the original. To fix this, override
 
 Records can have static fields, methods, and initializer blocks, as well as
 nested types. They can also be generic. The compiler can infer the type
-arguments when you use the diamond operator, or
-xref:../pattern-matching/record-patterns.adoc[record patterns] (21).
+arguments when you use the diamond operator, or record patterns (21).
 
 [source,java]
 ----
@@ -294,8 +293,7 @@ field, an accessor method, and a parameter of the canonical constructor. An
 annotation on a component is copied to each of these that its `@Target` allows.
 But it isn't copied to an accessor or canonical constructor that you write
 yourself. The exception is a compact constructor, where the parameters still get
-the annotations. See
-xref:../annotations/annotations.adoc#targets[Annotation targets].
+the annotations.
 
 [source,java]
 ----
@@ -346,8 +344,7 @@ class Demo {
 
 * A compact constructor can't contain a `return` statement.
 
-* Nested and local records are implicitly `static`. See
-  xref:../oop/inner-classes.adoc[Inner classes].
+* Nested and local records are implicitly `static`.
 
 [source,java]
 ----

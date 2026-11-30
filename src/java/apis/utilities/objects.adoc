@@ -102,6 +102,3 @@ class Demo {
   }
 }
 ----
-
-For more on `equals()` and `hashCode()`, see
-xref:../../language/oop/object-equality.adoc[Object equality].

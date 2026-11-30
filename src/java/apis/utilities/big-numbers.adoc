@@ -76,7 +76,6 @@ class Demo {
 }
 ----
 
-[#rounding]
 === Division and rounding
 
 If a division has no exact decimal result, such as 1 ÷ 3, `divide()` throws an
@@ -149,8 +148,7 @@ class Demo {
 
 `equals()` also compares the scale, so 2.0 and 2.00 aren't equal. Use
 `compareTo()` to compare only the values. To check for zero, use
-`signum() == 0`. See
-xref:../../language/oop/object-equality.adoc[Object equality].
+`signum() == 0`.
 
 `toString()` sometimes uses scientific notation. Use `toPlainString()` to
 prevent this.

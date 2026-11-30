@@ -69,8 +69,7 @@ Follow these rules.
 
 == Placeholders
 
-Placeholders, such as `\{0}`, use the same format as
-xref:../text/formatting.adoc[MessageFormat].
+Placeholders, such as `\{0}`, use the same format as MessageFormat.
 
 * If you pass in values, use two single quotes for an apostrophe, eg.
   `It''s \{0}`. If there are no values, the message isn't formatted, so use one.

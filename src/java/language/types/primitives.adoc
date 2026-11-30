@@ -176,7 +176,6 @@ use them for line breaks. The escape for a carriage return (`000d`) becomes a
 real line break inside the quotes, which is a compile error. Use `'\r'` or
 `'\n'` instead.
 
-[#escape-sequences]
 === Escape sequences
 
 Escape sequences can be used in character literals, string literals, and text
@@ -202,7 +201,7 @@ blocks.
 | Carriage return
 
 | `\s`
-| Space (15). This is mostly used in xref:./text-blocks.adoc[text blocks], to keep spaces at the end of a line.
+| Space (15). This is mostly used in text blocks, to keep spaces at the end of a line.
 
 | `\"`
 | Double quote
@@ -307,7 +306,6 @@ class Demo {
 }
 ----
 
-[#precision]
 == Floating-point precision
 
 `float` and `double` store numbers in binary. Most decimal fractions, such as

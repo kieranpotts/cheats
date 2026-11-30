@@ -57,9 +57,7 @@ class Demo {
 
 Two sets are equal if they contain the same elements. The order doesn't matter.
 
-For sets that can't be changed, see
-xref:./unmodifiable-collections.adoc[Unmodifiable collections]. For a
-thread-safe set, use `ConcurrentHashMap.newKeySet()` (8).
+For a thread-safe set, use `ConcurrentHashMap.newKeySet()` (8).
 
 == Set operations
 
@@ -131,7 +129,7 @@ class Demo {
 
 `TreeSet` doesn't use `equals()` or `hashCode()` to find duplicates. Two
 elements are duplicates if comparing them gives 0. So, the order SHOULD be
-xref:./sorting.adoc#consistent-with-equals[consistent with equals].
+consistent with equals.
 
 [source,java]
 ----

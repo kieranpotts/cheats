@@ -50,8 +50,7 @@ operand.
 With boolean operands, `&=`, `|=`, and `^=` always evaluate the right operand.
 There are no `&&=` or `||=` operators.
 
-`+=` also joins strings. See
-xref:./string-concatenation.adoc[String concatenation].
+`+=` also joins strings.
 
 == Implicit casts
 
@@ -113,5 +112,4 @@ class Demo {
 ----
 
 The value of the left operand is also saved before the right operand is
-evaluated. See
-xref:./precedence.adoc#evaluation-order[Evaluation order].
+evaluated.

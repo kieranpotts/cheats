@@ -1,9 +1,7 @@
 = Java: JDK tools
 
 The JDK includes command-line tools in its `bin` directory. Use `--help` with
-most of them to see all the options. For `javac` and `java`, see
-xref:../language/basics/compilation-execution.adoc[Compilation and execution].
-For `jshell`, see xref:../language/basics/jshell.adoc[JShell].
+most of them to see all the options.
 
 [cols="1,3"]
 |===
@@ -31,11 +29,9 @@ For `jshell`, see xref:../language/basics/jshell.adoc[JShell].
 The examples use a module named `com.example.app`, with a main class named
 `com.example.app.Main`. Its compiled classes are in the `out` directory.
 
-[#jar]
 == jar
 
-A JAR file can contain an application or a library. For the basics, see
-xref:../language/basics/compilation-execution.adoc[Compilation and execution].
+A JAR file can contain an application or a library.
 
 [source,sh]
 ----
@@ -75,12 +71,9 @@ available.
 jar --create --file app-multi.jar -C out . --release 21 -C out-21 .
 ----
 
-[#javadoc]
 == javadoc
 
-`javadoc` creates HTML documentation from the comments in source code. For how
-to write them, see
-xref:../language/basics/comments-javadoc.adoc[Comments and Javadoc].
+`javadoc` creates HTML documentation from the comments in source code.
 
 [source,sh]
 ----
@@ -98,7 +91,6 @@ include more members. `-Xdoclint` checks the comments for problems, such as
 missing descriptions and invalid HTML. Use `-Werror` (15) to make the command
 fail if there are any warnings.
 
-[#jdeps]
 == jdeps
 
 `jdeps` (8) analyzes compiled classes, so you don't need the source code. It
@@ -130,7 +122,6 @@ modules.
 `--ignore-missing-deps` means that the result could be incomplete. Check any
 missing dependencies before you rely on it.
 
-[#jlink]
 == jlink
 
 `jlink` creates a runtime that contains a JVM and the modules that you choose,
@@ -167,15 +158,14 @@ All the modules that you include MUST be explicit modules, with a
 application uses them, create a runtime with only JDK modules, and run the
 application separately.
 
-By default, providers of xref:../language/basics/modules.adoc[services] aren't
-included unless something requires their modules. Add them using
-`--add-modules`. `--bind-services` adds all the available providers, along with
-the modules that they need, but this can make the runtime much larger.
+By default, providers of services aren't included unless something requires
+their modules. Add them using `--add-modules`. `--bind-services` adds all the
+available providers, along with the modules that they need, but this can make
+the runtime much larger.
 
 The runtime isn't updated when you update your JDK. Create a new one to get
 security fixes.
 
-[#jpackage]
 == jpackage
 
 `jpackage` (16) packages an application with its own runtime, so users don't
@@ -223,7 +213,6 @@ Use `--java-options` to set JVM options, eg. `--java-options -Xmx512m`. Use
 have already created using `jlink`. On Windows, use `--win-console` for
 applications that need a console.
 
-[#jwebserver]
 == jwebserver
 
 `jwebserver` (18) is a simple web server for testing and learning.

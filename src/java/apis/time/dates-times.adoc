@@ -142,7 +142,6 @@ class Demo {
 To measure how long some code takes, use `System.nanoTime()`. The system clock
 can change, so the difference between two `Instant` objects might be wrong.
 
-[#time-zones]
 == Time zones
 
 Use names such as `Europe/Paris` for time zones. Avoid short names such as
@@ -206,7 +205,6 @@ Methods such as `LocalDate.now()` use the computer's default time zone, which
 might be different on a server. To avoid this, pass in the time zone, eg.
 `LocalDate.now(paris)`.
 
-[#formatting]
 == Formatting and parsing
 
 By default, `toString()` and `parse()` use formats based on the ISO 8601

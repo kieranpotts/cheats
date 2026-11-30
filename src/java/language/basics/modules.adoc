@@ -152,7 +152,7 @@ Modules follow these rules.
 
 * To use a type in another module, the package MUST be exported to your module,
   and your module MUST read the other module. This is usually done with
-  `requires`. See xref:../oop/access-modifiers.adoc[Access modifiers].
+  `requires`.
 
 * A package can't be split between modules. For example, two modules on the
   module path can't both contain a package named `com.example.util`.

@@ -26,7 +26,7 @@ The `Math` class has static methods for common calculations. It's in the
 | Rounds to the nearest whole number, as a `double`. Halves are rounded to the nearest even number.
 
 | `floorDiv()`, `floorMod()` (8), `ceilDiv()` (18)
-| Divides integers and rounds down or up, instead of toward zero. `floorMod()` returns the remainder for `floorDiv()`. See xref:../../language/operators/arithmetic.adoc[Arithmetic operators].
+| Divides integers and rounds down or up, instead of toward zero. `floorMod()` returns the remainder for `floorDiv()`.
 
 | `addExact()`, `multiplyExact()`, `toIntExact()` (8)
 | Throws an `ArithmeticException` if the result overflows. There are similar methods for other operations, such as `subtractExact()`.
@@ -38,7 +38,7 @@ The `Math` class has static methods for common calculations. It's in the
 | Calculates natural and base 10 logarithms, and powers of `Math.E`.
 
 | `random()`
-| Returns a random `double` from 0.0 (inclusive) to 1.0 (exclusive). See xref:./random-numbers.adoc[Random numbers].
+| Returns a random `double` from 0.0 (inclusive) to 1.0 (exclusive).
 |===
 
 The constants are `Math.PI`, `Math.E`, and `Math.TAU` (19), which is twice pi.
@@ -70,9 +70,8 @@ class Demo {
 
 == Overflow
 
-Normal integer arithmetic overflows without an error. Use the `Exact` methods if
-this could happen. For larger numbers, use a `long` or
-xref:./big-numbers.adoc[BigInteger].
+Normal integer arithmetic overflows without an error. Use the `Exact` methods
+if this could happen. For larger numbers, use a `long` or BigInteger.
 
 `Math.abs()` can return a negative number. The smallest `int` and `long` values
 have no positive equivalent, so it returns the same value. Use `Math.absExact()`

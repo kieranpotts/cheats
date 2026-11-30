@@ -21,10 +21,9 @@ To prevent race conditions, do one of the following.
 
 * Share only immutable data.
 
-* Use thread-safe classes, such as xref:./atomics.adoc[atomic classes] and
-  xref:../structs/maps.adoc#concurrenthashmap[ConcurrentHashMap].
+* Use thread-safe classes, such as atomic classes and ConcurrentHashMap.
 
-* Use `synchronized` or another xref:./locks.adoc[lock].
+* Use `synchronized` or another lock.
 
 A thread-safe method works correctly when multiple threads call it at the same
 time. This doesn't have to mean that only one thread can run it at a time. For
@@ -100,8 +99,7 @@ Follow these rules.
 
 * All the code that uses the shared data MUST use the same monitor, or be
   coordinated in some other way. This includes code that only reads the data.
-  Otherwise, it might never see the latest values. See
-  xref:./memory-model.adoc[Java Memory Model].
+  Otherwise, it might never see the latest values.
 
 * Protect all related steps with a single lock. If you check a value and then
   change it, both steps MUST be in the same synchronized code. Otherwise,
@@ -113,10 +111,8 @@ Follow these rules.
 
 * Keep synchronized code short. Avoid slow operations, such as network requests,
   and calls to code that you don't control. In Java 21, blocking in synchronized
-  code can also cause problems for virtual threads. See
-  xref:./virtual-threads.adoc#pinning[Pinning].
+  code can also cause problems for virtual threads.
 
-[#wait-notify]
 == wait() and notify()
 
 These methods let threads wait until a condition is true, such as a queue not
@@ -200,11 +196,8 @@ class Demo {
 ----
 
 These methods are easy to get wrong, so use a higher-level class where possible.
-For example, a xref:../structs/queues.adoc#blocking-queues[BlockingQueue] could
-replace `Buffer`. See also xref:./synchronizers.adoc[Synchronizers] and
-xref:./locks.adoc#conditions[Conditions].
+For example, a BlockingQueue could replace `Buffer`.
 
-[#deadlock]
 == Deadlock
 
 A *deadlock* is when two or more threads wait for each other forever. For
@@ -222,7 +215,7 @@ To prevent deadlocks, do the following.
   try to acquire another lock.
 
 * Use `tryLock()` with a timeout, so that you can release the locks and try
-  again. See xref:./locks.adoc[Locks].
+  again.
 
 In the following example, two threads transfer money in opposite directions. If
 each thread locked its `from` account first, there could be a deadlock. Instead,

@@ -13,7 +13,7 @@ The `Executors` class has methods to create the most common executors.
 | Method | Threads
 
 | `newVirtualThreadPerTaskExecutor()` (21)
-| Starts a new virtual thread for each task. Use it for tasks that spend most of their time waiting. See xref:./virtual-threads.adoc[Virtual threads].
+| Starts a new virtual thread for each task. Use it for tasks that spend most of their time waiting.
 
 | `newFixedThreadPool(n)`
 | Uses up to `n` platform threads. Use it for tasks that mostly use the processor. Other tasks wait in a queue.
@@ -25,7 +25,7 @@ The `Executors` class has methods to create the most common executors.
 | Creates platform threads when they're needed, and reuses them when they're free. There's effectively no limit on the number of threads.
 
 | `newScheduledThreadPool(n)`
-| Runs tasks after a delay, or repeatedly. See <<scheduling,Scheduling>>.
+| Runs tasks after a delay, or repeatedly.
 
 | `newWorkStealingPool()` (8)
 | Uses a `ForkJoinPool`. Threads that have nothing to do can take tasks from others. The order in which tasks run isn't guaranteed.
@@ -73,7 +73,6 @@ class Demo {
 Threads are added beyond the usual number only when the queue is full. So, if
 the queue has no limit, the maximum number of threads has no effect.
 
-[#closing]
 == Closing executors
 
 You MUST shut down an executor when you have finished with it. Otherwise, its
@@ -94,8 +93,8 @@ methods.
   It doesn't wait for them.
 
 * `shutdownNow()` also interrupts the tasks that are running, and returns the
-  tasks that haven't started. Tasks that don't respond to
-  xref:./interruption.adoc[interruption] keep running.
+  tasks that haven't started. Tasks that don't respond to interruption keep
+  running.
 
 * `awaitTermination()` waits for all the tasks to finish, up to a given time. It
   returns `false` if the time runs out. Call one of the other methods first.
@@ -128,7 +127,6 @@ class Demo {
 }
 ----
 
-[#futures]
 == Tasks and futures
 
 There are two kinds of task.
@@ -269,9 +267,8 @@ class Demo {
 
 To process results as soon as each task finishes, use an
 `ExecutorCompletionService`. To combine the results of asynchronous tasks, use
-xref:./completable-future.adoc[CompletableFuture].
+CompletableFuture.
 
-[#scheduling]
 == Scheduling
 
 A `ScheduledExecutorService` (5) can run tasks later or repeatedly.

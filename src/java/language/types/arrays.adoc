@@ -220,8 +220,8 @@ class Demo {
 }
 ----
 
-Generic types are xref:./generics.adoc#invariance[invariant], so the compiler
-catches this mistake. This is one reason to prefer lists to arrays of objects.
+Generic types are invariant, so the compiler catches this mistake. This is one
+reason to prefer lists to arrays of objects.
 
 == Cloning
 

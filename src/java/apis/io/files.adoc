@@ -73,7 +73,6 @@ class Demo {
 }
 ----
 
-[#path-traversal]
 === Untrusted paths
 
 If part of a path comes from a user, they could use `..` or an absolute path to
@@ -140,8 +139,7 @@ them.
 | Reads or writes bytes gradually. You MUST close the input or output stream.
 |===
 
-These methods use UTF-8 for text unless you choose a different encoding. See
-xref:./character-encodings.adoc[Character encodings].
+These methods use UTF-8 for text unless you choose a different encoding.
 
 By default, writing a file creates it if necessary, or replaces its content if
 it already exists. Pass in options to change this.
@@ -192,7 +190,6 @@ class Demo {
 }
 ----
 
-[#lines]
 === Large files
 
 Don't read a large file into memory all at once. Use `Files.lines()` or a

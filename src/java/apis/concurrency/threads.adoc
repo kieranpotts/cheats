@@ -26,11 +26,11 @@ Java has two kinds of thread.
 * *Platform threads* are the traditional kind. Each one uses an operating system
   thread while it runs, so they're relatively expensive.
 
-* *xref:./virtual-threads.adoc[Virtual threads]* (21) are managed by Java. They
-  use few resources, so a program can have a large number of them.
+* *Virtual threads* (21) are managed by Java. They use few resources, so a
+  program can have a large number of them.
 
-You usually don't need to create platform threads yourself. Use an
-xref:./executors.adoc[executor] to run tasks.
+You usually don't need to create platform threads yourself. Use an executor to
+run tasks.
 
 == Creating threads
 
@@ -80,20 +80,19 @@ Java doesn't support multiple inheritance of classes, so your class wouldn't be
 able to extend anything else. It also ties the task to one way of running it. A
 `Runnable` can be used with any kind of thread or executor.
 
-If threads run at the same time, the order of their output isn't predictable. If
-they share data that can change, you need to coordinate them. See
-xref:./synchronization.adoc[Synchronization].
+If threads run at the same time, the order of their output isn't predictable.
+If they share data that can change, you need to coordinate them.
 
 == Sleeping
 
 `Thread.sleep()` pauses the current thread for at least the given time, unless
-it's interrupted. You can pass in a number of milliseconds or a `Duration` (19).
-The thread keeps any locks that it holds. Don't use `sleep()` to wait for
-another thread to do something, because you can't be sure how long it will take.
-Use `join()` or a xref:./synchronizers.adoc[synchronizer].
+it's interrupted. You can pass in a number of milliseconds or a `Duration`
+(19). The thread keeps any locks that it holds. Don't use `sleep()` to wait for
+another thread to do something, because you can't be sure how long it will
+take. Use `join()` or a synchronizer.
 
 `sleep()` and `join()` throw an `InterruptedException` if the thread is
-interrupted. See xref:./interruption.adoc[Interruption].
+interrupted.
 
 == Daemon threads
 
@@ -163,10 +162,8 @@ class Demo {
 }
 ----
 
-With an executor, exceptions are often stored in a `Future` instead. See
-xref:./executors.adoc#futures[Futures].
+With an executor, exceptions are often stored in a `Future` instead.
 
-[#thread-states]
 == Thread states
 
 The `getState()` method returns a thread's current state, which is one of the
@@ -200,15 +197,15 @@ run immediately.
 The `wait()` method transitions the current thread to `WAITING`, or to
 `TIMED_WAITING` if it is called with a timeout. Once it has been notified, the
 thread must reacquire the monitor, and it is `BLOCKED` while another thread
-holds it. See xref:./synchronization.adoc#wait-notify[wait() and notify()].
+holds it.
 
 When the `run()` method finishes, whether normally or because of an uncaught
 exception, the thread transitions to `TERMINATED`.
 
 == Stopping threads
 
-Don't use `stop()` to stop a thread. It was unsafe because it could leave shared
-data in an inconsistent state. It is deprecated for removal, and since Java 20
-it always throws an `UnsupportedOperationException`. Instead, ask the thread to
-stop, eg. by calling `interrupt()`. The thread's code must respond to the
-request by returning from `run()`. See xref:./interruption.adoc[Interruption].
+Don't use `stop()` to stop a thread. It was unsafe because it could leave
+shared data in an inconsistent state. It is deprecated for removal, and since
+Java 20 it always throws an `UnsupportedOperationException`. Instead, ask the
+thread to stop, eg. by calling `interrupt()`. The thread's code must respond to
+the request by returning from `run()`.

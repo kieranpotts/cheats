@@ -121,7 +121,6 @@ class Demo {
 }
 ----
 
-[#evaluation-order]
 == Evaluation order
 
 Precedence decides how an expression is grouped, but not the order in which its

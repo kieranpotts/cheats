@@ -57,41 +57,33 @@ Map
 
 == Choosing a collection
 
-[cols="3,2,3"]
+[cols="3,2"]
 |===
-| You need | Use | See
+| You need | Use
 
 | A list of elements in a particular order
 | `ArrayList`
-| xref:./lists.adoc[Lists]
 
 | Unique elements
 | `HashSet`
-| xref:./sets.adoc[Sets]
 
 | Unique elements, in the order that they were added
 | `LinkedHashSet`
-| xref:./sets.adoc[Sets]
 
 | Unique elements, in sorted order
 | `TreeSet`
-| xref:./sets.adoc[Sets]
 
 | A stack or a queue
 | `ArrayDeque`
-| xref:./queues.adoc[Queues]
 
 | A queue that returns the smallest element first
 | `PriorityQueue`
-| xref:./queues.adoc[Queues]
 
 | Values that you can look up by key
 | `HashMap`
-| xref:./maps.adoc[Maps]
 
 | A collection that can't be changed
 | `List.of()`, `Set.of()`, or `Map.of()`
-| xref:./unmodifiable-collections.adoc[Unmodifiable collections]
 |===
 
 Declare variables, parameters, and return types using an interface, eg.
@@ -100,14 +92,13 @@ without changing the code that uses it.
 
 == Element types
 
-Use xref:../../language/types/generics.adoc[generics] to specify the type of the
-elements. The compiler can then check that you only add elements of that type,
-and you don't need to cast them when you read them.
+Use generics to specify the type of the elements. The compiler can then check
+that you only add elements of that type, and you don't need to cast them when
+you read them.
 
 Collections store references, so type arguments can't be primitive types. Use a
 wrapper class instead, eg. `List<Integer>`, not `List<int>`. Java converts
-between the two automatically. See
-xref:../../language/types/wrapper-classes.adoc[Wrapper classes].
+between the two automatically.
 
 == Common methods
 
@@ -153,10 +144,8 @@ class Demo {
 ----
 
 `contains()` and `remove()` usually use `equals()` to find elements. Hash-based
-collections use `hashCode()` too. See
-xref:../../language/oop/object-equality.adoc#contract[Object equality].
+collections use `hashCode()` too.
 
-[#iteration]
 == Iteration
 
 In most cases, use an enhanced `for` loop. It uses an `Iterator` behind the
@@ -187,7 +176,6 @@ class Demo {
 }
 ----
 
-[#fail-fast]
 === Fail-fast iteration
 
 Don't add or remove elements while you're using a `for` loop to iterate over the
@@ -256,9 +244,8 @@ Concurrent collections behave differently. They don't throw a
 
 == The Collections class
 
-Don't confuse the `Collection` interface with the `Collections` class, which has
-static methods for working with collections. For sorting, see
-xref:./sorting.adoc[Sorting].
+Don't confuse the `Collection` interface with the `Collections` class, which
+has static methods for working with collections.
 
 [source,java]
 ----

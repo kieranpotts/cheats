@@ -65,11 +65,10 @@ class Demo {
 
 == Constants
 
-If both operands are xref:../oop/final.adoc#constants[compile-time constants],
-the compiler joins them. The result is in the string pool, so it's the same
-object as an identical string literal. Otherwise, the strings are joined at
-runtime, which creates a new object. Always compare strings with `equals()`, so
-that this doesn't matter.
+If both operands are compile-time constants, the compiler joins them. The result
+is in the string pool, so it's the same object as an identical string literal.
+Otherwise, the strings are joined at runtime, which creates a new object.
+Always compare strings with `equals()`, so that this doesn't matter.
 
 [source,java]
 ----

@@ -45,9 +45,8 @@ class Demo {
 These sorts are *stable*, so equal elements stay in the same order. For streams,
 this is guaranteed only if the stream is ordered, eg. if it comes from a list.
 
-To sort arrays, use `Arrays.sort()`. See
-xref:../../language/types/arrays.adoc[Arrays]. To keep elements sorted as you
-add them, use a xref:./sets.adoc[TreeSet] or a xref:./maps.adoc[TreeMap].
+To sort arrays, use `Arrays.sort()`. To keep elements sorted as you add them,
+use a TreeSet or a TreeMap.
 
 == Comparable
 
@@ -200,7 +199,6 @@ class Demo {
 }
 ----
 
-[#consistent-with-equals]
 == Consistency with equals
 
 An order is *consistent with equals* if comparing two objects gives 0 only when

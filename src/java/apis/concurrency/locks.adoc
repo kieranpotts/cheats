@@ -1,8 +1,7 @@
 = Java: Locks
 
 The `java.util.concurrent.locks` package (5) contains locks with more features
-than `synchronized`. They have the same effect on the visibility of changes. See
-xref:./memory-model.adoc[Java Memory Model].
+than `synchronized`. They have the same effect on the visibility of changes.
 
 Use `synchronized` if it does what you need. It's simpler, and the lock is
 always released automatically. Use a `Lock` if you need one of the following
@@ -18,7 +17,7 @@ features.
 
 * Allow several threads to read data at the same time.
 
-* Avoid xref:./virtual-threads.adoc#pinning[pinning] virtual threads in Java 21.
+* Avoid *pinning* virtual threads in Java 21.
 
 == ReentrantLock
 
@@ -105,7 +104,6 @@ that have been waiting longer. `new ReentrantLock(true)` usually gives the lock
 to the thread that has been waiting the longest. This helps to prevent
 starvation, but it's slower. `tryLock()` without a timeout ignores fairness.
 
-[#conditions]
 == Conditions
 
 A `Condition` is like `wait()` and `notify()`, but for a `Lock`. Call
@@ -115,8 +113,7 @@ confuse `await()` with `wait()`, which every object has.
 
 A lock can have several conditions. Each one has its own set of waiting threads,
 so you can wake up only those that are waiting for a particular reason. Always
-call `await()` in a loop that checks the condition. See
-xref:./synchronization.adoc#wait-notify[wait() and notify()].
+call `await()` in a loop that checks the condition.
 
 [source,java]
 ----

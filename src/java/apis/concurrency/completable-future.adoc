@@ -6,7 +6,7 @@ need to wait for each result yourself. Each method that adds a step returns a
 new `CompletableFuture`.
 
 If you use virtual threads, simple blocking code is often easier to read and
-debug. See xref:./virtual-threads.adoc[Virtual threads].
+debug.
 
 == Starting a task
 
@@ -23,8 +23,8 @@ debug. See xref:./virtual-threads.adoc[Virtual threads].
 
 By default, the `Async` methods normally use the common pool, which is shared by
 the whole program. If a task might wait, eg. for a network response, pass in
-your own xref:./executors.adoc[executor] as the last argument. The common pool
-uses daemon threads, so the program can exit before its tasks have finished.
+your own executor as the last argument. The common pool uses daemon threads, so
+the program can exit before its tasks have finished.
 
 == Adding steps
 
@@ -121,7 +121,6 @@ the following versions.
 Use `getCause()` to get the original exception. If the future was canceled, all
 three methods throw a `CancellationException`.
 
-[#errors]
 == Handling errors
 
 If a step fails, the steps that depend on it are skipped, until one that handles
@@ -205,8 +204,7 @@ reported. Always handle errors at the end of a series of steps.
   argument has no effect.
 
 None of these methods stop the task itself. It keeps running, but its result is
-ignored. If you need to interrupt a task, use a `Future` from an
-xref:./executors.adoc#futures[executor].
+ignored. If you need to interrupt a task, use a `Future` from an executor.
 
 [source,java]
 ----
@@ -235,5 +233,4 @@ class Demo {
 ----
 
 Structured concurrency is a newer way to manage groups of related tasks. It's a
-preview feature in Java 21. See
-xref:../../preview/preview-features.adoc#structured-concurrency[Preview and newer features].
+preview feature in Java 21.

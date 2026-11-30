@@ -159,7 +159,6 @@ class Demo {
 }
 ----
 
-[#default-method-conflicts]
 == Default method conflicts
 
 A class can inherit methods with the same signature from more than one place.
@@ -229,6 +228,3 @@ class Demo {
   }
 }
 ----
-
-To choose between an interface and an abstract class, see
-xref:./abstract-classes.adoc#abstract-class-or-interface[Abstract classes].

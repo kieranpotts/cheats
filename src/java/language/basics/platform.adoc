@@ -8,7 +8,7 @@ executed by a *Java Virtual Machine (JVM)* on the host machine.
 JVMs can run bytecode in different ways. HotSpot, the JVM in OpenJDK, starts by
 interpreting the bytecode. As the program runs, its *just-in-time (JIT)*
 compilers compile frequently used code to native machine code, which runs
-faster. See <<jit,JIT compilation>>.
+faster.
 
 == Java Virtual Machine (JVM)
 
@@ -68,7 +68,6 @@ with `jlink` contains a JVM and only the modules it needs.
 └──────────────────────────────────────────────┘
 ----
 
-[#jit]
 == JIT compilation
 
 HotSpot looks for frequently used methods and loops, known as *hot* code, and
@@ -112,7 +111,6 @@ java -XX:SharedArchiveFile=app.jsa -cp app.jar <ClassName>
 The last two commands use *class data sharing (CDS)*. It makes classes faster to
 load, but in Java 21 it doesn't store JIT-compiled code.
 
-[#class-loading]
 == Class loading
 
 The JVM normally loads each class when it's first needed. There are three main
@@ -125,8 +123,7 @@ steps.
    fields with their default values. References to other classes, methods, and
    fields can be found now or when they're first used.
 
-3. *Initialization.* The JVM runs the static initializers. See
-   xref:../oop/initialization.adoc[Initialization].
+3. *Initialization.* The JVM runs the static initializers.
 
 There are three built-in class loaders.
 
@@ -170,7 +167,6 @@ class Demo {
 java -Xlog:class+load <ClassName>
 ----
 
-[#memory]
 == Memory
 
 The JVM divides its memory into several areas. The following are the main ones
@@ -225,7 +221,6 @@ or "Metaspace".
 | Saves the contents of the heap to a file if the JVM runs out of heap memory or metaspace. The file can contain sensitive data, such as passwords.
 |===
 
-[#garbage-collection]
 == Garbage collection
 
 The *garbage collector (GC)* frees the memory of objects that can no longer be
@@ -317,11 +312,10 @@ can't be collected. The following are common causes.
 * Inner class objects that keep their outer object reachable
 
 The garbage collector only manages memory. To close resources such as files and
-network connections, use xref:../errors/try-finally.adoc[try-with-resources].
-Don't use `finalize()`. There's no guarantee of when it will be called, or
-whether it will be called at all. Finalization is deprecated for removal since
-Java 18. As a backup, in case the caller forgets to close a resource, a class
-can use a `Cleaner` (9).
+network connections, use try-with-resources. Don't use `finalize()`. There's no
+guarantee of when it will be called, or whether it will be called at all.
+Finalization is deprecated for removal since Java 18. As a backup, in case the
+caller forgets to close a resource, a class can use a `Cleaner` (9).
 
 === Reference types
 

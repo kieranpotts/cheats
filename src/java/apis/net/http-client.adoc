@@ -18,9 +18,9 @@ There are three main classes.
 
 == Sending requests
 
-`send()` waits for the response. It throws an `IOException` if there's a network
-error, and an `InterruptedException` if the thread is interrupted. It works well
-with xref:../concurrency/virtual-threads.adoc[virtual threads].
+`send()` waits for the response. It throws an `IOException` if there's a
+network error, and an `InterruptedException` if the thread is interrupted. It
+works well with virtual threads.
 
 Status codes such as 404 and 500 don't cause an exception, so check
 `statusCode()`.
@@ -165,10 +165,9 @@ Also, limit the number of attempts, and wait for longer each time.
 
 == Asynchronous requests
 
-`sendAsync()` returns a
-xref:../concurrency/completable-future.adoc[CompletableFuture], and doesn't wait
-for the response. Unlike other methods of `CompletableFuture`, canceling the
-future that `sendAsync()` returns directly tries to cancel the request (16).
+`sendAsync()` returns a CompletableFuture, and doesn't wait for the response.
+Unlike other methods of `CompletableFuture`, canceling the future that
+`sendAsync()` returns directly tries to cancel the request (16).
 
 [source,java]
 ----

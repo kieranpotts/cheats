@@ -159,7 +159,7 @@ Inline tags can be used within text. They're written in curly braces.
 | Adds both the summary and the `@return` tag (16). It MUST be at the start of the description.
 
 | `+{@snippet ...}+`
-| Adds a code example (18). See <<snippets>>.
+| Adds a code example (18).
 |===
 
 == Snippets

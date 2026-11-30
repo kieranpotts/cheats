@@ -56,8 +56,7 @@ class Demo {
 ----
 
 Without a cast, `count(null)` also passes null instead of an array, and the
-compiler gives a warning. If the type of a varargs parameter is generic, see
-xref:../types/generics.adoc#varargs[Varargs and @SafeVarargs].
+compiler gives a warning.
 
 == Pass-by-value
 
@@ -99,7 +98,6 @@ class Demo {
 }
 ----
 
-[#overload-resolution]
 == Overload resolution
 
 If a method is overloaded, the compiler chooses which version to call. It uses
@@ -163,10 +161,9 @@ class Demo {
 }
 ----
 
-This is different from xref:./method-overriding.adoc[overriding], where the
-method is chosen at runtime, based on the type of the object. Avoid overloading
-methods in ways that make it unclear which one will be called. `List.remove()`
-is a common example.
+This is different from overriding, where the method is chosen at runtime, based
+on the type of the object. Avoid overloading methods in ways that make it
+unclear which one will be called. `List.remove()` is a common example.
 
 [source,java]
 ----
@@ -228,26 +225,23 @@ Java throws a `StackOverflowError`. The Java compiler and HotSpot don't optimize
 if there could be a lot of nested calls, use a loop instead. If you need to
 keep track of items to process later, you can use an `ArrayDeque` as a stack.
 
-[#this]
 == this
 
 In an instance method or constructor, `this` refers to the current object. It
 can't be used in a static context, such as a static method. It has the following
 uses.
 
-* Access a field that is xref:../basics/scope-names.adoc#shadowing[shadowed] by
-  a parameter or local variable, eg. `this.name = name`.
+* Access a field that is shadowed by a parameter or local variable, eg.
+  `this.name = name`.
 
 * Call another constructor in the same class, using `this(...)`. In Java 21,
-  this MUST be the first statement in the constructor. See
-  xref:./super.adoc[super()].
+  this MUST be the first statement in the constructor.
 
 * Pass the current object to another method.
 
 * Return the current object, so that method calls can be chained.
 
-* Refer to the enclosing object from an inner class, eg. `Outer.this`. See
-  xref:./inner-classes.adoc#outer-this[Inner classes].
+* Refer to the enclosing object from an inner class, eg. `Outer.this`.
 
 [source,java]
 ----

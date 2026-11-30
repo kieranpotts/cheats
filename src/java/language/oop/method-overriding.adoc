@@ -31,7 +31,7 @@ b.show(); // "B"
 ----
 
 The version that is called depends on the type of the object, not the type of
-the variable. See xref:./polymorphism.adoc[Polymorphism].
+the variable.
 
 == Rules
 
@@ -110,8 +110,7 @@ class Demo {
   a compile-time error.
 
 * *`static` methods.* They belong to a class, not an object, so there's no
-  object to decide which version to call. A subclass can only
-  xref:./inheritance.adoc#hiding[hide] them.
+  object to decide which version to call. A subclass can only hide them.
 
 * *`private` methods.* They aren't inherited. A method with the same signature
   in a subclass is a separate method. The superclass still calls its own

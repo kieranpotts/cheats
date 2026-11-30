@@ -11,7 +11,7 @@ on their types.
 
 * For two references, it compares their *identity*. It's true only if they refer
   to the same object, or are both null. This includes two wrapper objects, such
-  as `Integer`. See xref:../types/wrapper-classes.adoc#cache[Wrapper classes].
+  as `Integer`.
 
 The `equals()` method checks whether two objects are *equal*. Each class can
 define what this means, usually by comparing the values of fields. The default
@@ -62,7 +62,7 @@ the argument is a `Long`.
 Use `==` to compare the following.
 
 * Primitives. Be careful with `float` and `double`, because calculations aren't
-  always exact. See xref:../types/primitives.adoc#precision[Precision].
+  always exact.
 
 * Enum constants, because there's only one object for each constant. It also
   works if the value is null, and the compiler checks the types.
@@ -103,7 +103,6 @@ class Demo {
 }
 ----
 
-[#contract]
 == The contract
 
 If you override `equals()`, it MUST follow these rules. They apply to any
@@ -139,10 +138,9 @@ might store two equal objects as separate keys.
 
 == Implementing equals() and hashCode()
 
-If the class is only used to hold data, use a
-xref:../structs/record-classes.adoc[record]. Its `equals()` and `hashCode()`
-methods are generated for you. For other classes, follow the same steps as in
-the following example.
+If the class is only used to hold data, use a record. Its `equals()` and
+`hashCode()` methods are generated for you. For other classes, follow the same
+steps as in the following example.
 
 [source,java]
 ----
@@ -210,9 +208,6 @@ There are two ways to check the type.
 * *`getClass() != obj.getClass()`* matches only objects of exactly the same
   class. So, an object is never equal to an instance of a subclass, even if the
   subclass doesn't add any fields. You MUST check for null first.
-
-The same approach is used in a longer example in
-xref:./tostring-hashcode.adoc[toString() and hashCode()].
 
 == Mutable objects
 

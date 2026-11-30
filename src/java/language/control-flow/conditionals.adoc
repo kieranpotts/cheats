@@ -294,6 +294,3 @@ class Demo {
   }
 }
 ----
-
-For more about exhaustiveness, null, and patterns, see
-xref:../pattern-matching/switch.adoc[Pattern matching for switch].

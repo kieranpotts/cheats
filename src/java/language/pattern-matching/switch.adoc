@@ -2,8 +2,7 @@
 
 Since Java 21, `case` labels can contain patterns as well as constants. This
 works in both `switch` statements and `switch` expressions. You can use
-xref:./instanceof.adoc#type-patterns[type patterns] and
-xref:./record-patterns.adoc[record patterns].
+type patterns and record patterns.
 
 The value being tested is called the *selector*. With patterns, it can be any
 reference type. In Java 21, it still can't be a `long`, `float`, `double`, or

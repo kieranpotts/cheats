@@ -53,8 +53,7 @@ class Demo {
 
 For any integer, `~x` is equal to `-x - 1`.
 
-With `boolean` operands, `&`, `|`, and `^` are
-xref:./logical.adoc#non-short-circuit[logical operators].
+With `boolean` operands, `&`, `|`, and `^` are logical operators.
 
 == Shift operators
 

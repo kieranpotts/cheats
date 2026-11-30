@@ -115,7 +115,6 @@ opposite order, so each one is closed before anything that it depends on. If
 opening a resource fails, the ones that were already opened are still closed.
 
 Even if one `close()` method throws an exception, the others are still called.
-See xref:./exceptions.adoc#suppressed[Suppressed exceptions].
 
 [source,java]
 ----
@@ -161,8 +160,8 @@ the `BufferedReader` constructor throws an exception.
 == Existing variables
 
 Since Java 9, a resource can be an existing variable, if it's `final` or
-xref:../oop/final.adoc#effectively-final[effectively final]. It can also be a
-`final` field. Before Java 9, you had to declare a new variable.
+effectively final. It can also be a `final` field. Before Java 9, you had to
+declare a new variable.
 
 The variable is still in scope after the `try` statement, but the resource has
 been closed, so don't use it. If an exception is thrown between opening the

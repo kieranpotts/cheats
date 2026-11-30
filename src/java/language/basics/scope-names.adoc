@@ -16,7 +16,7 @@ by its simple name.
 | All the types in the same source file.
 
 | Field, method, or member type
-| The whole body of its class, including the code before its declaration. There are some restrictions on using fields in xref:../oop/initialization.adoc#forward-references[initializers].
+| The whole body of its class, including the code before its declaration. There are some restrictions on using fields in initializers.
 
 | Method or constructor parameter
 | The whole body of the method or constructor.
@@ -37,7 +37,7 @@ by its simple name.
 | Its `catch` block.
 
 | Pattern variable
-| Wherever the pattern MUST have matched. See xref:../pattern-matching/instanceof.adoc#pattern-scope[Pattern scope].
+| Wherever the pattern MUST have matched.
 |===
 
 [source,java]

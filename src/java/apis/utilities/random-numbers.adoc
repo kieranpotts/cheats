@@ -108,8 +108,7 @@ threads.
 
 If the algorithm isn't available, Java throws an `IllegalArgumentException`. In
 Java 21, the newer algorithms are in the `jdk.random` module. If you build a
-custom runtime using xref:../../tools/jdk-tools.adoc#jlink[jlink], you might
-need to add this module.
+custom runtime using jlink, you might need to add this module.
 
 [source,java]
 ----

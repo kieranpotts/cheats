@@ -4,8 +4,8 @@ A `Map` stores *entries*. Each entry links a unique key to a value. You use the
 key, rather than an index, to look up the value. Two keys can have the same
 value.
 
-`Map` is part of the xref:./collection.adoc[Collections Framework], but it
-doesn't extend the `Collection` interface.
+`Map` is part of the Collections Framework, but it doesn't extend the
+`Collection` interface.
 
 == Choosing a map
 
@@ -39,11 +39,7 @@ change one while other threads are using it, unless you use a lock or other
 coordination.
 
 Use immutable objects as keys where possible. If a key's hash code or order
-changes while it's in the map, the map might not be able to find it. See
-xref:../../language/oop/object-equality.adoc#contract[Object equality].
-
-For maps that can't be changed, such as those created using `Map.of()`, see
-xref:./unmodifiable-collections.adoc[Unmodifiable collections].
+changes while it's in the map, the map might not be able to find it.
 
 [NOTE]
 ====
@@ -141,10 +137,8 @@ class Demo {
 ----
 
 Adding or removing entries directly in the map during iteration usually throws a
-`ConcurrentModificationException`. See
-xref:./collection.adoc#fail-fast[Fail-fast iteration].
+`ConcurrentModificationException`.
 
-[#compute]
 == Updating values
 
 The following methods (8) look up a value and update it in a single call. They
@@ -212,8 +206,7 @@ class Demo {
 The function MUST NOT change the map itself. `HashMap` tries to detect this, and
 throws a `ConcurrentModificationException`.
 
-You can also use streams to count or group elements. See
-xref:./collectors.adoc[Collectors].
+You can also use streams to count or group elements.
 
 == LinkedHashMap
 
@@ -261,9 +254,8 @@ class Demo {
 }
 ----
 
-Both `LinkedHashMap` and `TreeMap` are
-xref:./sequenced-collections.adoc[sequenced maps] (21), with methods such as
-`firstEntry()` and `reversed()`.
+Both `LinkedHashMap` and `TreeMap` are sequenced maps (21), with methods such
+as `firstEntry()` and `reversed()`.
 
 == TreeMap
 
@@ -293,8 +285,7 @@ class Demo {
 ----
 
 Like `TreeSet`, it uses comparisons instead of `equals()` to find keys. So, the
-order SHOULD be
-xref:./sorting.adoc#consistent-with-equals[consistent with equals].
+order SHOULD be consistent with equals.
 
 == EnumMap
 
@@ -317,7 +308,6 @@ class Demo {
 }
 ----
 
-[#concurrenthashmap]
 == ConcurrentHashMap
 
 `ConcurrentHashMap` (5) lets many threads read and update the map at the same

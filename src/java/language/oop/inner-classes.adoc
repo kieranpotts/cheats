@@ -76,7 +76,6 @@ a2.show(); // "Hello from the anonymous class"
 You can use anonymous inner classes to implement abstract classes and then
 immediately instantiate them. This is a common pattern.
 
-[#outer-this]
 == Accessing the outer object
 
 Each instance of an inner class is linked to an instance of its outer class. It
@@ -124,9 +123,9 @@ usually shorter.
 
 Local and anonymous classes can use local variables and parameters from the
 surrounding code. This is called *capture*. Captured variables MUST be `final`
-or xref:./final.adoc#effectively-final[effectively final], because the object
-stores a copy of each value. If the code is in an instance method, the class can
-also use the members of the outer object.
+or effectively final, because the object stores a copy of each value. If the
+code is in an instance method, the class can also use the members of the outer
+object.
 
 [source,java]
 ----

@@ -72,8 +72,7 @@ class Demo {
 ----
 
 In the previous example, the 10,000 tasks run at the same time, so they take
-much less time than if they ran one after another. See
-xref:./executors.adoc[Executors].
+much less time than if they ran one after another.
 
 Virtual threads differ from platform threads in the following ways.
 
@@ -97,11 +96,11 @@ Virtual threads differ from platform threads in the following ways.
 
 * *Use a semaphore to limit access to a resource.* Don't use the size of a
   thread pool for this. For example, if a service allows only 10 requests at a
-  time, use a xref:./synchronizers.adoc[Semaphore] with 10 permits. If you
-  already use a pool of database connections, that pool also sets a limit.
+  time, use a Semaphore with 10 permits. If you already use a pool of database
+  connections, that pool also sets a limit.
 
-* *Don't store expensive objects in thread-local variables for reuse.* Each task
-  would create its own object. See xref:./thread-locals.adoc[ThreadLocal].
+* *Don't store expensive objects in thread-local variables for reuse.* Each
+  task would create its own object.
 
 * *Keep coordinating access to shared data.* Virtual threads can have the same
   race conditions and deadlocks as platform threads.
@@ -110,7 +109,6 @@ Virtual threads differ from platform threads in the following ways.
   virtual thread that uses the processor without waiting can keep its carrier
   until it finishes.
 
-[#pinning]
 == Pinning
 
 Sometimes, a virtual thread can't be unmounted while it's waiting. It's *pinned*
@@ -133,9 +131,8 @@ for.
 
 Short or rare waits usually aren't a problem. This includes synchronized code
 that only updates data in memory. If synchronized code often waits for a long
-time, eg. for a network response, use a xref:./locks.adoc[ReentrantLock]
-instead. A virtual thread can be unmounted while it's holding or waiting for
-one.
+time, eg. for a network response, use a ReentrantLock instead. A virtual thread
+can be unmounted while it's holding or waiting for one.
 
 [source,java]
 ----

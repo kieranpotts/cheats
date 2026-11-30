@@ -106,5 +106,4 @@ create its own object. With a large number of threads, this can also use a lot
 of memory.
 
 Scoped values are a newer way to share immutable data within a task. They became
-final in Java 25, and are a preview feature in Java 21. See
-xref:../../preview/preview-features.adoc#scoped-values[Preview and newer features].
+final in Java 25, and are a preview feature in Java 21.

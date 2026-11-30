@@ -20,8 +20,7 @@ decides which classes are created, so don't enable this for untrusted data.
 To allow objects of a class to be serialized, implement `Serializable`. This
 interface has no methods. The objects in its fields also need to be
 serializable. Otherwise, Java throws a `NotSerializableException`. Static and
-`transient` fields aren't saved. See
-xref:../../language/basics/keywords.adoc[Other keywords].
+`transient` fields aren't saved.
 
 [source,java]
 ----
@@ -205,7 +204,6 @@ class Demo {
 `Externalizable` gives a class full control over the format. It needs a public
 no-argument constructor, which Java calls during deserialization.
 
-[#filters]
 == Deserialization risks
 
 During deserialization, Java can call methods such as `readObject()`,

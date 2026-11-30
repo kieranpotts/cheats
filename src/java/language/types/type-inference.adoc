@@ -131,8 +131,8 @@ As well as ordinary local variables, you can use `var` in the following places.
   either way, so this is only useful if you want to add an annotation or
   `final`.
 
-* xref:../pattern-matching/record-patterns.adoc[Record patterns] (21). `var` can
-  be used for the components of a record, but not as a pattern on its own.
+* Record patterns (21). `var` can be used for the components of a record, but
+  not as a pattern on its own.
 
 [source,java]
 ----
@@ -306,5 +306,3 @@ class Demo {
   }
 }
 ----
-
-See xref:./generics.adoc[Generics].

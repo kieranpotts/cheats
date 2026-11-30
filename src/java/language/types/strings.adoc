@@ -35,8 +35,6 @@ System.out.println(name.length()); // 6
 System.out.println(name.charAt(0)); // 'K'
 ----
 
-For more of them, see <<methods,Common methods>>.
-
 In the following example, `n1` and `n2` exist on the stack, but they both point
 to the same `String` object that is stored in the heap memory. Java keeps a pool
 of unique strings, known as the string pool. String literals, and other constant
@@ -119,7 +117,6 @@ class Demo {
 }
 ----
 
-[#methods]
 == Common methods
 
 Strings are immutable, so methods such as `replace()` return a new string. They
@@ -169,13 +166,13 @@ don't change the original. Make sure that you use the result.
 | Compares two strings. `compareTo()` uses the numeric values of the characters, so "Z" comes before "a". For the correct order in a human language, use a `Collator`.
 
 | `formatted()` (15), `String.format()`
-| Inserts values into a string. See xref:../../apis/text/formatting.adoc[Formatting text].
+| Inserts values into a string.
 
 | `indent()`, `transform()` (12)
 | Changes the indentation of each line, or passes the string to a function.
 
 | `chars()`, `codePoints()` (9)
-| Returns a stream of `char` values or code points. See <<code-points,Code points>>.
+| Returns a stream of `char` values or code points.
 |===
 
 [source,java]
@@ -222,12 +219,6 @@ locale. For example, in Turkish, the lowercase of "I" is "ı", without a dot. Fo
 text that isn't shown to users, such as keys and file extensions, pass in
 `Locale.ROOT`.
 
-To use regular expressions for other tasks, see
-xref:../../apis/text/regex.adoc[Regular expressions]. To convert strings to and
-from bytes, see
-xref:../../apis/io/character-encodings.adoc[Character encodings].
-
-[#code-points]
 == Code points
 
 In Unicode, each character has a number, called a *code point*. A `char` is a

@@ -122,7 +122,6 @@ from the constructor directly, even if it's a checked exception that the
 compiler doesn't know about. Use `type.getDeclaredConstructor().newInstance()`
 instead.
 
-[#access]
 == Access
 
 Without `setAccessible(true)`, reflection follows the normal access rules. If
@@ -133,7 +132,7 @@ you break them, it throws an `IllegalAccessException`.
 in another named module, their package MUST be open to your module. Otherwise,
 it throws an `InaccessibleObjectException` (9). Since Java 17, this includes
 most of the JDK's internal code. `trySetAccessible()` (9) returns `false`
-instead. See xref:../../language/basics/modules.adoc[Modules].
+instead.
 
 Don't use reflection to change `final` fields. You can't change the value of a
 `static final` field, or the fields of a record. `setAccessible(true)` lets you
@@ -179,13 +178,12 @@ class Demo {
 * `isEnum()` and `getEnumConstants()` are for enums.
 
 To read annotations, use `isAnnotationPresent()` or `getAnnotation()`. This
-works only for annotations with `RetentionPolicy.RUNTIME`. See
-xref:../../language/annotations/annotations.adoc[Annotations].
+works only for annotations with `RetentionPolicy.RUNTIME`.
 
-Because of xref:../../language/types/generics.adoc[type erasure], an object
-doesn't know its own type arguments. For example, a `List<String>` and a
-`List<Integer>` can have the same class. But the types in declarations are kept.
-Use methods such as `getGenericType()` and `getGenericReturnType()` to get them.
+Because of type erasure, an object doesn't know its own type arguments. For
+example, a `List<String>` and a `List<Integer>` can have the same class. But
+the types in declarations are kept. Use methods such as `getGenericType()` and
+`getGenericReturnType()` to get them.
 
 The names of method parameters are normally kept only if you compile the code
 using `javac -parameters`. The names of record components are always kept.

@@ -7,8 +7,7 @@ as `AtomicIntegerArray`.
 
 Each update is atomic, so no updates are lost. The main methods, such as
 `get()`, `set()`, and `incrementAndGet()`, also make changes visible to other
-threads in the same way as a `volatile` field. See
-xref:./memory-model.adoc[Java Memory Model].
+threads in the same way as a `volatile` field.
 
 [cols="3,3"]
 |===

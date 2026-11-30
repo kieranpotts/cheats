@@ -68,9 +68,8 @@ when extending an interface from a sealed interface.
 == Where subclasses can be declared
 
 A sealed class or interface and its permitted direct subclasses MUST be in the
-same xref:../basics/modules.adoc[module]. They can be in different packages. If
-they're in the unnamed module, ie. on the classpath, they MUST be in the same
-package.
+same module. They can be in different packages. If they're in the unnamed
+module, ie. on the classpath, they MUST be in the same package.
 
 The permitted subclasses can't be local or anonymous classes. So, a sealed
 interface can't be implemented using a lambda expression.
@@ -140,5 +139,4 @@ class Demo {
 ----
 
 If a sealed class isn't abstract, the `switch` MUST also cover instances of the
-sealed class itself. See
-xref:../pattern-matching/switch.adoc[Pattern matching for switch].
+sealed class itself.

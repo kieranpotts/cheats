@@ -7,8 +7,7 @@ use them.
 
 * `formatted()` (15) does the same, but you call it on the format string.
 
-* `System.out.printf()` (5) prints the result. See
-  xref:../io/console-input.adoc[Console input].
+* `System.out.printf()` (5) prints the result.
 
 [source,java]
 ----
@@ -129,9 +128,8 @@ class Demo {
 }
 ----
 
-For dates and times, use a
-xref:../time/dates-times.adoc#formatting[DateTimeFormatter]. It's clearer than
-the `%t` conversions, and it can also parse text.
+For dates and times, use a DateTimeFormatter. It's clearer than the `%t`
+conversions, and it can also parse text.
 
 == Numbers for users
 

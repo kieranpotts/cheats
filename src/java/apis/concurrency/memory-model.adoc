@@ -11,7 +11,6 @@ least one of them writes to it, and there's no happens-before relationship
 between them. Local variables aren't shared between threads, so they can't have
 data races. But the objects that they refer to can be shared.
 
-[#happens-before]
 == Happens-before
 
 If one action *happens before* another, its effects are visible to the second
@@ -82,9 +81,7 @@ Atomic doesn't mean visible. Another thread might still see an old value.
 
 `volatile` makes changes visible, but it doesn't make a sequence of operations
 atomic. For example, `count++` isn't atomic, even if `count` is `volatile`. Use
-one of the xref:./atomics.adoc[atomic classes] or a lock. For more on
-`volatile`, see
-xref:../../language/basics/keywords.adoc[Other keywords].
+one of the atomic classes or a lock.
 
 [cols="3,1,1"]
 |===

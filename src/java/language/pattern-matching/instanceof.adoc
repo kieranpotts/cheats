@@ -30,7 +30,6 @@ class Demo {
 }
 ----
 
-[#type-patterns]
 == Type patterns
 
 Type patterns (16) combine the check, the cast, and the variable declaration. A
@@ -67,7 +66,6 @@ Type patterns follow these rules.
   every non-null value, eg. testing a `String` variable against `String s`. This
   is now allowed.
 
-[#pattern-scope]
 == Pattern scope
 
 A pattern variable is in scope only where the compiler can be certain that the
@@ -217,8 +215,6 @@ class Demo {
 }
 ----
 
-See xref:../types/generics.adoc#type-erasure[Type erasure].
-
 == When to use it
 
 If you control the types, an overridden method is often better than a chain of
@@ -229,5 +225,5 @@ If you control the types, an overridden method is often better than a chain of
 * The operation doesn't belong in the types themselves.
 
 * The types form a closed set, eg. a sealed hierarchy. In this case, prefer
-  xref:./switch.adoc[pattern matching for switch], because the compiler can
-  check that all the types are handled.
+  pattern matching for switch, because the compiler can check that all the
+  types are handled.

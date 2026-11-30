@@ -131,7 +131,7 @@ public class Main {
   public static void main(String[] args) {
 
     A a = new A();
-    
+
     try {
       a.fn();
     } catch (ClassNotFoundException e) {
@@ -292,7 +292,7 @@ class Demo {
 If you catch a general type, such as `Exception`, and throw it again, the
 compiler works out which checked exceptions the `try` block can throw (7). The
 method only needs to declare those exceptions. The `catch` parameter MUST be
-`final` or xref:../oop/final.adoc#effectively-final[effectively final].
+`final` or effectively final.
 
 [source,java]
 ----
@@ -328,7 +328,6 @@ class Demo {
 This example is only to show how the types work. If you log an exception and
 also throw it again, the same problem is often logged more than once.
 
-[#chaining]
 == Exception chaining
 
 When you throw a new exception because of another one, pass in the original as
@@ -371,7 +370,6 @@ class Demo {
 }
 ----
 
-[#suppressed]
 == Suppressed exceptions
 
 If both the body of a `try`-with-resources statement and a `close()` method

@@ -90,10 +90,9 @@ an `IllegalStateException`. Create a new stream from the source instead.
 | The `char` values of a string, as an `IntStream`.
 
 | `Files.lines(path)`
-| The lines of a file. You MUST close the stream. See xref:../io/files.adoc#lines[Files].
+| The lines of a file. You MUST close the stream.
 |===
 
-[#lazy]
 == Lazy evaluation
 
 Intermediate operations are *lazy*. They do nothing until a terminal operation
@@ -158,16 +157,16 @@ directly from the source.
 | The result of calling a function on each element.
 
 | `flatMap(function)`
-| The elements of all the streams that the function returns. See <<flatmap,flatMap() and mapMulti()>>.
+| The elements of all the streams that the function returns.
 
 | `mapMulti(function)` (16)
-| The values that the function passes to a consumer. See <<flatmap,flatMap() and mapMulti()>>.
+| The values that the function passes to a consumer.
 
 | `distinct()`
 | The unique elements, using `equals()`.
 
 | `sorted()`, `sorted(comparator)`
-| The elements in sorted order. See xref:./sorting.adoc[Sorting].
+| The elements in sorted order.
 
 | `limit(n)`, `skip(n)`
 | Only the first `n` elements, or all the others.
@@ -210,7 +209,6 @@ class Demo {
 }
 ----
 
-[#flatmap]
 === flatMap() and mapMulti()
 
 Both operations can replace each element with any number of values.
@@ -261,7 +259,7 @@ class Demo {
 | An unmodifiable list. It can contain null.
 
 | `collect(collector)`
-| A collection, or another kind of summary. See xref:./collectors.adoc[Collectors].
+| A collection, or another kind of summary.
 
 | `toArray(String[]::new)`
 | An array. Without an argument, it returns an `Object[]`.
@@ -321,7 +319,6 @@ class Demo {
 guaranteed. If you need to change the list, use
 `collect(Collectors.toCollection(ArrayList::new))`.
 
-[#primitive-streams]
 == Primitive streams
 
 `IntStream`, `LongStream`, and `DoubleStream` avoid boxing. They also have extra
@@ -416,8 +413,7 @@ class Demo {
 
 By default, parallel streams share a single pool of threads, called the *common
 pool*. Avoid using them for tasks that wait, such as network requests, because
-they can delay other code that uses the pool. Use
-xref:../concurrency/virtual-threads.adoc[virtual threads] instead.
+they can delay other code that uses the pool. Use virtual threads instead.
 
 == When to use a stream
 
