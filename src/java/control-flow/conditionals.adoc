@@ -53,8 +53,12 @@ public class ConditionalsInJava {
     */
 
     /*
-    Before Java 5, `switch` statements could only be used with
-    integers; strings were not supported.
+    Originally, `switch` statements could only be used with `byte`, `short`,
+    `char`, and `int` values. Java 5 added enums and the wrapper types for
+    these primitives (`Byte`, `Short`, `Character`, and `Integer`). Java 7
+    added strings.
+
+    Since Java 14, a `case` can have multiple labels, separated by commas.
     */
 
     n = 4;
@@ -72,8 +76,10 @@ public class ConditionalsInJava {
     }
 
     /*
-    From Java 12, the arrow notation was introduced, as an alternative
-    to the colon. With this syntax, the break is implicit.
+    Since Java 14, you can use the arrow notation as an alternative to the
+    colon. With this syntax, there is no fall-through, so `break` is not
+    needed. (Arrow notation, multiple labels, and switch expressions were
+    all preview features in Java 12 and 13.)
     */
 
     String day = "Monday";
@@ -88,9 +94,10 @@ public class ConditionalsInJava {
     }
 
     /*
-    From Java 13, switch statements can be used as expressions, and
+    Since Java 14, `switch` can also be used as an expression, and
     therefore can be used to assign values to variables. Previously you
-    had to do multiple assignments within the cases, as below:
+    had to do multiple assignments within the cases. The following example
+    does this, but using the newer arrow notation:
     */
 
     day = "Sunday";
@@ -105,8 +112,8 @@ public class ConditionalsInJava {
     System.out.println(output);
 
     /*
-    From Java 13, you can use the arrow notation to point to the value
-    you want to return. (Note the semicolon on the end of the switch block.
+    In a switch expression, the arrow notation points to the value you want
+    to return. (Note the semicolon on the end of the switch block.
     This is required because the switch statement is now being used within an
     expression.)
     */
@@ -121,7 +128,8 @@ public class ConditionalsInJava {
 
     /*
     Alternatively you can use the colon notation, but in this case the value
-    must be explicitly returned using the `yield` keyword.
+    must be explicitly returned using `yield`. This was a preview feature in
+    Java 13, and became final in Java 14, like the other features above.
     */
 
     output = switch (day) {

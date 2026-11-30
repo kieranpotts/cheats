@@ -1,7 +1,7 @@
 = Java: Method overriding
 
-Methods can override methods defined in subclasses. The `@Override annotation is
-optional but RECOMMENDED.
+Methods in a subclass can override methods inherited from its superclass. The
+`@Override` annotation is optional but RECOMMENDED.
 
 [source,java]
 ----

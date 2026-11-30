@@ -28,7 +28,7 @@ B b = new B();
 b.show(); // "B"
 ----
 
-Alternatively, you could create an inner class that implements `A`:
+Alternatively, you could create an anonymous class that implements `A`:
 
 [source,java]
 ----

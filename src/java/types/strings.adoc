@@ -9,13 +9,20 @@ common is to use the double quote notation.
 String name = "Kieran";
 System.out.println(name); // "Kieran"
 
-/* Equivalent to: */
+/* Same characters, but this always creates a separate object. It's rarely
+needed. */
 String name2 = new String("Kieran");
 System.out.println(name2); // "Kieran"
+System.out.println(name == name2); // false (different objects)
+System.out.println(name.equals(name2)); // true (same characters)
 
-/* Equivalent to: */
+/* This is an array of characters, not a `String`... */
 char name3[] = {'K', 'i', 'e', 'r', 'a', 'n'};
 System.out.println(name3); // "Kieran"
+
+/* ...but it can be used to create a `String`. */
+String name4 = new String(name3);
+System.out.println(name4); // "Kieran"
 ----
 
 String instances have a number of methods for querying and manipulating the
@@ -29,11 +36,13 @@ System.out.println(name.charAt(0)); // 'K'
 ----
 
 In the following example, `n1` and `n2` exist on the stack, but they both point
-to the same `String` object that is stored in the heap memory. There's a thing
-called the string pool, which is a special area of heap memory for storing all
-the string values currently in use. If you create a new string with the same
-value as one that already exists in the pool, then the new variable (in the
-stack) will just point to the existing string value in the pool.
+to the same `String` object that is stored in the heap memory. Java keeps a pool
+of unique strings, known as the string pool. String literals, and other constant
+expressions such as `"Kie" + "ran"`, are added to the pool automatically. If two
+of them have the same value, they refer to the same object in the pool. Other
+strings are not added to the pool unless you call their `intern()` method.
+
+Use `equals()`, not `==`, to check whether two strings have the same characters.
 
 [source,java]
 ----
@@ -43,10 +52,11 @@ System.out.println(n1 == n2); // true (means the addresses are the same)
 ----
 
 In Java, strings are immutable. This means, when you do operations like
-concatenation, the original string value is not changed in memory, and instead a
-new string is created in the string pool, and the variable is updated to point
-to this new string. Garbage collection will subsequently delete the old string
-value, if nothing else is pointing to it from the stack.
+concatenation, the original string value is not changed in memory. Instead, a
+new string is created, and the variable is updated to point to this new string.
+If the strings are joined at runtime, the new string is not automatically added
+to the string pool. The old string can be garbage collected if nothing else
+refers to it.
 
 [source,java]
 ----
@@ -61,10 +71,11 @@ If you want a genuinely mutable string, you can use `StringBuffer` or
 ----
 StringBuffer sb = new StringBuffer("Kieran");
 
-/* Returns 16, the default capacity, which is the number of characters
-that can be stored in the buffer without it having to resize itself. */
+/* The capacity is the number of characters that can be stored in the
+buffer without it having to resize itself. Here, it is the length of the
+initial string (6) plus 16. An empty buffer has a capacity of 16. */
 int bfSize = sb.capacity();
-System.out.println(bfSize);
+System.out.println(bfSize); // 22
 
 /* Length may be different from the capacity. */
 System.out.println(sb.length()); // 6

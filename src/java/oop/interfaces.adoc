@@ -1,8 +1,9 @@
 = Java: Interfaces
 
-There are three types of interface in Java:
+Interfaces are often informally grouped into three categories. Only functional
+interfaces are formally defined by the Java language.
 
-* *Normal interfaces*: any interface with two or more methods.
+* *Normal interfaces*: any interface with two or more abstract methods.
 
 * *Functional interfaces*: (aka. Single Abstract Method, SAM) an interface with
   only one abstract method. Built-in examples include `Runnable`, `Callable`,
@@ -16,7 +17,8 @@ There are three types of interface in Java:
   can be serialized and deserialized, which means its state (data) can be saved
   and restored from disk.
 
-All methods in an interface are `public` and `abstract` by default.
+Interface methods are `public` unless they are declared `private`. They are also
+`abstract`, unless they are declared `default`, `static`, or `private`.
 
 [source,java]
 ----
@@ -32,14 +34,20 @@ class Desktop implements Computer {
 ----
 
 From Java 8 (released 2014) onwards, we can have default and static methods
-defined directly in interfaces themselves.
+defined directly in interfaces themselves. From Java 9, interfaces can have
+private methods, too. These methods all have a body.
 
 You can also define variables in an interface. They MUST be initialized when
 declared – because, in interfaces, variables are `public static final` by
 default. This means they are constants. Including these in an interface just
 means there's a single place to define them for all classes that implement the
-interface. Everything else defined in an interface MUST be explicitly
-implemented in the implementing classes.
+interface.
+
+A concrete class MUST have an implementation of every abstract method in the
+interfaces it implements. The implementation can be inherited, eg. from a
+superclass. Abstract classes don't have to implement them all. Default methods
+can be overridden, but don't have to be. Static and private interface methods
+are not inherited, so they can't be overridden.
 
 [source,java]
 ----

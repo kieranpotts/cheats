@@ -58,10 +58,20 @@ casting an integer value to a byte. The typecasting syntax tells the compiler
 that you know what you are doing, and that you understand that you might lose
 data in this operation.
 
-After this operation, `b` will be 1, because 257 % 256 = 1. The modular operator
-`%` returns the remainder after dividing the first operand by the second
-operand. 257 is the value of `a`. 256 is the maximum number of possible values
-in a byte (the values range from from -128 to +127).
+When an integer is cast to a smaller integer type, Java keeps only the
+lowest-order bits that fit in the new type. A `byte` has 8 bits, so casting 257
+(binary `1_0000_0001`) keeps `0000_0001`, which is 1.
+
+The sign can change, too, because the first of the remaining bits becomes the
+sign bit. For example, the lowest 8 bits of 200 are `1100_1000`, which
+represents -56 as a `byte`. So, the result is not always the same as `% 256`.
+
+[source,java]
+----
+System.out.println((byte) 257); // 1
+System.out.println((byte) 200); // -56
+System.out.println(200 % 256);  // 200
+----
 
 The following code also will not compile, because you are trying to assign a
 double value to an int variable.
@@ -83,9 +93,9 @@ System.out.println(x); // 5
 ----
 
 Results of operations must be saved in data types that are capable of holding
-the result data. In the following example, even though the operands are bytes,
-the result of the multiplication is an int, so Java will automatically promote
-the result to an int value. This is called *type promotion*.
+the result data. In the following example, both operands are bytes, but Java
+promotes them to int values _before_ multiplying them. The result is therefore
+an int, too. This is called *numeric promotion*.
 
 [source,java]
 ----

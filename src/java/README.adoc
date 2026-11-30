@@ -1,10 +1,20 @@
 = Java
 
+[NOTE]
+====
+These notes target Java 21, a long-term support (LTS) release. Java 25 is a
+newer LTS release, but features added after Java 21 are outside the scope of
+these notes unless stated otherwise. Where a Java version is given for a
+feature, eg. "(16)" or "Since Java 16", it is the version in which the feature
+became final, or in which an API was added. It is not the version in which the
+feature was first previewed.
+====
+
 == Basics
 
 * link:./basics/platform.adoc[Overview of the Java platform]
 * link:./basics/compilation-execution.adoc[Compilation and execution]
-* link:./basics/jshell.adoc[JShell]
+* link:./basics/jshell.adoc[JShell] (9)
 * link:./basics/packages-namespaces.adoc[Packages and namespaces]
 * link:./basics/importing-packages.adoc[Importing packages]
 
@@ -25,7 +35,7 @@
 * link:./oop/abstract-classes.adoc[Abstract classes]
 * link:./oop/method-overriding.adoc[Method overriding]
 * link:./oop/final.adoc[Final]
-* link:./oop/sealed-classes.adoc.adoc[Sealed classes]
+* link:./oop/sealed-classes.adoc[Sealed classes] (17)
 * link:./oop/access-modifiers.adoc[Access modifiers]
 * link:./oop/encapsulation.adoc[Encapsulation]
 * link:./oop/upcasting-downcasting.adoc[Upcasting and downcasting]
@@ -34,7 +44,7 @@
 * link:./oop/inner-classes.adoc[Inner classes]
 * link:./oop/interfaces.adoc[Interfaces]
 * link:./oop/functional-interfaces.adoc[Functional interfaces]
-* link:./oop/lambda-expressions.adoc[Lambda expressions]
+* link:./oop/lambda-expressions.adoc[Lambda expressions] (8)
 * link:./oop/super.adoc[super()]
 * link:./oop/tostring-hashcode.adoc[toString() and hashCode()]
 
@@ -44,11 +54,11 @@
 
 == Data structures
 
-* link:./structs/record-classes.adoc[Record classes]
+* link:./structs/record-classes.adoc[Record classes] (16)
 * link:./structs/maps.adoc[Maps]
 * link:./structs/enums.adoc[Enums]
 * link:./structs/collection.adoc[Collection API]
-* link:./structs/stream.adoc[Stream API]
+* link:./structs/stream.adoc[Stream API] (8)
 
 == Operators
 

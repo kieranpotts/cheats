@@ -7,8 +7,9 @@ type of class because they can't, for example, be extended from other classes.
 But you can do lots of things with enums like define variables inside them, and
 even define custom constructors.
 
-And enums extend `Object`, like classes do, so you can all the usual methods
-like `toString()`, `equals()`, etc.
+Enums directly extend `java.lang.Enum`, which extends `Object`. So, you can use
+all the usual methods like `toString()`, `equals()`, etc. Enums can't extend any
+other class, but they can implement interfaces.
 
 All the possible values of an enum are also individual objects.
 
@@ -21,14 +22,17 @@ enum Status {
 /*
 This is an example of an enum with a constructor that takes a parameter
 and sets an internal variable for each object in the enum. We can also
-define methods inside an enum - in this case, we've created a getter
-and setter.
+define methods inside an enum. In this case, we've created a getter.
+
+Enum constants are shared across the whole program, so avoid adding
+setters. Changing a constant's state would affect all the code that uses
+it. Making the fields `final` prevents them from being reassigned.
 */
 
 enum Laptop {
   Macbook(2000), XPS(2200), ThinkPad(1800), Surface(1500), Chromebook;
 
-  private int price;
+  private final int price;
 
   private Laptop() {
     /* Default price, which will be used for Chromebook. */
@@ -41,14 +45,6 @@ enum Laptop {
 
   public int getPrice() {
     return price;
-  }
-
-  /*
-  This allows the price to be changed for a laptop, even after
-  the enum has been defined:
-  */
-  public void setPrice(int price) {
-    this.price = price;
   }
 }
 ----
@@ -81,9 +77,12 @@ public class EnumsInJava {
     else
       System.out.println("Not Running");
 
-    /* Switch statements can be used with enums, too. */
+    /*
+    Switch statements can be used with enums, too. The `Status.` prefix is
+    not needed. Since Java 21, it is allowed, eg. `case Status.Running:`.
+    */
     switch (s2) {
-      case Running: // no need for `Status.` prefix
+      case Running:
         System.out.println("Running");
         break;
       case Stopped:

@@ -19,8 +19,10 @@ etc.
 ----
 
 The example below shows how we store a primitive value in an object. This
-concept is called *boxing*. This is the old syntax, and it is deprecated – it
-will emit an error on build:
+concept is called *boxing*. Boxing itself is not deprecated, but using a wrapper
+class's constructor is. These constructors have been deprecated since Java 9,
+and were marked for removal in Java 16. By default, the following code still
+compiles, but with a warning:
 
 [source,java]
 ----
@@ -28,7 +30,16 @@ int num = 7;
 Integer i = new Integer(num);
 ----
 
-The new syntax does the conversion automatically. This is called *autoboxing*.
+To box a value explicitly, use `valueOf()` instead:
+
+[source,java]
+----
+int num = 7;
+Integer i = Integer.valueOf(num);
+----
+
+Since Java 5, the conversion can be done automatically. This is called
+*autoboxing*.
 
 [source,java]
 ----

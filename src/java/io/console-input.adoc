@@ -2,18 +2,25 @@
 
 There are several APIs to read user input in Java.
 
-The most basic API is `System.in.read()`, which captured the ASCII value of only
-the first inputted character.
+The most basic API is `System.in.read()`, which reads a single byte. It returns
+the byte's value as an `int` from 0 to 255, or `-1` at the end of the input. A
+byte is not always a whole character. For example, in UTF-8, only ASCII
+characters are stored as a single byte.
 
 [source,java]
 ----
 import java.io.IOException;
 
-System.out.println("Enter a number:");
+System.out.println("Enter a character:");
 
 try {
-  int num = System.in.read();
-  System.out.println("ASCII value of first character: " + num);
+  int value = System.in.read();
+
+  if (value == -1) {
+    System.out.println("End of input");
+  } else {
+    System.out.println("Value of first byte: " + value);
+  }
 } catch (IOException e) {
   e.printStackTrace();
 }
@@ -38,26 +45,31 @@ try {
   /* Convert string value of input to integer: */
   int num = Integer.parseInt(reader.readLine());
   System.out.println(num);
-
-  reader.close();
 } catch (IOException e) {
   e.printStackTrace();
 }
 ----
 
-`BufferReader` can also capture input from files and networks and other sources
-of input to a program. In the above example, `InputStreamReader` is used to read
-input from the console.
+`BufferedReader` can also capture input from files and networks and other
+sources of input to a program. In the above example, `InputStreamReader` is used
+to read input from the console.
 
 `BufferedReader` instances are a type of *resource*. Whenever you open a
 resource – like a file, network connection, or database – it is your
 responsibility to close it again, when you are done with it. This is best
 practice to free-up resources for optimization.
 
-Finally, since Java v1.5, there is a newer API for reading input from the
-console. It is a utility class called `Scanner`. The `System.in` argument refers
-to input captured from the console rather than, say, a file or network
-connection.
+`System.in` is different, because the JVM opens it for you and the whole program
+shares it. Closing a `BufferedReader` or `Scanner` that wraps `System.in` also
+closes `System.in`, and it can't be reopened. Any later attempt to read from it
+will fail. So, the examples on this page don't close it.
+
+== Scanner
+
+Since Java 5, there is a newer API for reading input from the console. It is a
+utility class called `Scanner`. The `System.in` argument refers to the program's
+standard input, which is usually the console, rather than, say, a file or
+network connection.
 
 [source,java]
 ----
@@ -67,7 +79,92 @@ System.out.println("Enter a number:");
 
 Scanner scanner = new Scanner(System.in);
 int num = scanner.nextInt();
-scanner.close();
 
 System.out.println(num);
 ----
+
+Be careful when you call `nextLine()` after `nextInt()`. `nextInt()` reads the
+number but not the line break after it. So, if the number is the last thing on
+the line, `nextLine()` returns an empty string instead of the next line. To fix
+this, add an extra call to `nextLine()` to skip the rest of the line:
+
+[source,java]
+----
+import java.util.Scanner;
+
+Scanner scanner = new Scanner(System.in);
+
+System.out.println("Enter your age:");
+int age = scanner.nextInt();
+scanner.nextLine(); // Skips the rest of the line.
+
+System.out.println("Enter your name:");
+String name = scanner.nextLine();
+
+System.out.println(name + " is " + age);
+----
+
+The same problem affects other methods that read a single value, such as
+`next()` and `nextDouble()`. Alternatively, read whole lines only, and convert
+them using methods such as `Integer.parseInt()`.
+
+== Console
+
+The `Console` class (6) is designed for interactive programs. Its
+`readPassword()` method doesn't show what the user types. It returns a `char[]`
+rather than a `String`, so you can clear the password from the array after you
+have used it.
+
+`System.console()` returns `null` if there is no console. For example, this can
+happen when the program is run by a background job scheduler, or when its input
+or output is redirected. `readLine()` and `readPassword()` return `null` at the
+end of the input.
+
+[source,java]
+----
+import java.io.Console;
+import java.util.Arrays;
+
+Console console = System.console();
+
+if (console == null) {
+  System.err.println("No console available");
+} else {
+  String username = console.readLine("Username: ");
+  char[] password = console.readPassword("Password: ");
+
+  if (username != null && password != null) {
+    console.printf("Hello, %s%n", username);
+  }
+
+  /* Clear the password from the array. */
+  if (password != null) {
+    Arrays.fill(password, ' ');
+  }
+}
+----
+
+== Formatted output
+
+Use `System.out.printf()` (5) to print formatted text. Each format specifier,
+which starts with `%`, is replaced by the next argument. Unlike `println()`,
+`printf()` doesn't add a line break, so use `%n` to add one.
+
+[source,java]
+----
+System.out.printf("%s is %d years old%n", "Alice", 30); // "Alice is 30 years old"
+
+/* Two decimal places. The decimal separator depends on the default locale. */
+System.out.printf("Total: %.2f%n", 12.5); // "Total: 12.50" in English
+
+/* At least 5 characters wide, padded with spaces. */
+System.out.printf("[%5d]%n", 42); // "[   42]"
+----
+
+Some common format specifiers are:
+
+* `%s`: any value, as a string
+* `%d`: an integer
+* `%f`: a floating-point number
+* `%n`: a line break for the current platform
+* `%%`: a percent sign

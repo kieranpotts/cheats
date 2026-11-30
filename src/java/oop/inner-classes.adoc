@@ -1,7 +1,7 @@
 = Java: Inner classes
 
 In Java, it is possible to define a class within another class. These are called
-*inner classes*.
+*nested classes*. A nested class that is not static is called an *inner class*.
 
 [source,java]
 ----
@@ -33,8 +33,9 @@ A.B b = a.new B();
 b.display(); // "World"
 ----
 
-Inner classes can be static, too. Only inner classes can be static; it is not
-possible to create an outer static class.
+Nested classes can be static, too. These are called *static nested classes*.
+They are not inner classes. It is not possible to create a static top-level
+class.
 
 [source,java]
 ----
@@ -47,7 +48,7 @@ class A {
 }
 ----
 
-Static inner classes are not bound to an instance of the outer class, so the
+Static nested classes are not bound to an instance of the outer class, so the
 access syntax is different.
 
 [source,java]

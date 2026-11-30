@@ -70,24 +70,34 @@ public class ArithmeticOperatorsInJava {
 
     /*
     ----------------------------------------------------------------------------
-    Modulus
+    Remainder
     ----------------------------------------------------------------------------
     */
 
     /*
-    The modulus operator (`%`) returns the remainder after the first operand is
-    *evenly* divided by the second operand. In this case, 7 / 5 = 1, with
-    a remainder of 2.
+    The remainder operator (`%`) returns the remainder after the first operand
+    is divided by the second operand. In this case, 7 / 5 = 1, with a remainder
+    of 2. It is often called the modulus operator, but the two are different
+    for negative numbers (see below).
     */
 
-    int modulus = num1 % num2;
-    System.out.println(modulus); // 2
+    int remainder = num1 % num2;
+    System.out.println(remainder); // 2
 
-    /* 7 divides evenly into 3 twice (3x2=6) with a reminder of 1 (7-6=1). */
-    System.out.println(7 % 3); // 2
+    /* 3 goes into 7 twice (3x2=6) with a remainder of 1 (7-6=1). */
+    System.out.println(7 % 3); // 1
 
     /*
-    The modulus operator is often used to determine whether a number is
+    If the result of `%` is not 0, it has the same sign as the first operand.
+    If the result of `Math.floorMod()` is not 0, it has the same sign as the
+    second operand.
+    */
+
+    System.out.println(-7 % 3); // -1
+    System.out.println(Math.floorMod(-7, 3)); // 2
+
+    /*
+    The remainder operator is often used to determine whether a number is
     even or odd. If x % 2 is 0, then x is even, otherwise it is odd.
     */
 

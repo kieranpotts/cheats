@@ -3,8 +3,12 @@
 Java code undergoes several transformations between code being written and a
 program running on a machine. First, the Java compiler (`javac`) converts the
 source code (`.java` files) into bytecode (`.class` files). The bytecode is then
-executed by a *Java Virtual Machine (JVM)*, which interprets the bytecode and
-runs it on the host machine.
+executed by a *Java Virtual Machine (JVM)* on the host machine.
+
+JVMs can run bytecode in different ways. HotSpot, the JVM in OpenJDK, starts by
+interpreting the bytecode. As the program runs, its *just-in-time (JIT)*
+compilers compile frequently used code to native machine code, which runs
+faster.
 
 == Java Virtual Machine (JVM)
 
@@ -12,40 +16,54 @@ The Java Virtual Machine (JVM) is an integral part of the Java ecosystem. It
 allows Java programs to be run on almost any computing platform.
 
 Each operating system has a specific JVM designed for it - thus, JVM is
-platform-dependent. Java programs run in the JVM, which interprets the compiled
-Java bytecode and executes it on the host machine. Thus, the same Java program
-can run on different platforms without modification, making Java a "write once,
-run anywhere" (WORA) language – all that is required is for the host machine to
-have a compatible JRE. Java as a language is thus platform-independent.
+platform-dependent. Java programs run in the JVM, which executes the compiled
+Java bytecode on the host machine. Thus, the same Java program can run on
+different platforms without modification, making Java a "write once, run
+anywhere" (WORA) language – all that is required is a compatible Java runtime,
+which can be installed on the host machine or included with the program. Java as
+a language is thus platform-independent.
 
-When you run a Java program, JVM will first execute a entry point file that you
-specify. The JVM will look for a class in that file that contains a method named
-`main` and which has a specific signature
-(`public static void main (String[] args)`). This method serves as the entry
+When you run a compiled Java program, you specify its main class, either
+directly or via a JAR file or module. The JVM loads that class and calls its
+`main` method, which has a specific signature
+(`public static void main(String[] args)`). This method serves as the entry
 point for the program.
 
 == Java Runtime Environment (JRE)
 
-The JRE is a software bundle that includes a JVM plus a set of libraries and
-other files that the JVM uses at runtime.
+A Java runtime includes a JVM plus a set of libraries and other files that the
+JVM uses at runtime. It was traditionally distributed as a separate software
+bundle called the JRE.
+
+Since Java 9, the JDK and its runtime have been modular, and the JDK no longer
+contains a separate JRE directory. Many vendors no longer ship a separate JRE.
+Oracle, for example, stopped in Java 11, though some vendors still offer one.
+Instead, you can use the `jlink` tool (9) to build a custom runtime that
+contains only the modules your program needs.
 
 == Java Development Kit (JDK)
 
-A JDK is an even larger package that includes a JRE, a Java compiler, and other
-tools needed for Java development. A JDK is what developers use to write and
-compile Java programs.
+A JDK includes everything needed to run Java programs, plus a Java compiler and
+other tools needed for Java development. A JDK is what developers use to write
+and compile Java programs.
 
-Thus, the main components of the Java platform can be thought of as being like a
-series of nested boxes:
+The following is a simplified view of a modern JDK. Both the runtime libraries
+and the development tools are organized into modules. A custom runtime built
+with `jlink` contains a JVM and only the modules it needs.
 
 ----
-┌───────────────────────────────┐
-│ JDK                           │
-│  ┌─────────────────────────┐  │
-│  │ JRE                     │  │
-│  │  ┌───────────────────┐  │  │
-│  │  │ JVM               │  │  │
-│  │  └───────────────────┘  │  │
-│  └─────────────────────────┘  │
-└───────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│ JDK                                          │
+│  ┌────────────────────────────────────────┐  │
+│  │ JVM                                    │  │
+│  └────────────────────────────────────────┘  │
+│  ┌────────────────────────────────────────┐  │
+│  │ Runtime modules                        │  │
+│  │ (java.base, java.sql, etc.)            │  │
+│  └────────────────────────────────────────┘  │
+│  ┌────────────────────────────────────────┐  │
+│  │ Development tool modules               │  │
+│  │ (jdk.compiler, jdk.jlink, etc.)        │  │
+│  └────────────────────────────────────────┘  │
+└──────────────────────────────────────────────┘
 ----

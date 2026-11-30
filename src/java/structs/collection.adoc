@@ -24,7 +24,11 @@ Java also provides a number of concrete classes that implement the `Collection`
 interface, and its derived interfaces. For example, the `List` interface is
 implemented by the `ArrayList` and `LinkedList` classes, the `Set` interface is
 implemented by the `HashSet` and `LinkedHashSet` classes, and the `Queue`
-interface is implemented by the `DeQueue` class.
+interface is implemented by the `PriorityQueue` class. `Deque` ("double-ended
+queue") is an interface that extends `Queue`. It is implemented by classes such
+as `ArrayDeque`. `LinkedList` implements both `List` and `Deque`.
+
+The following is a simplified view of the hierarchy:
 
 ----
 Iterable
@@ -37,17 +41,24 @@ Iterable
       LinkedHashSet
       TreeSet
     Queue
-      DeQueue
+      PriorityQueue
+      Deque
+        ArrayDeque
+        LinkedList
 ----
 
 `ArrayList` and `HashSet` are the most commonly-used built-in data structures in
 Java. `ArrayList` is an ordered collection of objects that allows duplicate
 values, while `HashSet` is an unordered collection of unique objects.
 
-By default, all collections are collections of *objects*. To store other types
-of data we SHOULD use generics. In angle brackets, we specify the type of data
-that the collection holds. This helps to catch type errors at compile time,
-rather than at runtime.
+Collections can only store references to objects, not primitive values. To store
+primitive values, use their wrapper classes, such as `Integer` for `int`. Java
+converts between the two automatically (autoboxing).
+
+We SHOULD use generics to specify, in angle brackets, the type of object that a
+collection holds. This helps to catch type errors at compile time, rather than
+at runtime. Type arguments can't be primitive types, so we write
+`List<Integer>`, not `List<int>`.
 
 [source,java]
 ----
@@ -130,8 +141,9 @@ public class CollectionsInJava {
     }
 
     /*
-    In Java, `Set`s are not ordered. To have sorted values, use `TreeSet`
-    instead.
+    The `Set` interface does not guarantee any order, and neither does
+    `HashSet`. But some sets are ordered. `LinkedHashSet` keeps its elements
+    in insertion order, and `TreeSet` keeps its elements sorted.
     */
 
     Set<Integer> treeSet = new TreeSet<Integer>();
@@ -168,19 +180,20 @@ public class CollectionsInJava {
     we sort the values by their last digit, not the whole number.
 
     A *comparator* (aka a comparison function) is used to compare two
-    elements of a collection. The function must return 1 if we want the
-    two compared values to be swapped around. This process is repeated on
-    each pair of elements in the collection until the collection is sorted
-    – a classic sorting algorithm.
+    elements. It must return a negative integer, zero, or a positive integer
+    if the first element is less than, equal to, or greater than the second.
+
+    A comparator must be consistent. For example, if `compare(a, b)` is
+    positive then `compare(b, a)` must be negative. A comparator that never
+    returns 0 for equal values breaks this rule, so sorting may give the
+    wrong result or throw an `IllegalArgumentException`. Using
+    `Integer.compare()` avoids this mistake.
     */
 
     Comparator<Integer> comparator = new Comparator<Integer>() {
       @Override
       public int compare(Integer i, Integer j) {
-        if (i%10 > j%10)
-          return 1;
-        else
-          return -1;
+        return Integer.compare(i % 10, j % 10);
       }
     };
 
@@ -203,22 +216,25 @@ public class CollectionsInJava {
     Collections.sort(students, new Comparator<Student>() {
       @Override
       public int compare(Student s1, Student s2) {
-        if (s1.age > s2.age)
-          return 1;
-        else
-          return -1;
+        return Integer.compare(s1.age, s2.age);
       }
     });
 
     /*
     Since `Comparator` is a functional interface, we could simplify
-    the above code further using a lambda expression. We can also
-    replace the `if/else` statement with a ternary operator. You can also
-    remove the types from the lambda call – so the above code can be
+    the above code further using a lambda expression. We can also remove
+    the types from the lambda's parameters, so the above code can be
     condensed into a single line.
     */
 
-    Collections.sort(students, (s1, s2) -> return s1.age > s2.age ? 1 : -1);
+    Collections.sort(students, (s1, s2) -> Integer.compare(s1.age, s2.age));
+
+    /*
+    `Comparator.comparingInt()` is even more concise. We only need to
+    specify the value to sort by.
+    */
+
+    Collections.sort(students, Comparator.comparingInt(s -> s.age));
 
     for (Student student : students) {
       System.out.println(student);
@@ -305,10 +321,7 @@ class Teacher implements Comparable<Teacher> {
 
   @Override
   public int compareTo(Teacher that) {
-    if (this.age > that.age)
-      return 1;
-    else
-      return -1;
+    return Integer.compare(this.age, that.age);
   }
 }
 ----

@@ -11,6 +11,9 @@ For example, a great deal of the Spring framework is driven by annotations. So
 more likely you will use framework-specific annotations rather than Java ones or
 your own ones.
 
+The following example shows why `@Override` is useful. Without the annotation,
+the code compiles, but it contains a bug:
+
 [source,java]
 ----
 public class AnnotationsInJava {
@@ -19,8 +22,8 @@ public class AnnotationsInJava {
     b.show(); // "B"
 
     /*
-    The expected output here is "B", but it is "A" because there is a
-    bug - a mistake in the logic. The method name is misspelled - see below.
+    The expected output here is "B", but it is "A" because the method name
+    is misspelled in class B. See below.
     */
 
     b.thisIsAReallyLongMethodName(); // "A"
@@ -54,15 +57,37 @@ class B extends A {
   This is intended to override the method of the same name in the parent class,
   but actually it does not because there is a hard-to-spot typo in the
   method name (method names are case sensitive).
-
-  The solution is to show your intention to the compiler by using the
-  `@Override` annotation. The compiler will then raise an error if the
-  method does not actually override anything inherited from the parent class.
-  Thus the bug is caught at compile time rather than runtime.
   */
 
+  public void thisIsaReallyLongMethodName() {
+    System.out.println("B");
+  }
+}
+----
+
+The solution is to show your intention to the compiler by using the `@Override`
+annotation. The compiler then raises an error if the method does not override
+anything, so the bug is caught at compile time rather than at runtime. This
+version of class `B` does not compile:
+
+[source,java]
+----
+class B extends A {
+  /* Compile-time error: this method does not override anything. */
   @Override
   public void thisIsaReallyLongMethodName() {
+    System.out.println("B");
+  }
+}
+----
+
+Correcting the method name fixes both the compile error and the bug:
+
+[source,java]
+----
+class B extends A {
+  @Override
+  public void thisIsAReallyLongMethodName() {
     System.out.println("B");
   }
 }

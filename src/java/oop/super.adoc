@@ -1,14 +1,23 @@
 = Java: `super()`
 
-Java has a function called `super` that is used internally to call the parent
-class's constructor from a subclass.
+`super` is a keyword that refers to the parent class (superclass). In a
+constructor, `super()` calls one of the parent class's constructors. `super` can
+also be used to access the parent class's methods and fields, eg.
+`super.method()`.
 
-`super()` is automatically called by the compiler, even if it's not explicitly
-written.
+If a constructor doesn't start with a call to `super(...)` or `this(...)`, the
+compiler adds an implicit call to `super()`, with no arguments. A constructor
+that starts with `this(...)` doesn't get one, because the constructor it calls
+is responsible for calling `super()`.
 
-Although it is not explicit, every class in Java extends from Java's own
-`Object` class, which is the root of the class hierarchy. Therefore, `super()`
-is implicitly called in every constructor.
+The implicit call works only if the parent class has a constructor that takes no
+arguments and is accessible from the subclass. Otherwise, the code will not
+compile, and you MUST explicitly call another constructor.
+
+Every class except `Object` has a parent class. If a class doesn't have an
+`extends` clause, its parent is usually `Object`, which is the root of the class
+hierarchy. (Enums and records have their own parent classes, `Enum` and
+`Record`.) `Object` has no parent, so its constructor doesn't call `super()`.
 
 [source,java]
 ----

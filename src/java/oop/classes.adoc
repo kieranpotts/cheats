@@ -80,9 +80,9 @@ public class ClassesInJava {
 }
 ----
 
-A *static block* can be used to initialize variables. A static block is called
-once only, when the class is loaded into memory - but not when you subsequently
-create instances of the class. Static blocks are useful for initializing static
+A *static block* can be used to initialize variables. A static block is run once
+only, when the class is initialized, but not when you subsequently create more
+instances of the class. Static blocks are useful for initializing static
 variables, which are shared across all instances of the class. But in most use
 cases it is sufficient to assign a static variable's value with the variable
 declaration.
@@ -98,21 +98,36 @@ class MyClass {
 }
 ----
 
-If you want to "load a class" without actually creating an instance of it, you
-need to use `Class.forName("ClassName")`. You will typically call this from
-another class. This is necessary if you want to initialize static variables in a
-class (by executing its static blocks) but you don't want to create an instance
-of the class. This feature is used rarely.
+A class is initialized immediately before the first time you do any of the
+following:
 
-Constructors must be used to initialize instance variables.
+* Create an instance of the class.
+* Call one of its static methods.
+* Assign a value to one of its static variables.
+* Read one of its static variables, unless it is a compile-time constant.
+
+Initializing a subclass also initializes its superclass first. Some reflection
+methods trigger initialization, too, such as `Class.forName("ClassName")`. This
+is useful when the class name is known only at runtime, but it is rarely needed.
+
+Instance variables can be initialized where they are declared, in an instance
+initializer block, or in a constructor. Use a constructor when the initial value
+depends on an argument.
 
 [source,java]
 ----
 class MyClass {
-  int prop;
+  int a = 1;
+  int b;
+  int c;
 
-  public MyClass() {
-    prop = 1;
+  /* Instance initializer block. */
+  {
+    b = 2;
+  }
+
+  public MyClass(int c) {
+    this.c = c;
   }
 }
 ----
@@ -170,7 +185,7 @@ using the same notation as for static variables.
 public class ClassesInJava {
   public static void main(String[] args) {
 
-    result = Calculator.multiply(2, 3);
+    int result = Calculator.multiply(2, 3);
     System.out.println(result); // 6
 
   }

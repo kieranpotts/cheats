@@ -1,25 +1,26 @@
 = Java: Arrays
 
 In Java, an array is a data structure that stores a fixed-size sequential
-collection of elements of the same type. Arrays are part of the core language,
-provided by the `java.lang` package, which does not need to be explicitly
-imported.
+collection of elements of the same type. Arrays are built into the language, so
+they do not need to be imported.
 
-Java's array type is a reference type, ie. the elements of the array are
-references to objects in heap memory. This design has some downsides. Once you
-specify the length of an array, you cannot change it. That's because arrays are
-objects, and thus they are stored as a continuous block in heap memory (this is
-true of all objects in Java). So, if you wanted to add more elements to an
-array, you would have to create a new array with a larger size, then copy the
-elements from the old array to the new array, and then delete the old array.
+Arrays are objects, so array types are reference types. An array variable holds
+a reference to an array. What the array itself holds depends on its type. An
+array of primitives, such as `int[]`, holds the values themselves. An array of a
+reference type, such as `String[]`, holds references to objects.
+
+Arrays have some downsides. Once an array is created, its length cannot change.
+To add more elements, you would have to create a larger array and copy the
+elements into it. The old array can be garbage collected when nothing refers to
+it any more.
 
 Another (arguable) disadvantage is that arrays can only store elements of the
 same type. So, if you wanted to store different types of data, you would need to
 create an array of custom objects, and then cast the elements to their
 respective types when you retrieve them.
 
-This is a lot of work! So for more dynamic arrays Java provides alternative
-APIs: `ArrayLists` and `Collections`.
+This is a lot of work! So, for resizable lists, Java provides the `ArrayList`
+class, which is part of the Collections Framework.
 
 [source,java]
 ----
@@ -121,12 +122,12 @@ s3.mark = 70;
 
 Student students[] = {s1, s2, s3};
 
-/* Or: */
+/* Or, create the array first, then assign its elements: */
 
-Student students[] = new Student[3];
-students[0] = s1;
-students[1] = s2;
-students[2] = s3;
+Student students2[] = new Student[3];
+students2[0] = s1;
+students2[1] = s2;
+students2[2] = s3;
 
 /* Print the students' names and marks. */
 

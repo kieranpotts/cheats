@@ -48,31 +48,46 @@ public class StreamApiInJava {
 
     Stream<Integer> stream = numbers.stream();
 
-    /* Each operation on a stream returns a new stream. */
+    /*
+    Intermediate operations, such as `filter()` and `map()`, return a new
+    stream. Terminal operations, such as `reduce()`, return a final result.
+    */
 
     stream = stream.filter(n -> n % 2 == 0);
     stream = stream.map(n -> n * 2);
-    stream = stream.reduce(0, Integer::sum);
+    int streamSum = stream.reduce(0, Integer::sum);
 
-    /* Or, using method chaining... */
-    int sum = stream
+    System.out.println(streamSum); // 12
+
+    /* Or, using method chaining. This needs a new stream. */
+    int chainedSum = numbers.stream()
       .filter(n -> n % 2 == 0)
       .map(n -> n * 2)
       .reduce(0, Integer::sum);
+
+    System.out.println(chainedSum); // 12
 
     /*
-    Use `parallelStream` to make use of multiple threads, where beneficial.
-    Careful. This is not always thread-safe. It depends on the operations
-    you are performing. Avoid using methods that compare two elements,
-    such as `sorted()`.
+    Use `parallelStream()` to make use of multiple threads, where beneficial.
+    To get correct results:
+
+    - Don't read or write shared mutable state in lambdas.
+    - Don't modify the source while the stream is running, unless the source
+      is designed for concurrent modification. This applies to sequential
+      streams, too.
+    - Only use associative functions with `reduce()`. Addition is
+      associative for integers, but subtraction is not.
+
+    `sorted()` is safe, but it can be expensive in parallel because it may
+    need to buffer a lot of data.
     */
 
-    int sum = numbers.parallelStream()
+    int parallelSum = numbers.parallelStream()
       .filter(n -> n % 2 == 0)
       .map(n -> n * 2)
       .reduce(0, Integer::sum);
 
-    System.out.println(sum); // 12
+    System.out.println(parallelSum); // 12
 
   }
 }

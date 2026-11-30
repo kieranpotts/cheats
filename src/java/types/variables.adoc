@@ -32,12 +32,24 @@ value later:
 int number;
 ----
 
-When a variable is declared but not initialized, it will have a default value,
-which varies depending on its type. For example, variables of type `number` will
-have the value `0` by default. The default values are:
+Local variables, which are declared inside a method, do not have default values.
+You MUST assign a value to a local variable before you read it, otherwise the
+code will not compile.
 
-* `int`: 0
-* `double`: 0.0
+[source,java]
+----
+int number;
+// System.out.println(number); // Compile-time error: not initialized.
+
+number = 10;
+System.out.println(number); // 10
+----
+
+Only fields (instance and static variables) and array elements have default
+values, which vary depending on their type:
+
+* `byte`, `short`, `int`, `long`: 0
+* `float`, `double`: 0.0
 * `char`: '\u0000' (null character)
 * `boolean`: false
-* Objects, including `String`s: null
+* Reference types, including `String`s and arrays: null

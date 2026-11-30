@@ -179,14 +179,24 @@ To prevent race conditions, do one of the following:
 * Work only with immutable data.
 * Make methods thread-safe.
 
-A thread-safe method means that it can be called by only one thread a time.
-Thus, if Thread A is currently executing a method called `increment()`, then
-Thread B will wait until Thread A is done before it too executes `increment()`.
+A thread-safe method works correctly when multiple threads call it at the same
+time. This doesn't have to mean that only one thread can run it at a time. For
+example, a method that uses only immutable data is thread-safe without any
+locking. Mutual exclusion, which lets only one thread run a section of code at a
+time, is one way to achieve thread safety.
 
 In Java, you can use the `synchronized` keyword to "synchronize" a method or
-block of code. Synchronization ensures that only one thread can access a shared
-resource at a time, thus making the method thread-safe and preventing race
-conditions.
+block of code. A thread must acquire an object's lock, known as its *monitor*,
+before it can run the code. Only one thread can hold the same monitor at a time.
+A synchronized instance method uses the monitor of the object it is called on.
+So, if Thread A is running `increment()` on an object, Thread B must wait before
+it can run `increment()`, or any other synchronized instance method, on the same
+object.
+
+This prevents race conditions only if all the code that accesses the shared data
+uses the same monitor, or is otherwise coordinated. In the following program,
+the main thread can safely read the count without synchronization, because it
+first waits for the other threads to finish.
 
 Consider the following program:
 
@@ -250,7 +260,7 @@ Therefore, if two threads tried to increment the count at the same time, they
 could override each other's changes, resulting in the final count being less
 than expected (2000, in this case).
 
-So, adding the `synchronization` keyword to the signature of the method that
+So, adding the `synchronized` keyword to the signature of the method that
 executes `count++` prevents two threads from running this method concurrently,
 ensuring that only one thread can increment the count at a time.
 
@@ -263,30 +273,48 @@ final count would be any number up to 2000.
 
 == Thread states
 
-A thread can be in one of several states:
+The `getState()` method returns a thread's current state, which is one of the
+values of the `Thread.State` enum:
 
-* *New*: The thread has been created but has not yet started.
-* *Runnable*: The thread is ready to run.
-* *Running*: The thread is currently executing.
-* *Waiting* (aka. blocked): The thread is waiting indefinitely for another
-  thread to perform a particular action.
-* *Dead*: The thread has finished running.
+* `NEW`: The thread has been created but has not yet started.
+* `RUNNABLE`: The thread is running in the JVM, or is ready to run but waiting
+  for a resource such as processor time. There is no separate "running" state.
+* `BLOCKED`: The thread is waiting to acquire a monitor, so that it can enter or
+  re-enter synchronized code.
+* `WAITING`: The thread is waiting indefinitely for another thread to perform a
+  particular action. For example, it called `wait()` or `join()` without a
+  timeout.
+* `TIMED_WAITING`: The thread is waiting for up to a specified time. For
+  example, it called `sleep()`, or it called `wait()` or `join()` with a
+  timeout.
+* `TERMINATED`: The thread has finished running.
 
-The `start()` method transitions a thread from the *New* state to the *Runnable*
-state. The thread is now waiting for the OS's scheduler to start. When the
-scheduler starts the thread in the CPU, the JVM changes the thread's state to
-*Running*. This is when the `run()` method is executed.
+These are JVM states. They do not necessarily match the operating system's
+thread states.
 
-If the `sleep()` method is called, the thread transitions to the *Waiting*
-state. The thread will remain in this state until the sleep time has elapsed, at
-which point it will transition back to the *Running* state. Alternatively, the
-`wait()` method can be called, which will also transition the thread to the
-*Waiting* state, and it exits this state and returns to the *Runnable* state
-when another thread calls `notify()` or `notifyAll()`.
+The `start()` method transitions a thread from `NEW` to `RUNNABLE`. The `run()`
+method is executed when the scheduler gives the thread processor time. The
+thread's state stays as `RUNNABLE`.
+
+The `sleep()` method transitions the current thread to `TIMED_WAITING`. When the
+sleep time has elapsed, the thread becomes `RUNNABLE` again, but it might not
+run immediately. It keeps any monitors it holds while it sleeps.
+
+The `wait()` method transitions the current thread to `WAITING`, or to
+`TIMED_WAITING` if it is called with a timeout. The thread must hold the
+object's monitor to call `wait()`, which then releases that monitor. When
+another thread calls `notify()` or `notifyAll()` on the same object, a notified
+thread can't continue immediately. It must first reacquire the monitor, and it
+is `BLOCKED` while another thread holds it. Always call `wait()` in a loop that
+checks the condition being waited for, because a thread can also wake up without
+being notified.
 
 The `run()` method contains the code that the thread will execute. When the
-`run()` method finishes its execution, the thread transitions to the *Dead*
-state.
+`run()` method finishes, whether normally or because of an uncaught exception,
+the thread transitions to `TERMINATED`.
 
-Threads can also be stopped with `stop()`, but this API is deprecated because it
-can leave programs in inconsistent states.
+Don't use `stop()` to stop a thread. It was unsafe because it could leave shared
+data in an inconsistent state. It is deprecated for removal, and since Java 20
+it always throws an `UnsupportedOperationException`. Instead, ask the thread to
+stop, eg. by calling `interrupt()`. The thread's code must respond to the
+request by returning from `run()`.

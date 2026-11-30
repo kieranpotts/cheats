@@ -8,7 +8,8 @@ There are different types of error in Java:
 
 * *Runtime errors* are exceptions that occur during the execution of a program.
   These are not detected by the compiler but instead occur during the execution
-  of the program. In Java, these are *exceptions* and they SHOULD be handled.
+  of the program. In Java, these are represented by `Throwable` objects, which
+  include *exceptions* and *errors*. See below for when to handle them.
 
 * *Logical errors* (aka. bugs) are errors in the program's logic that cause it
   to behave in a way that the developer did not intend. These are the most
@@ -17,8 +18,9 @@ There are different types of error in Java:
 == Exception handling
 
 In Java, an exception is an event that occurs during the execution of a program
-– ie. at runtime – that disrupts the normal flow of instructions. When an
-exception occurs, the program terminates abnormally.
+– ie. at runtime – that disrupts the normal flow of instructions. If an
+exception is not caught, it ends the thread it was thrown in. This doesn't
+necessarily end the program, because other threads may still be running.
 
 Exception handling is a mechanism to handle runtime errors so that the normal
 flow of the program can be maintained. See below for code examples.
@@ -49,18 +51,20 @@ it is actually a class.
 
 There are two types of throwable objects in Java:
 
-1. *Exception*: These are exceptional conditions that applications SHOULD
-   anticipate and recover from, handling them using the `try`/`catch` construct.
-   Examples include file not found exceptions (`FileNotFoundException`), network
-   connection errors (`IOException`), and arithmetic errors
-   (`ArithmeticException`).
+1. *Exception*: These are conditions that an application might want to catch,
+   using the `try`/`catch` construct. Some are outside the program's control,
+   such as missing files (`FileNotFoundException`) and network connection errors
+   (`IOException`). The program may be able to recover from these. Others are
+   usually caused by programming errors, such as dividing an integer by zero
+   (`ArithmeticException`). Fix the code rather than catching these.
 
-2. *Error*: These are exceptional conditions that are external to the
-   application, and that the application usually cannot anticipate or recover.
-   Examples include out-of-memory errors (`OutOfMemoryError`) and stack overflow
+2. *Error*: These are serious problems that the application usually cannot
+   anticipate or recover from, and SHOULD NOT normally try to catch. Examples
+   include out-of-memory errors (`OutOfMemoryError`) and stack overflow
    errors (`StackOverflowError`). Errors are typically ignored in code because
    you can rarely do anything about an error. Other examples include
-   `ThreadDeath`, `IOError`, and `VirtualMachineError`.
+   `IOError` and `VirtualMachineError`. (`ThreadDeath` is also an error, but it
+   has been deprecated for removal since Java 20.)
 
 There are lots of further subclasses of `Exception`, such as `RuntimeException`,
 `IOException`, `SQLException`, and many more.
@@ -68,14 +72,30 @@ There are lots of further subclasses of `Exception`, such as `RuntimeException`,
 `RuntimeException` is a special type of exception, because it is not checked by
 the compiler. These are also known as *unchecked exceptions*. Other examples of
 unchecked exceptions include `ArithmeticException`,
-`ArrayIndexOutOfBoundsException`, and `NullPointerException`. It is up to the
-developer to choose whether or not to handle these exceptions – but, as a
-general rule, it is best practice to do so.
+`ArrayIndexOutOfBoundsException`, and `NullPointerException`. `Error` and its
+subclasses are unchecked, too.
 
-All other types of `Exception` are checked by the compiler. These are known as
-*checked exceptions*. Methods that may throw checked exceptions MUST declare
-them in the method signature using the `throws` keyword, and consuming code MUST
-catch or rethrow them. Examples include `IOException`, `SQLException`, and
+Unchecked exceptions often indicate programming errors, so don't routinely catch
+them. Fix the cause instead. For example, check that a value is not `null`
+before using it. Catch an exception, whether checked or unchecked, only where
+you can do something useful:
+
+* *Recover.* For example, catch `NumberFormatException` to ask the user to
+  re-enter an invalid number.
+
+* *Add context.* Throw a new exception with more detail, and pass it the
+  original exception as its cause.
+
+* *Handle it at an application boundary.* For example, a web server can log an
+  unexpected exception, return an error response, and carry on handling other
+  requests.
+
+All other exceptions are checked by the compiler. These are known as *checked
+exceptions*. They are `Throwable` and all its subclasses, except
+`RuntimeException`, `Error`, and their subclasses. So, a custom class that
+directly extends `Throwable` is checked, too. If code in a method can throw a
+checked exception, the method MUST either catch it or declare it using the
+`throws` keyword. Examples include `IOException`, `SQLException`, and
 `ClassNotFoundException`.
 
 == The `throw` and `throws` keywords
@@ -93,12 +113,17 @@ The `throws` keyword is used to define the types of exceptions that a method may
 throw (rather than the method handling those exceptions itself). This is
 sometimes called "ducking the exception", because the method is not handling the
 exception itself but is instead passing it on to the calling code to handle. The
-exception will propagate up the call stack until it is caught – else the program
-will terminate.
+exception will propagate up the call stack until it is caught. If it is never
+caught, the current thread ends.
 
-`throws` SHOULD be used when a method throws a checked exception that it does
-not handle itself. It is not necessary to use `throws` for unchecked exceptions
-(ie `RuntimeException` instances).
+`throws` MUST be used when a method can throw a checked exception that it does
+not catch itself. It is not necessary to use `throws` for unchecked exceptions
+(ie. instances of `RuntimeException`, `Error`, or their subclasses).
+
+The following example loads a MySQL driver class by name. It throws a
+`ClassNotFoundException` if the driver isn't on the classpath. This is only to
+demonstrate a checked exception. JDBC drivers such as this one normally load
+automatically, so you don't need to call `Class.forName()`.
 
 [source,java]
 ----
@@ -118,14 +143,16 @@ public class Main {
 
 class A {
   public void fn() throws ClassNotFoundException {
-    Class.forName("com.mysql.jdbc.Driver");
+    Class.forName("com.mysql.cj.jdbc.Driver");
   }
 }
 ----
 
-Note, you could also do the following, but this is never recommended for `main`
-methods, because those are called by the JVM and therefore the exception will
-never be handled and the program will not, therefore, fail gracefully.
+The `main` method can declare `throws`, too. By default, if an exception isn't
+caught, its stack trace is printed and the main thread ends. This is fine for
+small tools. Larger applications usually need to handle failures more
+gracefully, eg. by logging the exception and showing a helpful message. (This
+example uses class `A` from above.)
 
 [source,java]
 ----

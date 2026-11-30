@@ -11,10 +11,10 @@ Java's eight primitive data types are:
 * `char`
 * `boolean`
 
-These are also known as *literals*, as they represent fixed (constant) values
-that are assigned to variables in the code. Using literals simplifies the code
-and make it more readable. Literals are constants and cannot be changed during
-program execution once defined.
+A *literal* is the source code representation of a fixed value, such as `127`,
+`5.6`, `'k'`, or `true`. Literals can represent values of primitive types,
+strings, and `null`. In the following example, literals are assigned to
+variables of each primitive type.
 
 [source,java]
 ----
@@ -39,7 +39,7 @@ double num3 = 5.6;
 /* char, 2 bytes, stores a single character/letter or ASCII/Unicode value. */
 char c = 'k';
 
-/* boolean, 1 bit, stores true or false values. */
+/* boolean, no specified storage size, stores true or false values. */
 boolean b = true;
 ----
 
@@ -87,12 +87,13 @@ There are some restrictions on the use of underscores:
   literal.
 * Cannot place an underscore adjacent to F or L suffixes.
 
-For very big numbers – bigger than the range of long – you can use the epsilon
-notation (e):
+For numbers outside the range of `long`, you can use exponent notation (`e`),
+which means "times 10 to the power of". The result is a `double`, not an
+integer, so it may not be exact.
 
 [source,java]
 ----
-double bigNumber = 12e10;
+double bigNumber = 12e20;
 ----
 
 The `++` and `--` operators increment and decrement by 1 respectively. This can
@@ -148,8 +149,14 @@ also represent special characters using escape sequences.
 ----
 char letter = 'a';
 char symbol = '$';
-char unicodeChar = '\u000d'; // Unicode representation
+char unicodeChar = '\u0041'; // Unicode escape for 'A'
+char carriageReturn = '\r'; // Escape sequence
 ----
+
+Unicode escapes are translated before the rest of the code is parsed. So, don't
+use them for line breaks. The escape for a carriage return (`000d`) becomes a
+real line break inside the quotes, which is a compile error. Use `'\r'` or
+`'\n'` instead.
 
 == String literals
 

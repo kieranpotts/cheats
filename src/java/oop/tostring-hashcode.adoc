@@ -1,8 +1,8 @@
 = Java: toString() and hashCode()
 
 The `toString()` method is used to get a string representation of an object. The
-default implementation of the `toString()` method returns the class name and the
-hash code of the object.
+default implementation of the `toString()` method returns the class name, an `@`
+sign, and the object's hash code in hexadecimal.
 
 [source,java]
 ----
@@ -13,10 +13,11 @@ System.out.println(obj); // "java.lang.Object@15db9742"
 System.out.println(obj.toString()); // "java.lang.Object@15db9742"
 ----
 
-The `hashCode()` method is used to get the hash code of an object. The default
-implementation of the `hashCode()` method returns a unique integer value
-(hexadecimal format) for each object. The hash is based on the values of the
-object.
+The `hashCode()` method is used to get the hash code of an object, which is an
+`int`. Hash-based collections such as `HashMap` and `HashSet` use it to find
+objects efficiently. The default implementation is not based on the values of
+the object's fields. It returns different values for different objects as far as
+is practical, but they are not guaranteed to be unique.
 
 [source,java]
 ----
@@ -70,12 +71,17 @@ boolean result = laptop1.equals(laptop2);
 System.out.println(result); // false
 ----
 
-To fix this, we also need to override the `equals()` method. Internally, the
-`equals()` method uses the `hashCode()` method to compare if two objects
-encapsulate the same data (since the hashcode is based on the values of the
-object). Therefore, if we implement a custom `hashCode()` method, we should also
-override the default logic for `equals()` to maintain the contract between the
-two methods.
+To fix this, we also need to override the `equals()` method. The default
+implementation does not call `hashCode()` or compare fields. It returns `true`
+only if both references point to the same object, the same as `==`.
+
+The two methods have a contract:
+
+* Equal objects MUST have equal hash codes. So, if you override `equals()`, you
+  MUST also override `hashCode()`, and both SHOULD use the same fields.
+
+* Objects with equal hash codes are not necessarily equal. Different objects can
+  have the same hash code, which is known as a *collision*.
 
 Here's the full implementation:
 

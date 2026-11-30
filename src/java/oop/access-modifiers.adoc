@@ -3,9 +3,17 @@
 In Java, access modifiers can be applied to classes and their members (ie. their
 attributes, methods, and constructors).
 
-For classes, there's only one access modifier: `public`. By default, without a
-modifier, a class is accessible only within its package. Adding the `public`
-modifier makes the class accessible from absolutely everywhere.
+For top-level classes, there's only one access modifier: `public`. By default,
+without a modifier, a top-level class is accessible only within its package.
+Adding the `public` modifier makes the class accessible from other packages,
+too. Nested classes are members of another class, so they can use any of the
+access modifiers for members, described below.
+
+NOTE: Since Java 9, code can be organized into modules. For code in one module
+to access a `public` type in another, the type's package MUST be exported to the
+first module, and the first module MUST read the other module (usually by
+declaring `requires`). Below, "everywhere" and "anywhere" are subject to these
+rules.
 
 Class members have three access modifiers: `private`, `protected`, and `public`.
 The default behavior is that members (without modifiers) are quasi-public, in
@@ -21,7 +29,8 @@ member, as follows:
   default behavior), and in addition they can be accessed from any subclass –
   including subclasses defined in other packages.
 
-* `public` members can be accessed from absolutely everywhere.
+* `public` members can be accessed from everywhere that their class can be
+  accessed.
 
 The following table summarizes the access levels for class members (the default
 and `public` options are also relevant for classes themselves):

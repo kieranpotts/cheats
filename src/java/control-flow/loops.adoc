@@ -1,5 +1,21 @@
 = Java: Loops
 
+The following is an endless loop. Any code placed directly after it would be
+unreachable, which is a compile error.
+
+[source,java]
+----
+public class EndlessLoopInJava {
+  public static void main(String[] args) {
+    while (true) {
+      System.out.println("Hello");
+    }
+  }
+}
+----
+
+Loops normally have a condition that eventually becomes `false`:
+
 [source,java]
 ----
 public class LoopsInJava {
@@ -10,11 +26,6 @@ public class LoopsInJava {
     While loop
     ----------------------------------------------------------------------------
     */
-    
-    /* And endless loop! */
-    while (true) {
-      System.out.println("Hello");
-    }
 
     /* Prints "Hello" 5 times. */
     int i = 1;

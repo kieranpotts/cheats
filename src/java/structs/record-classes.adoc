@@ -72,7 +72,7 @@ Likewise, implementation of the `toString()` method is necessary for a full
 implementation (it is called by methods such as `System.out.println()` and
 `String.valueOf()`).
 
-Since Java 17, it is much, _much_ easier to create this kind of class using the
+Since Java 16, it is much, _much_ easier to create this kind of class using the
 `record` keyword. All you need to do is:
 
 [source,java]
@@ -103,20 +103,22 @@ record Person(String name, int age) {
 
 NOTE: This is called a *non-canonical constructor*, because it does not have the
 same parameters as the canonical constructor, which is defined on the `record`
-line. To implement a non-canonical constructor, it is REQUIRED that the
-canonical constructor be called from within it. This can be done using `this()`.
+line. A non-canonical constructor MUST start by calling another of the record's
+constructors, using `this()`. That doesn't have to be the canonical constructor,
+but the chain of calls always ends there.
 
 You might also want to build in some validation to the constructor. For example,
-you could check that `age` is a positive number. If it is not, you could throw
-an `IllegalArgumentException`. This is a good use case for a
+you could check that `age` is not negative, which still allows the default value
+of `0` used above. If it is negative, you could throw an
+`IllegalArgumentException`. This is a good use case for a
 *compact canonical constructor*. Instead of the following…
 
 [source,java]
 ----
 record Person(String name, int age) {
   public Person(String name, int age) {
-    if (id == 0)
-      throw new IllegalArgumentException("Age must be a positive number.");
+    if (age < 0)
+      throw new IllegalArgumentException("Age must not be negative.");
 
     this.name = name;
     this.age = age;
@@ -132,22 +134,32 @@ Java will handle the assignments for you.
 ----
 record Person(String name, int age) {
   public Person {
-    if (id == 0)
-      throw new IllegalArgumentException("Age must be a positive number.");
+    if (age < 0)
+      throw new IllegalArgumentException("Age must not be negative.");
   }
 }
 ----
 
-Records can be extended with any custom methods you need, and they can also
-implement interfaces. Implementation of the `Cloneable` interface, for example,
-is a common design pattern for immutable data objects in Java.
+You can add custom methods to records, and records can also implement
+interfaces. In the following example, people are ordered by age, then by name.
+Comparing both fields means that `compareTo()` returns 0 only for people that
+are equal, so it is consistent with `equals()`.
 
 [source,java]
 ----
-record Person(String name, int age) implements Cloneable {
+import java.util.Comparator;
+
+record Person(String name, int age) implements Comparable<Person> {
+  private static final Comparator<Person> ORDER =
+    Comparator.comparingInt(Person::age).thenComparing(Person::name);
+
+  public boolean isAdult() {
+    return age >= 18;
+  }
+
   @Override
-  public Person clone() {
-    return new Person(name, age);
+  public int compareTo(Person other) {
+    return ORDER.compare(this, other);
   }
 }
 ----

@@ -6,22 +6,41 @@ that maps unique keys (rather than indexes) to values.
 In Java, `Map` is an interface that is part of the Collection API (though it
 does not extend the `Collection` interface itself).
 
-There are two main implementations of the `Map` interface: `HashMap` and
-`Hashtable`. They behave almost identically. The main difference is that
-`Hashtable`s are synchronized, which means they are thread-safe.
+`HashMap` is the most commonly used implementation of the `Map` interface. It
+allows one `null` key and any number of `null` values. It is not synchronized,
+so it is not safe to modify from multiple threads without extra coordination.
+
+For concurrent access, use `ConcurrentHashMap`. It does not allow `null` keys or
+values.
+
+[source,java]
+----
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class ConcurrentMapsInJava {
+  public static void main(String[] args) {
+    Map<String, Integer> students = new ConcurrentHashMap<>();
+    students.put("Alice", 56);
+  }
+}
+----
+
+NOTE: `Hashtable` is a legacy class. Its methods are synchronized and, unlike
+`HashMap`, it does not allow `null` keys or values. Use `HashMap` instead if you
+don't need thread safety, or `ConcurrentHashMap` if you do.
+
+The following example uses a `HashMap`:
 
 [source,java]
 ----
 import java.util.HashMap;
-import java.util.Hashtable;
 import java.util.Map;
 
 public class MapsInJava {
   public static void main(String[] args) {
 
     Map<String, Integer> students = new HashMap<>();
-    /* Or: */
-    Map<String, Integer> students = new Hashtable<>();
 
     students.put("Alice", 56);
     students.put("Bob", 87);

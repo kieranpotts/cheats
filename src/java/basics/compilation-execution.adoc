@@ -7,24 +7,27 @@ To run a Java program, there are two steps:
 
 [source,sh]
 ----
-# Produces an artifact named <filename>.class
-javac <filename>.java
+# Compiles the source file, and produces a separate .class file for each class
+# declared in it, eg. <ClassName>.class.
+javac <ClassName>.java
 
-# Runs <filename>.class in the JVM.
-java <filename>
+# Runs the main method of the class in the JVM.
+java <ClassName>
 ----
 
-The above commands will typically be run on an application's root class file,
-which contains the `main` method that accepts an array of `String` input
-arguments from the command line.
+When running compiled code, the `java` command takes the name of a class, not
+the name of a file, so don't include the `.class` extension. If the class is in
+a package, use its full name, eg. `java com.example.Main`. The class MUST have a
+`main` method, which accepts an array of `String` input arguments from the
+command line.
 
-Alternatively, you can run the `java` program directly on a `*.java` file. This
-will compile and run the file in one step. This is useful for quick tests or
-small scripts. It does not produce a built artifact and it works only when there
-is a single file to compile and execute. This is intended only for use in
-development.
+Alternatively, since Java 11, you can run the `java` program directly on a
+`*.java` file. This will compile and run the file in one step. This is useful
+for quick tests or small scripts. It does not produce a built artifact and it
+works only when there is a single file to compile and execute. This is intended
+only for use in development.
 
-[source,java]
+[source,sh]
 ----
 java <filename>.java
 ----
