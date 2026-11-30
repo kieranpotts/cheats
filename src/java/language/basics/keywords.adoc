@@ -149,7 +149,7 @@ Each read or write of a `volatile` field is atomic, including for `long` and
 `double`. But `count++` is a read followed by a write, so it isn't atomic. Two
 threads could read the same value, and one of the updates would be lost. Use a
 class such as `AtomicInteger`, or a lock. See
-xref:../concurrency/threads.adoc[Threads].
+xref:../../apis/concurrency/threads.adoc[Threads].
 
 `volatile` applies to the field, not to the object or array that it refers to.
 For example, the elements of a `volatile` array aren't volatile.
@@ -192,7 +192,7 @@ gives a warning if you do.
 
 == Keywords covered elsewhere
 
-* `synchronized`: see xref:../concurrency/threads.adoc[Threads]
+* `synchronized`: see xref:../../apis/concurrency/threads.adoc[Threads]
 * `final`: see xref:../oop/final.adoc[Final]
 * `instanceof`: see
   xref:../pattern-matching/instanceof.adoc[Pattern matching for instanceof]

@@ -10,100 +10,127 @@ became final, or in which an API was added. It is not the version in which the
 feature was first previewed.
 ====
 
-== Basics
+== Language
 
-* link:./basics/platform.adoc[Overview of the Java platform]
-* link:./basics/compilation-execution.adoc[Compilation and execution]
-* link:./basics/jshell.adoc[JShell] (9)
-* link:./basics/packages-namespaces.adoc[Packages and namespaces]
-* link:./basics/importing-packages.adoc[Importing packages]
-* link:./basics/modules.adoc[Modules] (9)
-* link:./basics/scope-names.adoc[Scope and names]
-* link:./basics/comments-javadoc.adoc[Comments and Javadoc]
-* link:./basics/keywords.adoc[Other keywords]
+This section covers the core Java language: its syntax, type system,
+object-oriented and functional features, and error handling. It also covers the
+basics of the Java platform, and how to compile and run Java programs.
 
-== Types
+=== Basics
 
-* link:./types/variables.adoc[Variables]
-* link:./types/primitives.adoc[Primitive data types]
-* link:./types/strings.adoc[Strings]
-* link:./types/text-blocks.adoc[Text blocks] (15)
-* link:./types/arrays.adoc[Arrays]
-* link:./types/wrapper-classes.adoc[Wrapper classes]
-* link:./types/generics.adoc[Generics] (5)
-* link:./types/type-inference.adoc[Type inference]
-* link:./types/type-conversion-and-casting.adoc[Type conversion and casting]
+* link:./language/basics/platform.adoc[Overview of the Java platform]
+* link:./language/basics/compilation-execution.adoc[Compilation and execution]
+* link:./language/basics/jshell.adoc[JShell] (9)
+* link:./language/basics/packages-namespaces.adoc[Packages and namespaces]
+* link:./language/basics/importing-packages.adoc[Importing packages]
+* link:./language/basics/modules.adoc[Modules] (9)
+* link:./language/basics/scope-names.adoc[Scope and names]
+* link:./language/basics/comments-javadoc.adoc[Comments and Javadoc]
+* link:./language/basics/keywords.adoc[Other keywords]
 
-== Object-oriented programming
+=== Types
 
-* link:./oop/classes.adoc[Classes]
-* link:./oop/constructors.adoc[Constructors]
-* link:./oop/initialization.adoc[Initialization]
-* link:./oop/methods.adoc[Methods]
-* link:./oop/inheritance.adoc[Inheritance]
-* link:./oop/abstract-classes.adoc[Abstract classes]
-* link:./oop/method-overriding.adoc[Method overriding]
-* link:./oop/final.adoc[Final]
-* link:./oop/sealed-classes.adoc[Sealed classes] (17)
-* link:./oop/access-modifiers.adoc[Access modifiers]
-* link:./oop/encapsulation.adoc[Encapsulation]
-* link:./oop/upcasting-downcasting.adoc[Upcasting and downcasting]
-* link:./oop/polymorphism.adoc[Polymorphism]
-* link:./oop/anonymous-objects.adoc[Anonymous objects]
-* link:./oop/inner-classes.adoc[Inner classes]
-* link:./oop/interfaces.adoc[Interfaces]
-* link:./oop/super.adoc[super()]
-* link:./oop/tostring-hashcode.adoc[toString() and hashCode()]
-* link:./oop/object-equality.adoc[Object equality]
+* link:./language/types/variables.adoc[Variables]
+* link:./language/types/primitives.adoc[Primitive data types]
+* link:./language/types/strings.adoc[Strings]
+* link:./language/types/text-blocks.adoc[Text blocks] (15)
+* link:./language/types/arrays.adoc[Arrays]
+* link:./language/types/wrapper-classes.adoc[Wrapper classes]
+* link:./language/types/generics.adoc[Generics] (5)
+* link:./language/types/type-inference.adoc[Type inference]
+* link:./language/types/type-conversion-and-casting.adoc[Type conversion and casting]
 
-== Functional programming
+=== Object-oriented programming
 
-* link:./functional/functional-interfaces.adoc[Functional interfaces]
-* link:./functional/lambda-expressions.adoc[Lambda expressions] (8)
-* link:./functional/method-references.adoc[Method references] (8)
+* link:./language/oop/classes.adoc[Classes]
+* link:./language/oop/constructors.adoc[Constructors]
+* link:./language/oop/initialization.adoc[Initialization]
+* link:./language/oop/methods.adoc[Methods]
+* link:./language/oop/inheritance.adoc[Inheritance]
+* link:./language/oop/abstract-classes.adoc[Abstract classes]
+* link:./language/oop/method-overriding.adoc[Method overriding]
+* link:./language/oop/final.adoc[Final]
+* link:./language/oop/sealed-classes.adoc[Sealed classes] (17)
+* link:./language/oop/access-modifiers.adoc[Access modifiers]
+* link:./language/oop/encapsulation.adoc[Encapsulation]
+* link:./language/oop/upcasting-downcasting.adoc[Upcasting and downcasting]
+* link:./language/oop/polymorphism.adoc[Polymorphism]
+* link:./language/oop/anonymous-objects.adoc[Anonymous objects]
+* link:./language/oop/inner-classes.adoc[Inner classes]
+* link:./language/oop/interfaces.adoc[Interfaces]
+* link:./language/oop/super.adoc[super()]
+* link:./language/oop/tostring-hashcode.adoc[toString() and hashCode()]
+* link:./language/oop/object-equality.adoc[Object equality]
 
-== Annotations
+=== Functional programming
 
-* link:./annotations/annotations.adoc[Annotations]
+* link:./language/functional/functional-interfaces.adoc[Functional interfaces]
+* link:./language/functional/lambda-expressions.adoc[Lambda expressions] (8)
+* link:./language/functional/method-references.adoc[Method references] (8)
 
-== Data structures
+=== Annotations
 
-* link:./structs/record-classes.adoc[Record classes] (16)
-* link:./structs/maps.adoc[Maps]
-* link:./structs/enums.adoc[Enums]
-* link:./structs/collection.adoc[Collection API]
-* link:./structs/stream.adoc[Stream API] (8)
+* link:./language/annotations/annotations.adoc[Annotations]
 
-== Operators
+=== Data structures
 
-* link:./operators/logical.adoc[Logical operators]
-* link:./operators/relational.adoc[Relational operators]
-* link:./operators/arithmetic.adoc[Arithmetic operators]
-* link:./operators/assignment.adoc[Assignment operators]
-* link:./operators/bitwise.adoc[Bitwise and shift operators]
-* link:./operators/string-concatenation.adoc[String concatenation]
-* link:./operators/precedence.adoc[Operator precedence and evaluation order]
+* link:./language/structs/record-classes.adoc[Record classes] (16)
+* link:./language/structs/enums.adoc[Enums]
 
-== Control flow structures
+=== Operators
 
-* link:./control-flow/conditionals.adoc[Conditionals]
-* link:./control-flow/loops.adoc[Loops]
+* link:./language/operators/logical.adoc[Logical operators]
+* link:./language/operators/relational.adoc[Relational operators]
+* link:./language/operators/arithmetic.adoc[Arithmetic operators]
+* link:./language/operators/assignment.adoc[Assignment operators]
+* link:./language/operators/bitwise.adoc[Bitwise and shift operators]
+* link:./language/operators/string-concatenation.adoc[String concatenation]
+* link:./language/operators/precedence.adoc[Operator precedence and evaluation order]
 
-== Pattern matching
+=== Control flow structures
 
-* link:./pattern-matching/instanceof.adoc[Pattern matching for instanceof] (16)
-* link:./pattern-matching/record-patterns.adoc[Record patterns] (21)
-* link:./pattern-matching/switch.adoc[Pattern matching for switch] (21)
+* link:./language/control-flow/conditionals.adoc[Conditionals]
+* link:./language/control-flow/loops.adoc[Loops]
 
-== Error handling
+=== Pattern matching
 
-* link:./errors/exceptions.adoc[Exceptions]
-* link:./errors/try-finally.adoc[Try/Finally]
+* link:./language/pattern-matching/instanceof.adoc[Pattern matching for instanceof] (16)
+* link:./language/pattern-matching/record-patterns.adoc[Record patterns] (21)
+* link:./language/pattern-matching/switch.adoc[Pattern matching for switch] (21)
 
-== Concurrency
+=== Error handling
 
-* link:./concurrency/threads.adoc[Threads]
+* link:./language/errors/exceptions.adoc[Exceptions]
+* link:./language/errors/try-finally.adoc[Try/Finally]
 
-== User input and output
+== APIs
 
-* link:./io/console-input.adoc[Console input]
+This section covers the standard APIs that come with the JDK, such as those for
+collections, streams, concurrency, and input and output. They can be used
+without installing any third-party libraries.
+
+=== Data structures
+
+* link:./apis/structs/maps.adoc[Maps]
+* link:./apis/structs/collection.adoc[Collection API]
+* link:./apis/structs/stream.adoc[Stream API] (8)
+
+=== Concurrency
+
+* link:./apis/concurrency/threads.adoc[Threads]
+
+=== User input and output
+
+* link:./apis/io/console-input.adoc[Console input]
+
+== Tools
+
+This section will cover tools for building, packaging, and running Java
+applications. These include tools that come with the JDK, such as `jar` and
+`jlink`, and third-party build tools, such as Maven.
+
+== Frameworks and libraries
+
+This section will cover third-party frameworks and libraries for building Java
+applications, such as Spring. Unlike the standard APIs, these aren't part of the
+JDK and are usually added to a project as dependencies.
