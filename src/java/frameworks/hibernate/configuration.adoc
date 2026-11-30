@@ -1,0 +1,224 @@
+= Hibernate: Configuration
+
+To start Hibernate, you need to tell it how to connect to the database, and
+which classes are entities. You can do this in Java or in `persistence.xml`. In
+Spring Boot, use the application's configuration instead.
+
+== Java
+
+`HibernatePersistenceConfiguration` (Hibernate 7) has methods for common
+settings. Use `property()` for anything else. The names of the settings are
+constants in `AvailableSettings`.
+
+[source,java]
+----
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+
+@Entity
+class Product {
+  @Id
+  Long id;
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Product.class) // List all the entities.
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "") // Only for this example.
+        .property(AvailableSettings.STATEMENT_BATCH_SIZE, 50)
+        .createEntityManagerFactory()
+    ) {
+      System.out.println(factory.isOpen()); // true
+    }
+  }
+}
+----
+
+JPA's own version of this class is `PersistenceConfiguration` (JPA 3.2).
+
+== persistence.xml
+
+A *persistence unit* is a named group of entities and settings. Put the file in
+`src/main/resources/META-INF`.
+
+.persistence.xml
+[source,xml]
+----
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence
+      https://jakarta.ee/xml/ns/persistence/persistence_3_2.xsd"
+    version="3.2">
+  <persistence-unit name="shop" transaction-type="RESOURCE_LOCAL">
+    <class>com.example.Product</class>
+    <properties>
+      <property name="jakarta.persistence.jdbc.url"
+          value="jdbc:h2:mem:shop"/>
+      <property name="hibernate.jdbc.batch_size" value="50"/>
+    </properties>
+  </persistence-unit>
+</persistence>
+----
+
+Pass the name of the persistence unit to `createEntityManagerFactory()`. You can
+also pass settings, which replace any in the file. Use this for usernames and
+passwords, so that they aren't in your source code.
+
+[source,java]
+----
+Map<String, String> settings = Map.of(
+  "jakarta.persistence.jdbc.user", System.getenv("DB_USER"),
+  "jakarta.persistence.jdbc.password", System.getenv("DB_PASSWORD")
+);
+
+EntityManagerFactory factory =
+  Persistence.createEntityManagerFactory("shop", settings);
+----
+
+== Common settings
+
+[cols="1,2"]
+|===
+| Setting | Use
+
+| `jakarta.persistence.jdbc.url`
+| The JDBC URL.
+
+| `hibernate.hbm2ddl.auto`
+| What to do with the schema at startup. See <<schemas,Schemas>>.
+
+| `hibernate.jdbc.batch_size`
+| The maximum number of statements to send in one batch. See link:./performance.adoc[Performance].
+
+| `hibernate.default_batch_fetch_size`
+| How many lazy associations to load at once. See link:./fetching.adoc[Fetching].
+
+| `hibernate.jdbc.time_zone`
+| The time zone to use when sending dates and times to the database, eg. `UTC`. The default is the JVM's time zone.
+
+| `hibernate.query.fail_on_pagination_over_collection_fetch`
+| If `true`, throws an exception instead of paginating in memory. See link:./fetching.adoc[Fetching].
+
+| `hibernate.generate_statistics`
+| If `true`, counts queries, cache hits, and more.
+|===
+
+You don't usually need to set `hibernate.dialect`. A *dialect* tells Hibernate
+which SQL the database supports. Hibernate chooses one when it connects.
+
+== Connection pools
+
+Hibernate's built-in connection pool isn't for production. Use a pool such as
+HikariCP instead. Add the `hibernate-hikaricp` module, and then set at least one
+`hibernate.hikari` property.
+
+[source,properties]
+----
+hibernate.hikari.maximumPoolSize=10
+hibernate.hikari.connectionTimeout=5000
+----
+
+If you already have a `DataSource`, pass it as the
+`jakarta.persistence.nonJtaDataSource` setting. Spring Boot does this for you.
+
+[#schemas]
+== Schemas
+
+Hibernate can create tables from your entities. `hibernate.hbm2ddl.auto` can
+have these values.
+
+[cols="1,3"]
+|===
+| Value | Result
+
+| `none`
+| Does nothing. This is the default.
+
+| `validate`
+| Checks that the tables and columns exist, and have the right types. If they don't, startup fails.
+
+| `update`
+| Adds missing tables and columns. It doesn't rename or remove columns.
+
+| `create`
+| Drops the tables, and creates them again.
+
+| `create-drop`
+| The same as `create`, but also drops the tables when the `SessionFactory` closes.
+|===
+
+[WARNING]
+====
+`create` and `create-drop` delete your data. Use them only with temporary
+databases.
+====
+
+In production, use `validate` or `none`. Change the schema using a migration
+tool, such as Flyway or Liquibase, so that the changes can be reviewed and
+tested. Don't use `update` in production, because its changes aren't reviewed,
+and it can't make all the changes that you might need.
+
+In tests, you can use `factory.getSchemaManager()`. For example, `truncate()`
+deletes the data from all the mapped tables.
+
+== Logging SQL
+
+To see the generated SQL, set the levels of these loggers.
+
+[cols="1,1,2"]
+|===
+| Logger | Level | Result
+
+| `org.hibernate.SQL`
+| `DEBUG`
+| Logs SQL statements.
+
+| `org.hibernate.orm.jdbc.bind`
+| `TRACE`
+| Logs parameter values. They can include private data, so don't use this in production.
+|===
+
+Use these settings to make the SQL easier to read.
+
+* `hibernate.format_sql` adds line breaks.
+
+* `hibernate.highlight_sql` adds colors.
+
+* `hibernate.use_sql_comments` adds comments, eg. with the original query.
+
+`hibernate.show_sql` also shows the SQL, but prints it directly to the console.
+Prefer loggers, because you can control where the messages go.
+
+== Spring Boot
+
+Spring Boot finds your entities, and creates the `EntityManagerFactory`. To pass
+other settings to Hibernate, add `spring.jpa.properties` before their names.
+
+.application.properties
+[source,properties]
+----
+spring.datasource.url=jdbc:postgresql://localhost:5432/shop
+spring.datasource.username=${DB_USER}
+spring.datasource.password=${DB_PASSWORD}
+
+spring.jpa.hibernate.ddl-auto=validate
+spring.jpa.open-in-view=false
+spring.jpa.properties.hibernate.jdbc.batch_size=50
+
+logging.level.org.hibernate.SQL=debug
+----
+
+* `spring.jpa.hibernate.ddl-auto` sets `hibernate.hbm2ddl.auto`. The default is
+  `create-drop` if you use an embedded database without Flyway or Liquibase.
+  Otherwise, it's `none`.
+
+* `spring.jpa.open-in-view` is `true` by default. It keeps the session open
+  until the end of each web request. This hides lazy loading problems, and can
+  keep a database connection in use for longer. Set it to `false`, and load the
+  data that you need in the service layer.

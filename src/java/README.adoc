@@ -214,6 +214,18 @@ This section covers third-party frameworks and libraries for building Java
 applications. Unlike the standard APIs, these aren't part of the JDK and are
 usually added to a project as dependencies.
 
+=== Hibernate
+
+* link:./frameworks/hibernate/overview.adoc[Overview]
+* link:./frameworks/hibernate/configuration.adoc[Configuration]
+* link:./frameworks/hibernate/entities.adoc[Entities]
+* link:./frameworks/hibernate/relationships.adoc[Relationships]
+* link:./frameworks/hibernate/sessions.adoc[Sessions and entity states]
+* link:./frameworks/hibernate/queries.adoc[Queries]
+* link:./frameworks/hibernate/fetching.adoc[Fetching]
+* link:./frameworks/hibernate/transactions.adoc[Transactions and locking]
+* link:./frameworks/hibernate/performance.adoc[Performance]
+
 === Spring Framework and Spring Boot
 
 * link:./frameworks/spring/annotations.adoc[Annotations]

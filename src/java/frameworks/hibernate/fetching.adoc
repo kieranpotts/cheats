@@ -1,0 +1,209 @@
+= Hibernate: Fetching
+
+*Fetching* means loading associated entities from the database. There are two
+fetch types.
+
+* `LAZY` loads the association when you first use it.
+
+* `EAGER` always loads it with the entity.
+
+Use `LAZY` for every association. Then, for each query, fetch only the
+associations that you need. You can't make an `EAGER` association lazy for a
+single HQL query. If the query doesn't join it, Hibernate loads it using extra
+queries.
+
+== Lazy loading
+
+For a lazy `@ManyToOne` or `@OneToOne`, Hibernate uses a proxy. For a lazy
+collection, it uses its own collection type. Both load the data when you first
+use them, but only while the session is open. Getting the ID from a proxy
+usually doesn't load it.
+
+If the session is closed, Hibernate throws a `LazyInitializationException`. To
+fix this, fetch the association while the session is open, or use a projection.
+See link:./queries.adoc[Queries]. Avoid these workarounds.
+
+* Don't change the association to `EAGER`. It then affects every query.
+
+* Don't set `hibernate.enable_lazy_load_no_trans`. It opens a new session each
+  time, so it can cause many queries. They can also see different data, because
+  they aren't in the same transaction.
+
+* Don't keep the session open while you create a web page or JSON, as Spring
+  Boot's `spring.jpa.open-in-view` does. It can hide extra queries.
+
+Don't convert entities directly to JSON, either. It can cause lazy loading or
+infinite loops, and can include private data. Use separate classes, such as
+records.
+
+== N+1 queries
+
+Suppose that you load 3 authors with one query. If you then use each author's
+books, Hibernate runs 3 more queries. For 1,000 authors, it would run 1,001
+queries. This is called the *N+1 problem*, and is a common cause of slow
+programs.
+
+There are several ways to prevent it.
+
+* *Join fetch.* Add `join fetch` to the query. This loads everything with one
+  SQL query.
+
+* *Entity graph.* List the associations to fetch, separately from the query.
+  This is useful if you need different associations for the same query.
+
+* *Batch fetching.* Load the associations for several entities at once. Set
+  `hibernate.default_batch_fetch_size`, or add Hibernate's `@BatchSize` to an
+  association. This still uses lazy loading, but with fewer queries.
+
+* *Subselect fetching.* Add Hibernate's `@Fetch(FetchMode.SUBSELECT)` to a
+  collection. When you use one collection, Hibernate loads it for all the
+  entities from the original query.
+
+* *Projection.* Select only the values that you need, without loading entities.
+
+This example counts the SQL statements for the first three.
+
+[source,java]
+----
+import jakarta.persistence.Entity;
+import jakarta.persistence.EntityGraph;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.graph.GraphSemantic;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+@Entity
+class Author {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  @OneToMany(mappedBy = "author")
+  private Set<Book> books = new HashSet<>();
+
+  Set<Book> getBooks() { return books; }
+}
+
+@Entity
+class Book {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  private Author author;
+
+  protected Book() {}
+
+  Book(Author author) { this.author = author; }
+}
+
+class Demo {
+  static void count(
+      SessionFactory factory, String name,
+      Function<Session, List<Author>> query) {
+    factory.getStatistics().clear();
+    factory.inTransaction(session -> {
+      for (Author author : query.apply(session)) {
+        author.getBooks().size(); // Loads the books, if they aren't loaded.
+      }
+    });
+    System.out.println(
+      name + ": " + factory.getStatistics().getPrepareStatementCount()
+    );
+  }
+
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Author.class, Book.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "")
+        .schemaToolingAction(Action.CREATE_DROP)
+        .collectStatistics(true)
+        .createEntityManagerFactory()
+    ) {
+      factory.inTransaction(session -> {
+        for (int i = 0; i < 3; i++) {
+          Author author = new Author();
+          session.persist(author);
+          session.persist(new Book(author));
+          session.persist(new Book(author));
+        }
+      });
+
+      count(factory, "Lazy", session ->
+        session.createSelectionQuery("from Author", Author.class)
+          .getResultList()
+      );
+      // "Lazy: 4"
+
+      count(factory, "Join fetch", session ->
+        session.createSelectionQuery(
+            "from Author a left join fetch a.books", Author.class)
+          .getResultList()
+      );
+      // "Join fetch: 1"
+
+      count(factory, "Entity graph", session -> {
+        EntityGraph<Author> graph = session.createEntityGraph(Author.class);
+        graph.addAttributeNodes("books");
+        return session.createSelectionQuery("from Author", Author.class)
+          .setEntityGraph(graph, GraphSemantic.LOAD)
+          .getResultList();
+      });
+      // "Entity graph: 1"
+
+      count(factory, "Batch", session -> {
+        session.setFetchBatchSize(10);
+        return session.createSelectionQuery("from Author", Author.class)
+          .getResultList();
+      });
+      // "Batch: 2"
+    }
+  }
+}
+----
+
+Use `left join fetch` to include authors who have no books. `join fetch` leaves
+them out. Since Hibernate 6, you don't need `distinct` to remove duplicate
+entities.
+
+In tests, you can check the number of SQL statements in the same way, so that
+you notice if it increases.
+
+== Fetching collections
+
+* Don't fetch several collections with joins in the same query. The database
+  returns every combination of their rows. For example, 100 books and 50 awards
+  for the same author return 5,000 rows. If the collections are unordered
+  ``List``s, Hibernate throws a `MultipleBagFetchException`. Changing them to
+  ``Set``s removes the exception, but the query still returns too many rows. Use
+  a separate query or batch fetching for the other collections.
+
+* Don't use `join fetch` for a collection with `setMaxResults()` or
+  `setFirstResult()`. Hibernate loads all the rows, and then paginates them in
+  memory. By default, it only logs a warning. To throw an exception instead, set
+  `hibernate.query.fail_on_pagination_over_collection_fetch` to `true`.
+
+* To paginate entities and fetch a collection, use two queries. First, get a
+  page of IDs. Then, fetch the entities that have those IDs, and sort them
+  again. You can also paginate the entities, and use batch fetching for the
+  collection.
+
+* Don't add conditions to a collection that's been fetched. For example, if you
+  fetch only some of an author's books, the collection looks complete, but
+  isn't. Changes to it could then be saved by mistake.
+
+It's fine to use `join fetch` for `@ManyToOne` and `@OneToOne` associations when
+you paginate, because they don't add rows.

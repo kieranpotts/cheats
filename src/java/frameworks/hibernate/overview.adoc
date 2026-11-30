@@ -1,0 +1,248 @@
+= Hibernate: Overview
+
+Hibernate ORM is an object-relational mapping (ORM) library. It maps Java
+classes to database tables, loads rows as objects, and generates most of the
+SQL. It uses JDBC to connect to the database.
+
+These notes are for Hibernate 7.4, which needs Java 17 or later. It implements
+Jakarta Persistence 3.2. Older tutorials might not work with it. See
+<<changes-from-older-versions,Changes from older versions>>.
+
+== Hibernate and Jakarta Persistence
+
+*Jakarta Persistence* is a standard API for ORM. It was called the Java
+Persistence API, and it's still known as JPA. JPA is only a specification, so
+you need a library that implements it. Hibernate is one, and EclipseLink is
+another.
+
+Hibernate's main types extend the JPA ones, and add more features.
+
+[cols="1,1,2"]
+|===
+| Hibernate | JPA | Use
+
+| `SessionFactory`
+| `EntityManagerFactory`
+| Creates sessions. It's slow to create, but is thread-safe. Create one for each database when the program starts, and close it when the program exits.
+
+| `Session`
+| `EntityManager`
+| Loads and saves entities. It's quick to create, but isn't thread-safe. Use one for each unit of work, eg. a web request.
+
+| `Transaction`
+| `EntityTransaction`
+| Groups changes, so that they're all saved or all undone.
+
+| `SelectionQuery`, `MutationQuery`
+| `TypedQuery`, `Query`
+| Run queries.
+|===
+
+Mapping annotations, such as `@Entity`, are mostly from JPA, in the
+`jakarta.persistence` package. Hibernate's own are in
+`org.hibernate.annotations`. Prefer the JPA ones where both are available.
+
+If you have an `EntityManager`, eg. from Spring, use
+`entityManager.unwrap(Session.class)` to get the `Session`.
+
+== Dependencies
+
+You need Hibernate and a JDBC driver. The `hibernate-platform` bill of materials
+(BOM) keeps the versions of Hibernate's modules the same.
+
+.pom.xml
+[source,xml]
+----
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>org.hibernate.orm</groupId>
+      <artifactId>hibernate-platform</artifactId>
+      <version>7.4.17.Final</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependencies>
+  <dependency>
+    <groupId>org.hibernate.orm</groupId>
+    <artifactId>hibernate-core</artifactId>
+  </dependency>
+  <dependency>
+    <groupId>com.h2database</groupId>
+    <artifactId>h2</artifactId>
+    <version>2.3.232</version>
+    <scope>runtime</scope>
+  </dependency>
+</dependencies>
+----
+
+These modules are optional.
+
+[cols="1,2"]
+|===
+| Module | Use
+
+| `hibernate-hikaricp`
+| Uses HikariCP as the connection pool
+
+| `hibernate-processor`
+| Generates classes that help the compiler to check queries
+
+| `hibernate-jcache`
+| Connects the second-level cache to a JCache library
+
+| `hibernate-envers`
+| Keeps a history of changes to entities
+|===
+
+In Spring Boot, use `spring-boot-starter-data-jpa` instead. It includes
+Hibernate, HikariCP, and Spring Data JPA, and chooses compatible versions.
+
+== Example
+
+This example creates a table, saves an entity, changes it, and runs a query.
+
+[source,java]
+----
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+@Entity
+@Table(name = "products")
+class Product {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  @Column(nullable = false, length = 100)
+  private String name;
+
+  @Column(nullable = false, precision = 10, scale = 2)
+  private BigDecimal price;
+
+  protected Product() {} // Used by Hibernate.
+
+  Product(String name, BigDecimal price) {
+    this.name = name;
+    this.price = price;
+  }
+
+  Long getId() { return id; }
+  String getName() { return name; }
+  BigDecimal getPrice() { return price; }
+  void setPrice(BigDecimal price) { this.price = price; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Product.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "") // Only for this example.
+        .schemaToolingAction(Action.CREATE_DROP) // Only for tests.
+        .createEntityManagerFactory()
+    ) {
+      Long id = factory.fromTransaction(session -> {
+        Product product = new Product("Pen", new BigDecimal("1.50"));
+        session.persist(product);
+        return product.getId();
+      });
+
+      /* There's no need to save the change. Hibernate detects it. */
+      factory.inTransaction(session -> {
+        Product product = session.find(Product.class, id);
+        product.setPrice(new BigDecimal("2.00"));
+      });
+
+      List<Product> products = factory.fromTransaction(session ->
+        session.createSelectionQuery(
+            "from Product where price < :max order by name", Product.class)
+          .setParameter("max", new BigDecimal("10"))
+          .getResultList()
+      );
+      for (Product product : products) {
+        System.out.println(product.getName() + ": " + product.getPrice());
+      }
+      // "Pen: 2.00"
+    }
+  }
+}
+----
+
+== When to use it
+
+Hibernate works well for applications that load objects, change them, and save
+them again. It writes the repetitive SQL, detects changes, and supports many
+databases.
+
+It isn't always the best choice. Consider jOOQ, Jdbi, or JDBC if you mostly run
+reports, change many rows at once, or use SQL that's specific to one database.
+You can also use both, because Hibernate can run your own SQL.
+
+Hibernate doesn't replace knowing SQL. Check the SQL that it generates during
+development, because a small change in your code can have a big effect on it.
+
+[#changes-from-older-versions]
+== Changes from older versions
+
+* Since Hibernate 6, JPA's packages start with `jakarta.persistence`, not
+  `javax.persistence`. In Hibernate 5, this needed a separate module.
+
+* Since Hibernate 6, the Maven group ID is `org.hibernate.orm`, not
+  `org.hibernate`.
+
+* Hibernate 7 changed its license from the GNU Lesser General Public License
+  (LGPL) to the Apache License 2.0.
+
+* Hibernate 6 removed the old `Criteria` API. Use JPA's criteria API instead.
+
+* Hibernate 7 removed several `Session` methods, and deprecated others.
+
+[cols="1,1"]
+|===
+| Old method | Use instead
+
+| `save()`
+| `persist()`
+
+| `update()`
+| `merge()`
+
+| `saveOrUpdate()`
+| `persist()` for new entities, or `merge()` for detached ones
+
+| `delete()`
+| `remove()`
+
+| `load(Class, id)`
+| `getReference()`
+
+| `get()` (deprecated)
+| `find()`
+
+| `byId()` (deprecated)
+| `find()`
+
+| `byMultipleIds()` (deprecated)
+| `findMultiple()`
+|===
+
+`merge()` isn't an exact replacement for `update()`. It returns a different
+object. See link:./sessions.adoc[Sessions and entity states].
+
+See also the
+https://docs.hibernate.org/orm/7.4/introduction/html_single/[introduction to
+Hibernate 7] and the
+https://docs.hibernate.org/orm/7.4/userguide/html_single/[user guide].

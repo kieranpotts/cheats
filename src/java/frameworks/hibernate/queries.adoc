@@ -1,0 +1,282 @@
+= Hibernate: Queries
+
+To find one entity by its ID, use `find()`. For anything else, use a query.
+
+== HQL
+
+*Hibernate Query Language (HQL)* is similar to SQL, but uses the names of
+entities and fields, not tables and columns. It extends the Jakarta Persistence
+Query Language (JPQL). Hibernate converts it to SQL for your database.
+
+Entity and field names are case-sensitive, but keywords aren't. These are some
+examples.
+
+[cols="1,1"]
+|===
+| HQL | Result
+
+| `from Book`
+| All books. In HQL, `select` is optional.
+
+| `from Book where title like :pattern`
+| Books with matching titles
+
+| `from Book where author.name = :name`
+| Books by an author. Hibernate adds the join.
+
+| `from Book b join fetch b.author`
+| Books with their authors
+
+| `from Book where id in :ids`
+| Books with any of these IDs, where `ids` is a collection
+
+| `from Author a where a.books is empty`
+| Authors who have no books
+
+| `select author.name, count(*) from Book group by author.name`
+| The number of books by each author
+
+| `from Book order by price desc nulls last`
+| Books from the highest price to the lowest
+|===
+
+HQL also supports subqueries, `union`, common table expressions (CTEs), and
+window functions.
+
+== Running queries
+
+Use `createSelectionQuery()` to read data, and `createMutationQuery()` to change
+it. JPA's `createQuery()` also works.
+
+[cols="1,2"]
+|===
+| Method | Result
+
+| `getResultList()`
+| A list of all the results. If there are none, the list is empty.
+
+| `getSingleResult()`
+| One result. If there are none, it throws a `NoResultException`. If there are several, it throws a `NonUniqueResultException`.
+
+| `getSingleResultOrNull()`
+| The same, but returns `null` if there are no results.
+
+| `getResultStream()`
+| A stream of results. Close it when you've finished, eg. using `try`-with-resources.
+
+| `getResultCount()`
+| The total number of results, ignoring any pagination. It runs a separate query.
+
+| `executeUpdate()`
+| Runs a mutation query, and returns the number of changed entities.
+|===
+
+[source,java]
+----
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import java.math.BigDecimal;
+import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+@Entity
+class Product {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  private String name;
+  private BigDecimal price;
+
+  protected Product() {}
+
+  Product(String name, String price) {
+    this.name = name;
+    this.price = new BigDecimal(price);
+  }
+
+  String getName() { return name; }
+}
+
+record Summary(String name, BigDecimal price) {}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Product.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "")
+        .schemaToolingAction(Action.CREATE_DROP)
+        .createEntityManagerFactory()
+    ) {
+      factory.inTransaction(session -> {
+        session.persist(new Product("Pen", "1.50"));
+        session.persist(new Product("Book", "8.00"));
+        session.persist(new Product("Bag", "30.00"));
+      });
+
+      factory.inTransaction(session -> {
+        /* Returns an entity. */
+        Product pen = session.createSelectionQuery(
+            "from Product where name = :name", Product.class)
+          .setParameter("name", "Pen")
+          .getSingleResultOrNull();
+        System.out.println(pen.getName()); // "Pen"
+
+        /* Returns records, and gets only the first page. */
+        List<Summary> page = session.createSelectionQuery("""
+            select name, price
+            from Product
+            order by price, id
+            """, Summary.class)
+          .setFirstResult(0) // How many results to skip.
+          .setMaxResults(2)
+          .getResultList();
+        System.out.println(page);
+        // "[Summary[name=Pen, price=1.50], Summary[name=Book, price=8.00]]"
+
+        /* Changes rows without loading them. */
+        int changed = session.createMutationQuery(
+            "update Product set price = price * 2 where price < :max")
+          .setParameter("max", new BigDecimal("10"))
+          .executeUpdate();
+        System.out.println(changed); // 2
+      });
+    }
+  }
+}
+----
+
+== Parameters
+
+Always use parameters for values. Don't add them to the query string, because
+this allows injection attacks. HQL can be attacked too, not only SQL.
+
+Parameters can have names, such as `:name`, or numbers, such as `?1`. Use one
+type or the other in each query. They only work for values, not for the names of
+fields, or for `asc` and `desc`. If users can choose how to sort the results,
+check their choice against a list of allowed values.
+
+== Projections
+
+A *projection* selects only some values, not whole entities. Use projections if
+you only need to read data. They're usually faster, because they load fewer
+columns, and Hibernate doesn't need to manage the results.
+
+Pass the result type to `createSelectionQuery()`. It can be a record, or any
+class that has a matching constructor. The values need to be in the same order
+as the constructor's parameters. JPQL's version is
+`select new com.example.Summary(p.name, p.price) from Product p`.
+
+== Pagination
+
+Always use `order by` with pagination. Include a unique value, such as the ID.
+Otherwise, rows could be repeated or missing.
+
+Large offsets are slow, because the database still has to read the rows that it
+skips. If users only need to move to the next page, use *keyset pagination*. It
+uses the last values from the previous page to find the next one. An index on
+the sorted columns makes it faster.
+
+[source,sql]
+----
+from Product
+where price > :lastPrice or (price = :lastPrice and id > :lastId)
+order by price, id
+----
+
+Don't paginate a query that uses `join fetch` for a collection. See
+link:./fetching.adoc[Fetching].
+
+== Mutation queries
+
+`update` and `delete` queries change rows directly. They're much faster than
+loading many entities and changing each one, but have these limits.
+
+* They don't change entities that are already in the session. Run these queries
+  first, or call `clear()` afterward. If there are unsaved changes, call
+  `flush()` before you call `clear()`.
+
+* They don't use cascades or `orphanRemoval`, or call entity callbacks such as
+  `@PreUpdate`.
+
+* They don't change `@Version` fields, unless you use `update versioned`, eg.
+  `update versioned Product set price = 0`. This is only in HQL.
+
+== Criteria queries
+
+Use the criteria API to build queries in Java, eg. for a search form that has
+optional filters. For queries that don't change, HQL is easier to read.
+
+[source,java]
+----
+static List<Product> search(Session session, String name, BigDecimal max) {
+  CriteriaBuilder builder = session.getCriteriaBuilder();
+  CriteriaQuery<Product> query = builder.createQuery(Product.class);
+  Root<Product> product = query.from(Product.class);
+
+  List<Predicate> filters = new ArrayList<>();
+  if (name != null) {
+    filters.add(builder.equal(product.get("name"), name));
+  }
+  if (max != null) {
+    filters.add(builder.lessThan(product.get("price"), max));
+  }
+
+  query.select(product)
+    .where(filters) // A list needs JPA 3.2.
+    .orderBy(builder.asc(product.get("id")));
+  return session.createSelectionQuery(query).getResultList();
+}
+----
+
+The compiler can't check strings such as `"name"`. The `hibernate-processor`
+module generates a *static metamodel*, which is a class for each entity that
+contains its fields. For example, you can use `product.get(Product_.name)`, and
+the compiler checks the name and type. Configure it as an annotation processor
+for the compiler.
+
+.pom.xml
+[source,xml]
+----
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-compiler-plugin</artifactId>
+  <version>3.16.0</version>
+  <configuration>
+    <annotationProcessorPaths>
+      <path>
+        <groupId>org.hibernate.orm</groupId>
+        <artifactId>hibernate-processor</artifactId>
+        <version>7.4.17.Final</version>
+      </path>
+    </annotationProcessorPaths>
+  </configuration>
+</plugin>
+----
+
+== SQL queries
+
+Use SQL for features that HQL doesn't have. The result type can be an entity, if
+the query returns all its columns.
+
+[source,java]
+----
+List<Product> products = session.createNativeQuery(
+    "SELECT * FROM Product WHERE price < :max", Product.class)
+  .setParameter("max", new BigDecimal("10"))
+  .getResultList();
+----
+
+Hibernate doesn't know which tables your SQL uses. With the `Session` API, it
+might not flush unsaved changes before the query. Call `flush()` first, or tell
+Hibernate which entities the query uses, eg.
+`addSynchronizedEntityClass(Product.class)`.
+
+Use `createNativeMutationQuery()` for SQL that changes data. If you need to use
+JDBC directly, call `session.doWork()`. It gives you the session's `Connection`,
+so your code is in the same transaction. Don't close the connection yourself.

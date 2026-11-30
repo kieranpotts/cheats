@@ -1,0 +1,217 @@
+= Hibernate: Performance
+
+Measure first. Most problems are caused by too many queries, loading too much
+data, or missing indexes. Check for N+1 queries before you try anything else.
+See link:./fetching.adoc[Fetching].
+
+* Use projections if you only need to read data. See
+  link:./queries.adoc[Queries].
+
+* Use pagination, so that you don't load whole tables.
+
+* Add indexes for the columns that you use to search, join, and sort. Some
+  databases, such as PostgreSQL, don't automatically index foreign keys.
+
+* Use mutation queries to change many rows in the same way.
+
+* Keep sessions short. As the number of managed entities increases, flushes get
+  slower, and the session uses more memory.
+
+* Use `EXPLAIN` in the database to find out why a query is slow.
+
+== Batching
+
+JDBC batching sends several statements to the database at once. It's off by
+default in Hibernate.
+
+[source,properties]
+----
+hibernate.jdbc.batch_size=50
+hibernate.order_inserts=true
+hibernate.order_updates=true
+----
+
+A batch can only contain statements that have the same SQL. The last two
+settings group statements for the same entity, so that the batches are larger.
+
+Hibernate can't batch inserts for entities that use `IDENTITY` IDs. Use
+`SEQUENCE` if your database supports it. Some drivers also need a setting to
+make batches faster, eg. `reWriteBatchedInserts=true` for PostgreSQL, or
+`rewriteBatchedStatements=true` for MySQL.
+
+If you add many entities in one session, call `flush()` and `clear()` after each
+batch. Otherwise, the session keeps all of them in memory.
+
+[source,java]
+----
+factory.inTransaction(session -> {
+  for (int i = 0; i < names.size(); i++) {
+    session.persist(new Product(names.get(i)));
+    if ((i + 1) % 50 == 0) { // The same as the batch size.
+      session.flush();
+      session.clear();
+    }
+  }
+});
+----
+
+== Stateless sessions
+
+A `StatelessSession` has no persistence context. It doesn't use dirty checking,
+so you need to call a method to save each change. It suits jobs that process
+many rows, because it doesn't keep the entities in memory.
+
+[source,java]
+----
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+@Entity
+class Product {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  private String name;
+
+  protected Product() {}
+
+  Product(String name) { this.name = name; }
+
+  Long getId() { return id; }
+  String getName() { return name; }
+  void setName(String name) { this.name = name; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Product.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "")
+        .schemaToolingAction(Action.CREATE_DROP)
+        .createEntityManagerFactory()
+    ) {
+      Product pen = new Product("Pen");
+      factory.inStatelessTransaction(session ->
+        session.insertMultiple(List.of(pen, new Product("Bag")))
+      );
+
+      factory.inStatelessTransaction(session -> {
+        Product product = session.get(Product.class, pen.getId());
+        product.setName("Blue pen");
+        session.update(product); // Without this, the change isn't saved.
+      });
+
+      factory.inStatelessTransaction(session -> {
+        Product product = session.get(Product.class, pen.getId());
+        System.out.println(product.getName()); // "Blue pen"
+      });
+    }
+  }
+}
+----
+
+* `insert()`, `update()`, `delete()`, and `upsert()` work on one entity. Methods
+  such as `insertMultiple()` work on a list, and use batches.
+
+* Cascades aren't used, so save associated entities yourself.
+
+* Lazy associations aren't loaded automatically. Use `join fetch`, or call
+  `session.fetch()`.
+
+== Second-level cache
+
+The persistence context is for one session. The *second-level cache* keeps
+entity data between sessions. It's off by default. Use it for data that's read
+often but rarely changes, such as a list of countries. Try indexes and better
+queries first.
+
+You need `hibernate-jcache`, and a library that implements JCache, such as
+Ehcache or Caffeine.
+
+[source,properties]
+----
+hibernate.cache.region.factory_class=jcache
+hibernate.javax.cache.missing_cache_strategy=create
+----
+
+`create` uses the library's default settings if a cache isn't configured. In
+production, configure each cache, including its maximum size and how long to
+keep data. If your program has several JCache libraries, set
+`hibernate.javax.cache.provider` to choose one.
+
+Add JPA's `@Cacheable` to each entity that you want to cache. Use Hibernate's
+`@Cache` to choose a strategy.
+
+[source,java]
+----
+@Entity
+@Cacheable
+@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+class Country {
+  // ...
+}
+----
+
+[cols="1,2"]
+|===
+| Strategy | Use
+
+| `READ_ONLY`
+| Data that never changes. Updating it throws an exception.
+
+| `NONSTRICT_READ_WRITE`
+| Data that rarely changes, if it's acceptable to sometimes read old values.
+
+| `READ_WRITE`
+| Data that can change. It uses locks in the cache to help prevent old values from being read.
+
+| `TRANSACTIONAL`
+| Caches that support distributed transactions.
+|===
+
+* The cache is mainly used to find entities by ID. Collections need their own
+  `@Cache` annotation. It stores only the IDs of their entities, so cache those
+  entities too.
+
+* Queries aren't cached, unless you set `hibernate.cache.use_query_cache` to
+  `true`, and call `setCacheable(true)` on the query. Hibernate stops using the
+  cached results when it changes any of the query's tables, so this helps only
+  if they rarely change.
+
+* If another program changes the database, the cache doesn't know. If you run
+  several copies of your program, a local cache can also have old values. Use a
+  distributed cache, or cache only data that's allowed to be old.
+
+== Statistics
+
+Set `hibernate.generate_statistics` to `true`, and then call
+`factory.getStatistics()`. Collecting statistics has a cost, so check the effect
+before you use it in production.
+
+[cols="1,2"]
+|===
+| Method | Result
+
+| `getPrepareStatementCount()`
+| How many JDBC statements were prepared. Use it to find N+1 queries. A batch can count as one statement.
+
+| `getEntityLoadCount()`
+| How many entities were loaded.
+
+| `getQueryExecutionMaxTime()`
+| How long the slowest query took, in milliseconds.
+
+| `getSecondLevelCacheHitCount()`
+| How many times data was found in the second-level cache.
+|===
+
+To log slow queries, set `hibernate.log_slow_query` to a number of milliseconds.
+The logger is `org.hibernate.SQL_SLOW`.

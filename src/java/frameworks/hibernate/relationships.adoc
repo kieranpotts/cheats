@@ -1,0 +1,221 @@
+= Hibernate: Relationships
+
+Relationships between entities are called *associations*. The side that controls
+the foreign key is the *owning side*. Hibernate ignores changes that you only
+make to the other side.
+
+[cols="1,2,1"]
+|===
+| Annotation | Example | Default fetch type
+
+| `@ManyToOne`
+| Many items belong to one order.
+| `EAGER`
+
+| `@OneToMany`
+| One order has many items.
+| `LAZY`
+
+| `@OneToOne`
+| A user has one profile.
+| `EAGER`
+
+| `@ManyToMany`
+| Students take many courses, and courses have many students.
+| `LAZY`
+|===
+
+Always set `fetch = FetchType.LAZY` for `@ManyToOne` and `@OneToOne`. If you
+don't, Hibernate loads the other entity even if you don't need it. See
+link:./fetching.adoc[Fetching].
+
+== One-to-many
+
+Start with `@ManyToOne` on the side that has the foreign key. Add `@OneToMany`
+to the other side only if you need the collection. The `mappedBy` value is the
+name of the field on the owning side.
+
+If an association has both sides, keep them the same in your code. Methods such
+as `addItem()` and `removeItem()` help with this.
+
+[source,java]
+----
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import org.hibernate.SessionFactory;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+@Entity
+@Table(name = "orders") // ORDER is a reserved word in SQL.
+class Order {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  @OneToMany(
+    mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true
+  )
+  private List<Item> items = new ArrayList<>();
+
+  Long getId() { return id; }
+  List<Item> getItems() { return Collections.unmodifiableList(items); }
+
+  void addItem(Item item) {
+    items.add(item);
+    item.setOrder(this);
+  }
+
+  void removeItem(Item item) {
+    items.remove(item);
+    item.setOrder(null);
+  }
+}
+
+@Entity
+@Table(name = "items")
+class Item {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  private String name;
+
+  @ManyToOne(fetch = FetchType.LAZY, optional = false)
+  @JoinColumn(name = "order_id") // The foreign key
+  private Order order;
+
+  protected Item() {}
+
+  Item(String name) { this.name = name; }
+
+  String getName() { return name; }
+  void setOrder(Order order) { this.order = order; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Order.class, Item.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "")
+        .schemaToolingAction(Action.CREATE_DROP)
+        .createEntityManagerFactory()
+    ) {
+      Long id = factory.fromTransaction(session -> {
+        Order order = new Order();
+        order.addItem(new Item("Pen"));
+        order.addItem(new Item("Bag"));
+        session.persist(order); // Also saves the items.
+        return order.getId();
+      });
+
+      factory.inTransaction(session -> {
+        Order order = session.find(Order.class, id);
+        order.removeItem(order.getItems().getFirst()); // Deletes the row.
+      });
+
+      long count = factory.fromTransaction(session ->
+        session.createSelectionQuery("select count(*) from Item", Long.class)
+          .getSingleResult()
+      );
+      System.out.println(count); // 1
+    }
+  }
+}
+----
+
+Initialize collections, so that they're never `null`. Declare them using an
+interface, such as `List` or `Set`, because Hibernate replaces the collection
+with its own type. Don't replace the collection yourself if you use
+`orphanRemoval`. Change its contents instead.
+
+If you use `@OneToMany` without `mappedBy` or `@JoinColumn`, Hibernate creates a
+join table, which you probably don't need.
+
+The order of a `List` isn't saved. Use `@OrderBy("name")` to sort it when it's
+loaded. `@OrderColumn` saves the order in a separate column.
+
+== Cascades
+
+By default, an operation on an entity doesn't affect its associations. A
+*cascade* also applies the operation to the associated entities. For example,
+`CascadeType.PERSIST` means that saving an order also saves its new items.
+
+* Use cascades from a parent to children that can't exist without it, eg. from
+  an order to its items. `CascadeType.ALL` includes every operation.
+
+* Don't use `REMOVE` or `ALL` with `@ManyToOne` or `@ManyToMany`. It could
+  delete entities that are still used elsewhere.
+
+* `orphanRemoval = true` also deletes a child if you remove it from its parent's
+  collection. `CascadeType.REMOVE` deletes the children only if you delete the
+  parent.
+
+* Hibernate's cascades load the children, and then delete them one at a time.
+  For many children, use Hibernate's
+  `@OnDelete(action = OnDeleteAction.CASCADE)` to add `ON DELETE CASCADE` to the
+  foreign key. The database then deletes them.
+
+If you save an entity that refers to a transient entity, and there's no cascade,
+Hibernate throws a `TransientObjectException` when it flushes. It might be
+wrapped in another exception.
+
+== One-to-one
+
+Use `@MapsId` so that both tables have the same primary key. You don't need a
+separate foreign key column.
+
+[source,java]
+----
+@Entity
+class Profile {
+  @Id
+  private Long id; // The same as the user's ID.
+
+  @OneToOne(fetch = FetchType.LAZY, optional = false)
+  @MapsId
+  private User user;
+}
+----
+
+Avoid adding the other side of the association, eg. a `profile` field in `User`.
+That table doesn't have a foreign key, so Hibernate can't tell if there's a
+profile. It usually has to run a query to check, even if you use
+`FetchType.LAZY`. To find the profile, use the user's ID instead, eg.
+`session.find(Profile.class, userId)`.
+
+== Many-to-many
+
+This needs a join table, which contains the foreign keys for both sides.
+
+[source,java]
+----
+@ManyToMany
+@JoinTable(
+  name = "student_courses",
+  joinColumns = @JoinColumn(name = "student_id"),
+  inverseJoinColumns = @JoinColumn(name = "course_id")
+)
+private Set<Course> courses = new HashSet<>();
+----
+
+Use a `Set`, not a `List`. If you remove one value from a `List` that has no
+`@OrderColumn`, Hibernate deletes all its rows from the join table, and then
+adds the others again.
+
+If the join table needs other columns, eg. the date that a student joined a
+course, make it an entity. For example, an `Enrollment` entity could have
+`@ManyToOne` associations to `Student` and `Course`. This is often better from
+the start, because join tables usually need more columns later.

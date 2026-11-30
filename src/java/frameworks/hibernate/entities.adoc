@@ -1,0 +1,321 @@
+= Hibernate: Entities
+
+An *entity* is a class that's mapped to a database table. Each object usually
+represents one row.
+
+== Rules
+
+* Add `@Entity` to the class, and `@Id` to the field for the primary key.
+
+* Include a constructor that has no parameters. It can be `protected`, so that
+  other code doesn't use it by mistake.
+
+* Don't make the class `final`, or use `final` methods. Hibernate creates
+  subclasses, called *proxies*, for lazy loading. Records can't be entities,
+  because they're `final`, but they can be embeddables.
+
+* Put all the mapping annotations on fields, or put them all on getters. If
+  `@Id` is on a field, Hibernate uses the fields directly. If it's on a getter,
+  Hibernate uses the getters and setters. Fields are usually simpler.
+
+== Annotations
+
+Hibernate maps fields to columns automatically, even if they have no
+annotations. These annotations change the mapping. Constraints, such as
+`nullable` and `length`, are used when Hibernate creates the schema. They don't
+replace validation in your code.
+
+[cols="1,2"]
+|===
+| Annotation | Use
+
+| `@Table(name = "products")`
+| Sets the name of the table. Use it if the name would be a reserved word, such as `Order` or `User`.
+
+| `@Column(name = "unit_price")`
+| Sets the column's name and other details, such as `nullable`, `unique`, `length`, `precision`, `scale`, and `updatable`.
+
+| `@Transient`
+| Doesn't save the field. Java's `transient` keyword has the same effect.
+
+| `@Enumerated(EnumType.STRING)`
+| Saves an enum by its name.
+
+| `@Embedded`
+| Saves the fields of another object in the same table.
+
+| `@ElementCollection`
+| Saves a collection of simple values or embeddables in a separate table.
+
+| `@Convert`
+| Uses an `AttributeConverter` to convert a value.
+
+| `@Lob`
+| Saves a large object. How it's stored depends on the database. For long text, `@Column(length = Length.LONG32)` is often simpler. `Length` is in `org.hibernate`.
+
+| `@Version`
+| Uses optimistic locking. See link:./transactions.adoc[Transactions and locking].
+
+| `@CreationTimestamp`, `@UpdateTimestamp`
+| Set the time when the row is added or changed. These are from Hibernate.
+
+| `@NaturalId`
+| Marks a unique value that identifies the entity outside the database, eg. an ISBN. This is from Hibernate.
+
+| `@SoftDelete`
+| Marks rows as deleted, instead of deleting them. This is from Hibernate.
+|===
+
+By default, Hibernate uses the names in your Java code, eg. `unitPrice`. Spring
+Boot changes them to snake case, eg. `unit_price`.
+
+== IDs
+
+`@GeneratedValue` generates the ID for you. Its `strategy` can have these
+values.
+
+[cols="1,3"]
+|===
+| Strategy | Result
+
+| `AUTO`
+| Chooses a strategy from the ID's type. For numbers, this is `SEQUENCE`. For `UUID`, it's `UUID`. This is the default.
+
+| `SEQUENCE`
+| Uses a database sequence. Prefer it if your database has sequences, eg. PostgreSQL or Oracle. If the database doesn't have them, Hibernate uses a table instead.
+
+| `IDENTITY`
+| Uses a column that generates its own values, eg. `AUTO_INCREMENT` in MySQL. The row has to be added to get its ID, so Hibernate can't batch the inserts.
+
+| `TABLE`
+| Uses a separate table to generate IDs. It's slow, so avoid it.
+
+| `UUID`
+| Generates a UUID in Java.
+|===
+
+With `SEQUENCE`, Hibernate gets a block of IDs at once, so it doesn't need to
+query the sequence for every row. The size of the block is `allocationSize`,
+which is 50 by default. If you create the sequence yourself, its `INCREMENT BY`
+value MUST be the same. Gaps between IDs are normal.
+
+[source,java]
+----
+@Id
+@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "product_seq")
+@SequenceGenerator(
+  name = "product_seq", sequenceName = "product_seq", allocationSize = 50
+)
+private Long id;
+----
+
+Use a wrapper class, such as `Long`, for generated IDs. New entities then have
+the ID `null`, not 0.
+
+Random UUIDs can make inserts slower in large tables, because the new values are
+spread across the whole index. Hibernate's
+`@UuidGenerator(style = UuidGenerator.Style.VERSION_7)` generates UUIDs that are
+ordered by time.
+
+For a primary key with several columns, create an `@Embeddable` class, and use
+it as the type of a field with `@EmbeddedId`. Records work well for this.
+
+== Enums, embeddables, and converters
+
+* *Enums.* By default, enums are saved by their position, starting from 0. If
+  you change the order, existing rows have the wrong values. Use
+  `EnumType.STRING` instead. In some databases, such as MySQL and H2, Hibernate
+  then creates the column using the database's own enum type. Adding a value to
+  the enum still needs a schema change.
+
+* *Embeddables.* Use these for values that have several parts, but no ID, such
+  as an address or an amount of money. Records can be embeddables since
+  Hibernate 6.2. If all the columns are `NULL`, the embedded object is `null`
+  when it's loaded.
+
+* *Converters.* Use these to save your own types in one column. Converters
+  aren't used for IDs, versions, or associations.
+
+[source,java]
+----
+import jakarta.persistence.AttributeConverter;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import org.hibernate.SessionFactory;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+enum Status { ACTIVE, CLOSED }
+
+@Embeddable
+record Address(String street, String city) {}
+
+record Email(String value) {}
+
+@Converter
+class EmailConverter implements AttributeConverter<Email, String> {
+  @Override
+  public String convertToDatabaseColumn(Email email) {
+    return email == null ? null : email.value();
+  }
+
+  @Override
+  public Email convertToEntityAttribute(String value) {
+    return value == null ? null : new Email(value);
+  }
+}
+
+@Entity
+class Customer {
+  @Id
+  @GeneratedValue
+  Long id;
+
+  @Enumerated(EnumType.STRING)
+  Status status = Status.ACTIVE;
+
+  @Embedded
+  Address address;
+
+  @Convert(converter = EmailConverter.class)
+  Email email;
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Customer.class, Address.class, EmailConverter.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "")
+        .schemaToolingAction(Action.CREATE_DROP)
+        .createEntityManagerFactory()
+    ) {
+      Long id = factory.fromTransaction(session -> {
+        Customer customer = new Customer();
+        customer.address = new Address("1 High Street", "Leeds");
+        customer.email = new Email("alice@example.com");
+        session.persist(customer);
+        return customer.id;
+      });
+
+      factory.inTransaction(session -> {
+        Customer customer = session.find(Customer.class, id);
+        System.out.println(customer.status); // "ACTIVE"
+        System.out.println(customer.address.city()); // "Leeds"
+        System.out.println(customer.email.value()); // "alice@example.com"
+      });
+    }
+  }
+}
+----
+
+To keep the example short, the entity's fields aren't `private`. In real code,
+make them `private`, and use methods to access them. If other code reads a field
+of a proxy directly, the value might be missing, because it doesn't load the
+entity.
+
+== Dates, times, and JSON
+
+* Use types from `java.time`. Avoid `java.util.Date` and `Calendar`. Use
+  `Instant` for a point in time, and `LocalDate` for a date that has no time,
+  such as a birthday.
+
+* To save an object as JSON, add `@JdbcTypeCode(SqlTypes.JSON)` to the field.
+  Both types are from Hibernate. You also need a JSON library, such as Jackson.
+  The type of the column depends on the database. For example, it's `jsonb` in
+  PostgreSQL.
+
+== equals() and hashCode()
+
+Within one session, the same row is always the same object. You don't need to
+override `equals()` and `hashCode()`, unless you compare entities from different
+sessions, or keep them in sets or as map keys when they're detached.
+
+If you override them, follow these rules.
+
+* Don't use all the fields. They can change, and associations can cause lazy
+  loading or infinite loops. For the same reasons, don't use Lombok's `@Data` on
+  entities.
+
+* Don't use a generated ID in `hashCode()`. It's `null` until the entity is
+  saved. If the hash code changes while the entity is in a `HashSet`, the set
+  can't find it.
+
+* Use `instanceof`, not `getClass()`, to compare the types. The other object
+  could be a proxy, which is a subclass. Use its getters, not its fields.
+
+If the entity has a unique value that never changes, such as an ISBN, use that.
+
+[source,java]
+----
+@Override
+public boolean equals(Object object) {
+  return object instanceof Book other && isbn.equals(other.getIsbn());
+}
+
+@Override
+public int hashCode() {
+  return isbn.hashCode();
+}
+----
+
+Otherwise, compare the IDs, and always return the same hash code. Sets and maps
+of these entities are slower if they're large, but still work.
+
+[source,java]
+----
+@Override
+public boolean equals(Object object) {
+  if (this == object) {
+    return true;
+  }
+  return object instanceof Product other
+    && id != null
+    && id.equals(other.getId());
+}
+
+@Override
+public int hashCode() {
+  return Product.class.hashCode();
+}
+----
+
+In `toString()`, don't include associations, for the same reasons.
+
+== Inheritance
+
+To share fields without sharing a table, put them in a superclass that has
+`@MappedSuperclass`. It isn't an entity, so you can't use it for an association.
+
+To query a superclass and get all its subclasses, make it an entity, and choose
+a strategy using `@Inheritance`.
+
+[cols="1,2,2"]
+|===
+| Strategy | Tables | Notes
+
+| `SINGLE_TABLE`
+| One table for all the classes, with a column for the type.
+| This is the default. It's fast, because it doesn't need joins. Columns for subclasses have to allow `NULL`.
+
+| `JOINED`
+| One table for each class. The subclass tables contain only their own fields.
+| Subclass columns can be `NOT NULL`, but queries need joins.
+
+| `TABLE_PER_CLASS`
+| One table for each concrete class, with all its fields.
+| Queries for the superclass need `UNION`. It can't use `IDENTITY` IDs.
+|===
+
+With `SINGLE_TABLE`, use `@DiscriminatorColumn` to set the name of the type
+column, and `@DiscriminatorValue` to set the value for each class. The default
+value is the entity's name. Consider composition before you use inheritance,
+because it's often simpler to map.

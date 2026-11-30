@@ -1,0 +1,221 @@
+= Hibernate: Transactions and locking
+
+Use a transaction whenever you use the database, even if you only read data. For
+how transactions and isolation levels work, see
+link:../../apis/jdbc/transactions.adoc[JDBC transactions].
+
+== Transactions
+
+`inTransaction()` opens a session, and starts a transaction. If there are no
+errors, it commits the changes. If anything is thrown, it rolls them back.
+Either way, it closes the session. `fromTransaction()` is the same, but also
+returns a value.
+
+[source,java]
+----
+factory.inTransaction(session -> session.persist(product));
+
+Product found = factory.fromTransaction(
+  session -> session.find(Product.class, id)
+);
+----
+
+JPA's versions are `runInTransaction()` and `callInTransaction()` (JPA 3.2).
+
+If you manage the transaction yourself, roll it back if there's an error. If the
+rollback also fails, keep the original exception.
+
+[source,java]
+----
+try (Session session = factory.openSession()) {
+  Transaction transaction = session.beginTransaction();
+  try {
+    session.persist(product);
+    transaction.commit();
+  } catch (Throwable e) {
+    try {
+      if (transaction.isActive()) {
+        transaction.rollback();
+      }
+    } catch (RuntimeException rollbackException) {
+      e.addSuppressed(rollbackException);
+    }
+    throw e;
+  }
+}
+----
+
+* Many errors only happen when Hibernate flushes, such as a broken constraint.
+  This is often during the commit, not when you call `persist()`. To get the
+  error sooner, call `flush()`.
+
+* Rolling back doesn't change your Java objects. For example, a new entity might
+  still have an ID. Don't use the same session again.
+
+* Keep transactions short. Don't wait for users or other services during a
+  transaction.
+
+In Spring, use `@Transactional` on service methods instead. By default, Spring
+rolls back for unchecked exceptions and errors, but not for checked exceptions.
+Use `rollbackFor` to change this. Calls from another method in the same object
+usually ignore `@Transactional`, because they don't use Spring's proxy. Use
+`@Transactional(readOnly = true)` for methods that only read data.
+
+== Optimistic locking
+
+Optimistic locking prevents lost updates without locking rows while users edit
+them. Add a `@Version` field to the entity. Hibernate increases it each time
+that it updates the row, and checks that it hasn't changed. If it has, someone
+else changed or deleted the row first, and Hibernate throws an exception.
+
+Use it for any entity that several users can change. The field can be a number
+or a timestamp, but numbers are more reliable. Don't change it yourself.
+
+[source,java]
+----
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.persistence.Version;
+import org.hibernate.SessionFactory;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+@Entity
+class Product {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  @Version
+  private int version;
+
+  private String name;
+
+  protected Product() {}
+
+  Product(String name) { this.name = name; }
+
+  Long getId() { return id; }
+  int getVersion() { return version; }
+  void setName(String name) { this.name = name; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Product.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "")
+        .schemaToolingAction(Action.CREATE_DROP)
+        .createEntityManagerFactory()
+    ) {
+      Product product = new Product("Pen");
+      factory.inTransaction(session -> session.persist(product));
+      System.out.println(product.getVersion()); // 0
+
+      /* Another user changes the same product. */
+      factory.inTransaction(session ->
+        session.find(Product.class, product.getId()).setName("Red pen")
+      );
+
+      /* `product` still has the old version, so this fails. */
+      product.setName("Blue pen");
+      try {
+        factory.inTransaction(session -> session.merge(product));
+      } catch (OptimisticLockException e) {
+        System.out.println("Someone else changed the product");
+        // "Someone else changed the product"
+      }
+    }
+  }
+}
+----
+
+If there's a conflict, tell the user, or run the whole transaction again in a
+new session. In Spring, the exception is usually an
+`ObjectOptimisticLockingFailureException`.
+
+In a web application, the edit form has to include the version. When the user
+saves the form, compare it with the current version. Loading the entity again
+isn't enough, because it loads the latest version. Setting the version on a
+managed entity doesn't work either, because Hibernate uses the version that it
+loaded.
+
+== Pessimistic locking
+
+Pessimistic locking locks the row in the database, so that other transactions
+have to wait to change or lock it. Use it if conflicts are common, or if it's
+hard to run the transaction again. The lock is released when the transaction
+ends.
+
+[source,java]
+----
+Product product = session.find(
+  Product.class, id, LockModeType.PESSIMISTIC_WRITE
+);
+
+List<Product> products = session.createSelectionQuery(
+    "from Product where stock = 0 order by id", Product.class)
+  .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+  .getResultList();
+----
+
+[cols="1,2"]
+|===
+| Lock mode | Result
+
+| `OPTIMISTIC`
+| Checks the version when the transaction ends, even if the entity wasn't changed.
+
+| `OPTIMISTIC_FORCE_INCREMENT`
+| Increases the version, even if the entity wasn't changed. Use it to update an order's version when its items change.
+
+| `PESSIMISTIC_READ`
+| Prevents other transactions from changing the row, but lets them use the same type of lock. Some databases use a write lock instead.
+
+| `PESSIMISTIC_WRITE`
+| Prevents other transactions from changing or locking the row. This usually uses `FOR UPDATE`.
+
+| `PESSIMISTIC_FORCE_INCREMENT`
+| Locks the row, and increases the version immediately.
+|===
+
+The first two need a `@Version` field, and so does
+`PESSIMISTIC_FORCE_INCREMENT`.
+
+To help prevent deadlocks, always lock rows in the same order. To limit how long
+to wait for a lock, set a timeout. Not every database supports this. If your
+database supports `SKIP LOCKED`, you can use it to share tasks between several
+workers. Hibernate's version is `LockMode.UPGRADE_SKIPLOCKED`.
+
+== Exceptions
+
+Hibernate's exceptions are unchecked. Most extend `HibernateException`, which
+extends JPA's `PersistenceException`. These are some common ones.
+
+[cols="1,2"]
+|===
+| Exception | Cause
+
+| `ConstraintViolationException`
+| The change broke a database constraint, eg. a duplicate key. Use Hibernate's version, in `org.hibernate.exception`. Jakarta Validation has an exception with the same name.
+
+| `LazyInitializationException`
+| You used an association that wasn't loaded, after the session was closed. See link:./fetching.adoc[Fetching].
+
+| `OptimisticLockException`
+| Someone else changed or deleted the row first. Hibernate's own version is `StaleObjectStateException`.
+
+| `EntityNotFoundException`
+| The row for a proxy doesn't exist. Hibernate's own version is `ObjectNotFoundException`.
+
+| `TransientObjectException`
+| The entity refers to an entity that hasn't been saved. See link:./relationships.adoc[Relationships].
+|===
+
+JPA can wrap exceptions from the commit in a `RollbackException`, so check
+`getCause()` too. Spring converts many of these exceptions to its own types,
+such as `DataIntegrityViolationException`.

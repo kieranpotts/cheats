@@ -1,0 +1,173 @@
+= Hibernate: Sessions and entity states
+
+A `Session` loads and saves entities. It remembers each entity that it loads or
+saves, until you close it. These entities are called the *persistence context*,
+or the first-level cache.
+
+Within a session, each row is represented by only one object. If you call
+`find()` twice with the same ID, the second call returns the same object, and
+doesn't query the database.
+
+Use a new session for each unit of work. Don't share a session between threads.
+If a session throws an exception, roll back the transaction, and close the
+session. Don't use it again, because its entities might not match the database.
+The exceptions to this are `NoResultException` and `NonUniqueResultException`,
+from `getSingleResult()`.
+
+== Entity states
+
+[cols="1,3"]
+|===
+| State | Meaning
+
+| Transient
+| A new object that Hibernate doesn't know about. JPA calls this state *new*.
+
+| Managed
+| In the persistence context. Hibernate saves changes to it automatically. This state is also called *persistent*.
+
+| Detached
+| Has an ID, but isn't in an open session, eg. because the session was closed. Changes to it aren't saved.
+
+| Removed
+| Will be deleted from the database at the next flush.
+|===
+
+== Methods
+
+[cols="1,3"]
+|===
+| Method | Result
+
+| `persist(entity)`
+| Makes a new entity managed. It's added to the database by the next flush, or immediately if it uses an `IDENTITY` ID. If the entity is detached, it throws an exception.
+
+| `find(Class, id)`
+| Returns a managed entity, or `null` if there's no row.
+
+| `findMultiple(Class, ids)`
+| Finds several entities with as few queries as possible. By default, the results are in the same order as the IDs, with `null` for any that are missing.
+
+| `getReference(Class, id)`
+| Returns a proxy, without querying the database. Use it to set an association if you only know the ID. If the row doesn't exist, you get an exception later.
+
+| `merge(entity)`
+| Copies the entity's values to a managed entity, and returns the managed one. The original doesn't become managed.
+
+| `remove(entity)`
+| Marks a managed entity to be deleted.
+
+| `refresh(entity)`
+| Loads the entity's values from the database again. Any changes that haven't been flushed are lost.
+
+| `detach(entity)`
+| Removes one entity from the persistence context.
+
+| `flush()`
+| Sends changes to the database. It doesn't commit them.
+
+| `clear()`
+| Detaches every entity. Any changes that haven't been flushed are lost.
+|===
+
+== Saving changes
+
+Hibernate keeps a copy of the original values of each managed entity. When it
+flushes, it compares them with the current values, and updates the rows that
+have changed. This is called *dirty checking*. You don't need to call a method
+to save changes to a managed entity.
+
+By default, Hibernate flushes at these times.
+
+* Before a transaction commits.
+
+* Before some queries, if unsaved changes could affect the results.
+
+* When you call `flush()`.
+
+By default, Hibernate updates all the columns, even if only one value changed.
+This lets it reuse the same SQL. To update only the changed columns, add
+`@DynamicUpdate` to the entity. This can help if the table has many columns.
+
+If you only need to read data, call `session.setDefaultReadOnly(true)` before
+you load it. Hibernate doesn't keep copies of the values, so it uses less
+memory, and it doesn't save changes to those entities.
+
+== Detached entities
+
+In this example, the product is loaded in one session, changed while it's
+detached, and then merged in another session.
+
+[source,java]
+----
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import org.hibernate.SessionFactory;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import org.hibernate.tool.schema.Action;
+
+@Entity
+class Product {
+  @Id
+  @GeneratedValue
+  private Long id;
+
+  private String name;
+
+  protected Product() {}
+
+  Product(String name) { this.name = name; }
+
+  Long getId() { return id; }
+  String getName() { return name; }
+  void setName(String name) { this.name = name; }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      SessionFactory factory = new HibernatePersistenceConfiguration("shop")
+        .managedClasses(Product.class)
+        .jdbcUrl("jdbc:h2:mem:shop")
+        .jdbcCredentials("sa", "")
+        .schemaToolingAction(Action.CREATE_DROP)
+        .createEntityManagerFactory()
+    ) {
+      Product detached = factory.fromTransaction(session -> {
+        Product product = new Product("Pen"); // Transient
+        System.out.println(session.contains(product)); // false
+        session.persist(product); // Managed
+        System.out.println(session.contains(product)); // true
+        return product;
+      }); // Detached, because the session is closed.
+
+      detached.setName("Blue pen");
+
+      factory.inTransaction(session -> {
+        Product managed = session.merge(detached);
+        System.out.println(managed == detached); // false
+        System.out.println(session.contains(detached)); // false
+
+        managed.setName("Red pen"); // This change is saved.
+        detached.setName("Green pen"); // This change isn't saved.
+      });
+
+      factory.inTransaction(session -> {
+        Product first = session.find(Product.class, detached.getId());
+        Product second = session.find(Product.class, detached.getId());
+        System.out.println(first.getName()); // "Red pen"
+        System.out.println(first == second); // true
+      });
+    }
+  }
+}
+----
+
+`merge()` copies all the values, including any that are `null`. If you merge an
+object that was created from a web form or JSON, any missing values replace the
+ones in the database. It's often safer to load the entity, and then set only the
+values that the user is allowed to change.
+
+You don't need to call `merge()` or `persist()` on an entity that's already
+managed.
