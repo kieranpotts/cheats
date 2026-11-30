@@ -1,45 +1,38 @@
 = Java: Collection API
 
-Java 1.2 introduced the Collection Framework, also known as the Collection API,
-which provides a convenient way to implement data structures such as stacks
-(last-in-first-out lists) and queues (first-in-first-out lists). These data
-structures can be implemented using basic arrays, but it is harder to do because
-of the constraint that arrays in Java have a fixed size.
+The Collections Framework (1.2), also known as the Collection API, is a library
+of interfaces and classes for storing groups of objects. It includes lists,
+sets, queues, and maps. Unlike arrays, most collections can grow and shrink.
 
-The Collection Framework is more convenient. It is a built-in library of classes
-and interfaces that implements commonly reused data structures.
+Most of the framework is in the `java.util` package, so you need to import the
+types that you use. Thread-safe collections, such as `ConcurrentHashMap`, are in
+`java.util.concurrent`.
 
-The `Collection` interface belongs to the `java.util` package, so it must be
-explicitly imported. This differs from the core Java classes, such as `String`,
-which belong to the `java.lang` package and are therefore automatically
-imported.
+== Hierarchy
 
-`Collection` itself is an interface, so you cannot create an instance of it.
-Java also provides extended interfaces that inherit from `Collection`. Examples
-include `List`, `Queue` and `Set`. `Collection` itself extends the `Iterable`
-interface, which provides a way to iterate over the elements of an array-like
-object.
-
-Java also provides a number of concrete classes that implement the `Collection`
-interface, and its derived interfaces. For example, the `List` interface is
-implemented by the `ArrayList` and `LinkedList` classes, the `Set` interface is
-implemented by the `HashSet` and `LinkedHashSet` classes, and the `Queue`
-interface is implemented by the `PriorityQueue` class. `Deque` ("double-ended
-queue") is an interface that extends `Queue`. It is implemented by classes such
-as `ArrayDeque`. `LinkedList` implements both `List` and `Deque`.
-
-The following is a simplified view of the hierarchy:
+`Collection` is an interface. It extends `Iterable`, so you can use any
+collection in an enhanced `for` loop. Other interfaces extend `Collection`, and
+classes such as `ArrayList` implement them. The following is a simplified view
+of the hierarchy. Some types appear more than once, because they extend or
+implement more than one interface.
 
 ----
 Iterable
   Collection
-    List
-      ArrayList
-      LinkedList
+    SequencedCollection (21)
+      List
+        ArrayList
+        LinkedList
+      Deque
+      SequencedSet
     Set
       HashSet
-      LinkedHashSet
-      TreeSet
+      EnumSet
+      SequencedSet (21)
+        LinkedHashSet
+        SortedSet
+          NavigableSet
+            TreeSet
     Queue
       PriorityQueue
       Deque
@@ -47,281 +40,256 @@ Iterable
         LinkedList
 ----
 
-`ArrayList` and `HashSet` are the most commonly-used built-in data structures in
-Java. `ArrayList` is an ordered collection of objects that allows duplicate
-values, while `HashSet` is an unordered collection of unique objects.
+`Map` is part of the framework, but it doesn't extend `Collection`.
 
-Collections can only store references to objects, not primitive values. To store
-primitive values, use their wrapper classes, such as `Integer` for `int`. Java
-converts between the two automatically (autoboxing).
+----
+Map
+  HashMap
+  EnumMap
+  ConcurrentMap
+    ConcurrentHashMap
+  SequencedMap (21)
+    LinkedHashMap
+    SortedMap
+      NavigableMap
+        TreeMap
+----
 
-We SHOULD use generics to specify, in angle brackets, the type of object that a
-collection holds. This helps to catch type errors at compile time, rather than
-at runtime. Type arguments can't be primitive types, so we write
-`List<Integer>`, not `List<int>`.
+== Choosing a collection
+
+[cols="3,2,3"]
+|===
+| You need | Use | See
+
+| A list of elements in a particular order
+| `ArrayList`
+| xref:./lists.adoc[Lists]
+
+| Unique elements
+| `HashSet`
+| xref:./sets.adoc[Sets]
+
+| Unique elements, in the order that they were added
+| `LinkedHashSet`
+| xref:./sets.adoc[Sets]
+
+| Unique elements, in sorted order
+| `TreeSet`
+| xref:./sets.adoc[Sets]
+
+| A stack or a queue
+| `ArrayDeque`
+| xref:./queues.adoc[Queues]
+
+| A queue that returns the smallest element first
+| `PriorityQueue`
+| xref:./queues.adoc[Queues]
+
+| Values that you can look up by key
+| `HashMap`
+| xref:./maps.adoc[Maps]
+
+| A collection that can't be changed
+| `List.of()`, `Set.of()`, or `Map.of()`
+| xref:./unmodifiable-collections.adoc[Unmodifiable collections]
+|===
+
+Declare variables, parameters, and return types using an interface, eg.
+`List<String> names = new ArrayList<>()`. You can then change the implementation
+without changing the code that uses it.
+
+== Element types
+
+Use xref:../../language/types/generics.adoc[generics] to specify the type of the
+elements. The compiler can then check that you only add elements of that type,
+and you don't need to cast them when you read them.
+
+Collections store references, so type arguments can't be primitive types. Use a
+wrapper class instead, eg. `List<Integer>`, not `List<int>`. Java converts
+between the two automatically. See
+xref:../../language/types/wrapper-classes.adoc[Wrapper classes].
+
+== Common methods
+
+All collections have the following methods, but unmodifiable collections throw
+an `UnsupportedOperationException` if you try to change them. `add()` and
+`remove()` return whether the collection changed.
 
 [source,java]
 ----
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
 
-public class CollectionsInJava {
+class Demo {
   public static void main(String[] args) {
+    Collection<Integer> numbers = new ArrayList<>();
 
-    Collection<Integer> collection = new ArrayList<Integer>();
+    System.out.println(numbers.add(1)); // true
+    numbers.addAll(List.of(5, 8, 2, 2));
+    System.out.println(numbers); // [1, 5, 8, 2, 2]
 
-    collection.add(1);
-    collection.add(5);
-    collection.add(8);
-    collection.add(2);
+    System.out.println(numbers.size()); // 5
+    System.out.println(numbers.isEmpty()); // false
+    System.out.println(numbers.contains(8)); // true
+    System.out.println(numbers.containsAll(List.of(1, 9))); // false
 
-    /* Duplicate values are allowed in `Collection`s and `List`s. */
-    collection.add(2);
+    numbers.remove(2); // Removes the first 2.
+    System.out.println(numbers); // [1, 5, 8, 2]
 
-    /* Print the whole collection on a single line. */
-    System.out.println(collection);
+    numbers.removeAll(List.of(1, 2)); // Removes every 1 and 2.
+    System.out.println(numbers); // [5, 8]
 
-    /* Print one value per line. */
-    for (int n : collection) {
-        System.out.println(n);
-    }
+    numbers.retainAll(List.of(8, 9)); // Keeps only 8s and 9s.
+    System.out.println(numbers); // [8]
 
-    /* Alternatively the `Iterator` interface can be used. */
-    Iterator<Integer> values = collection.iterator();
-    while (values.hasNext())
-      System.out.println(values.next());
+    Integer[] array = numbers.toArray(Integer[]::new); // (11)
+    System.out.println(array.length); // 1
 
-    /*
-    A `Collection` can be iterated over but it does not support index values.
-    To use index values, we should use an implementation of the `List` interface.
-    You can then read specific values by their index, via the `get()` method.
-    */
-
-    List<Integer> list = new ArrayList<Integer>();
-
-    list.add(1);
-    list.add(5);
-    list.add(8);
-    list.add(2);
-
-    System.out.println(list.get(2));
-
-    /*
-    The `Set` interface is a collection that contains no duplicate elements.
-    The `Set` interface is implemented by the `HashSet` and `LinkedHashSet`
-    classes. The `HashSet` class is the most commonly-used implementation of
-    the `Set` interface.
-    */
-
-    Set<Integer> set = new HashSet<Integer>();
-
-    set.add(1);
-    set.add(5);
-    set.add(8);
-    set.add(2);
-
-    /*
-    Duplicate values are NOT allowed in `Set`s. This next line will not
-    produce an error, neither at compile time nor at runtime, but the
-    value will not be added to the `Set`, because it already exists there.
-    */
-
-    set.add(2);
-
-    for (int n : set) {
-      System.out.println(n);
-    }
-
-    /*
-    The `Set` interface does not guarantee any order, and neither does
-    `HashSet`. But some sets are ordered. `LinkedHashSet` keeps its elements
-    in insertion order, and `TreeSet` keeps its elements sorted.
-    */
-
-    Set<Integer> treeSet = new TreeSet<Integer>();
-
-    treeSet.add(1);
-    treeSet.add(5);
-    treeSet.add(8);
-    treeSet.add(2);
-
-    for (int n : treeSet) {
-      System.out.println(n);
-    }
-
-    /*
-    Java also provides a class called `Collections` (with an "s" on the end),
-    which contains some useful static methods for working with `Collection`
-    (no "s") instances. For example, the `sort()` method can be used to sort
-    a List.
-    */
-
-    List<Integer> unsorted = new ArrayList<Integer>();
-
-    unsorted.add(51);
-    unsorted.add(15);
-    unsorted.add(80);
-    unsorted.add(23);
-
-    Collections.sort(unsorted);
-
-    System.out.println(unsorted); // [15, 23, 51, 80]
-
-    /*
-    You can also sort values using your own logic. In the following example,
-    we sort the values by their last digit, not the whole number.
-
-    A *comparator* (aka a comparison function) is used to compare two
-    elements. It must return a negative integer, zero, or a positive integer
-    if the first element is less than, equal to, or greater than the second.
-
-    A comparator must be consistent. For example, if `compare(a, b)` is
-    positive then `compare(b, a)` must be negative. A comparator that never
-    returns 0 for equal values breaks this rule, so sorting may give the
-    wrong result or throw an `IllegalArgumentException`. Using
-    `Integer.compare()` avoids this mistake.
-    */
-
-    Comparator<Integer> comparator = new Comparator<Integer>() {
-      @Override
-      public int compare(Integer i, Integer j) {
-        return Integer.compare(i % 10, j % 10);
-      }
-    };
-
-    Collections.sort(unsorted, comparator);
-
-    System.out.println(unsorted); // [80, 51, 23, 15]
-
-    /*
-    In the following example, the students are sorted by their age.
-    An anonymous class is used here to implement the `Comparator` interface.
-    */
-
-    List<Student> students = new ArrayList<>();
-
-    students.add(new Student("Alice", 21));
-    students.add(new Student("Bob", 18));
-    students.add(new Student("Charlie", 19));
-    students.add(new Student("David", 29));
-
-    Collections.sort(students, new Comparator<Student>() {
-      @Override
-      public int compare(Student s1, Student s2) {
-        return Integer.compare(s1.age, s2.age);
-      }
-    });
-
-    /*
-    Since `Comparator` is a functional interface, we could simplify
-    the above code further using a lambda expression. We can also remove
-    the types from the lambda's parameters, so the above code can be
-    condensed into a single line.
-    */
-
-    Collections.sort(students, (s1, s2) -> Integer.compare(s1.age, s2.age));
-
-    /*
-    `Comparator.comparingInt()` is even more concise. We only need to
-    specify the value to sort by.
-    */
-
-    Collections.sort(students, Comparator.comparingInt(s -> s.age));
-
-    for (Student student : students) {
-      System.out.println(student);
-    }
-
-    /*
-    Built-in wrapper classes implement an interface called `Comparable`,
-    which allows them to be compared with each other, and therefore
-    sorted without needing to provide a `Comparator`.
-
-    For custom classes, we have to define a custom `Comparator`. An alternative
-    design is for the custom classes to implement the `Comparable` interface.
-    This, the comparison logic moves to the classes themselves.
-    The `compareTo()` method of the `Comparable` interface is used
-    automatically by the `Collections.sort()` method. An example of this
-    can be seen in the `Teachers` class implementation, below.
-    */
-
-    List<Teacher> teachers = new ArrayList<>();
-
-    teachers.add(new Teacher("Mr Arnold", 51));
-    teachers.add(new Teacher("Mrs Brown", 38));
-    teachers.add(new Teacher("Miss Clark", 29));
-    teachers.add(new Teacher("Dr Davis", 49));
-
-    /* No comparator argument required! */
-    Collections.sort(teachers);
-
-    for (Teacher teacher : teachers) {
-      System.out.println(teacher);
-    }
-
-    /*
-    Different ways to iterate over arrays.
-    (This also demonstrates a different way of creating Lists.)
-    */
-
-    List<Integer> nums = Arrays.asList(1, 2, 3, 4, 5);
-
-    /* Basic for loop. */
-    for (int i = 0; i < nums.size(); i++) {
-      System.out.println(nums.get(i));
-    }
-
-    /* Enhanced for loop. */
-    for (int n : nums) {
-      System.out.println(n);
-    }
-
-    /* The foreach method (part of the List interface, introduced Java 1.8). */
-    nums.forEach(n -> System.out.println(n));
-
-  }
-}
-
-class Student {
-  String name;
-  int age;
-
-  public Student(String name, int age) {
-    this.name = name;
-    this.age = age;
-  }
-
-  @Override
-  public String toString() {
-    return "Student [name=" + name + ", age=" + age + "]";
-  }
-}
-
-class Teacher implements Comparable<Teacher> {
-  String name;
-  int age;
-
-  public Teacher(String name, int age) {
-    this.name = name;
-    this.age = age;
-  }
-
-  @Override
-  public String toString() {
-    return "Teacher [name=" + name + ", age=" + age + "]";
-  }
-
-  @Override
-  public int compareTo(Teacher that) {
-    return Integer.compare(this.age, that.age);
+    numbers.clear();
+    System.out.println(numbers); // []
   }
 }
 ----
+
+`contains()` and `remove()` usually use `equals()` to find elements. Hash-based
+collections use `hashCode()` too. See
+xref:../../language/oop/object-equality.adoc#contract[Object equality].
+
+[#iteration]
+== Iteration
+
+In most cases, use an enhanced `for` loop. It uses an `Iterator` behind the
+scenes. `forEach()` (8) is an alternative if you already have a lambda or method
+reference, but you can't use `break` or `continue` with it.
+
+[source,java]
+----
+import java.util.Iterator;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> names = List.of("Alice", "Bob");
+
+    for (String name : names) {
+      System.out.println(name); // "Alice", then "Bob"
+    }
+
+    names.forEach(name -> System.out.println(name));
+    names.forEach(System.out::println);
+
+    Iterator<String> iterator = names.iterator();
+    while (iterator.hasNext()) {
+      System.out.println(iterator.next());
+    }
+  }
+}
+----
+
+[#fail-fast]
+=== Fail-fast iteration
+
+Don't add or remove elements while you're using a `for` loop to iterate over the
+collection. Most collections in `java.util` have *fail-fast* iterators. They
+usually throw a `ConcurrentModificationException` if the collection is changed
+in any way except through the iterator. This can happen with only one thread.
+
+To remove elements, use `removeIf()` (8) or the iterator's own `remove()`
+method.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.ConcurrentModificationException;
+import java.util.Iterator;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> names = new ArrayList<>(List.of("Alice", "Bob", "Charlie"));
+
+    try {
+      for (String name : names) {
+        if (name.equals("Alice")) {
+          names.remove(name);
+        }
+      }
+    } catch (ConcurrentModificationException e) {
+      System.out.println("Changed during iteration");
+    }
+
+    /* The element was still removed. */
+    System.out.println(names); // [Bob, Charlie]
+
+    names.removeIf(name -> name.startsWith("B"));
+    System.out.println(names); // [Charlie]
+
+    Iterator<String> iterator = names.iterator();
+    while (iterator.hasNext()) {
+      if (iterator.next().length() > 5) {
+        iterator.remove();
+      }
+    }
+    System.out.println(names); // []
+  }
+}
+----
+
+Fail-fast checks aren't guaranteed, so use them only to find bugs. For example,
+if you remove the second-to-last element of an `ArrayList` in a `for` loop, the
+loop ends early without an exception. The checks don't make a collection
+thread-safe either.
+
+Replacing an element with `List.set()` doesn't count as this kind of change.
+Neither does replacing the value of an existing key in a `HashMap`.
+
+Concurrent collections behave differently. They don't throw a
+`ConcurrentModificationException`.
+
+* *`ConcurrentHashMap`* has *weakly consistent* iterators. They might or might
+  not include changes that are made after the iterator is created.
+
+* *`CopyOnWriteArrayList`* has *snapshot* iterators. They never include those
+  changes. Every change copies the whole array, so use this class only if you
+  read the list much more often than you change it.
+
+== The Collections class
+
+Don't confuse the `Collection` interface with the `Collections` class, which has
+static methods for working with collections. For sorting, see
+xref:./sorting.adoc[Sorting].
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> numbers = new ArrayList<>(List.of(3, 1, 2, 3));
+
+    System.out.println(Collections.max(numbers)); // 3
+    System.out.println(Collections.min(numbers)); // 1
+    System.out.println(Collections.frequency(numbers, 3)); // 2
+    System.out.println(Collections.disjoint(numbers, List.of(4, 5))); // true
+
+    Collections.swap(numbers, 0, 1);
+    System.out.println(numbers); // [1, 3, 2, 3]
+
+    Collections.addAll(numbers, 4, 5);
+    System.out.println(numbers); // [1, 3, 2, 3, 4, 5]
+
+    Collections.shuffle(numbers); // Puts the elements in a random order.
+
+    System.out.println(Collections.nCopies(3, "a")); // [a, a, a]
+  }
+}
+----
+
+Methods such as `Collections.synchronizedList()` return a thread-safe view of a
+collection. Each method call is synchronized, but a sequence of calls isn't. To
+iterate over the view, or to make several calls as a single step, you MUST
+synchronize on the view yourself. The concurrent collections are usually a
+better choice.

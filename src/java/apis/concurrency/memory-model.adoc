@@ -1,0 +1,189 @@
+= Java: Java Memory Model
+
+The Java Memory Model (JMM) defines when one thread is guaranteed to see changes
+made by another. Without any coordination between them, a thread might see old
+values, or see changes in a different order. This is because the compiler, JVM,
+and processor can reorder operations and keep values in places such as
+registers, as long as the result is the same for a single thread.
+
+A *data race* is when two threads access the same field or array element, at
+least one of them writes to it, and there's no happens-before relationship
+between them. Local variables aren't shared between threads, so they can't have
+data races. But the objects that they refer to can be shared.
+
+[#happens-before]
+== Happens-before
+
+If one action *happens before* another, its effects are visible to the second
+action. This doesn't always mean that it's run first. The following rules create
+happens-before relationships.
+
+* *Same thread.* Each action happens before the later actions in the same
+  thread.
+
+* *Monitors.* Releasing a monitor happens before any thread later acquires the
+  same monitor. Classes that implement `Lock` work in the same way.
+
+* *Volatile fields.* A write to a `volatile` field happens before any later read
+  of the same field.
+
+* *Starting a thread.* Calling `start()` happens before any action in the new
+  thread.
+
+* *Finishing a thread.* All the actions in a thread happen before another thread
+  returns successfully from calling `join()` on it.
+
+* *Interrupting a thread.* Calling `interrupt()` happens before the interrupted
+  thread, or another thread, detects the interruption.
+
+* *Concurrent classes.* The classes in `java.util.concurrent` have similar
+  rules. For example, adding an object to a concurrent collection happens before
+  another thread reads or removes it. Submitting a task to an executor happens
+  before the task starts, and the task's actions happen before `Future.get()`
+  returns its result.
+
+These relationships are *transitive*. If A happens before B, and B happens
+before C, then A happens before C. So, a write to a `volatile` field also makes
+the thread's earlier writes visible.
+
+[source,java]
+----
+class Demo {
+  static int value = 0;
+  static volatile boolean ready = false;
+
+  public static void main(String[] args) throws InterruptedException {
+    Thread reader = new Thread(() -> {
+      while (!ready) {
+        Thread.onSpinWait();
+      }
+
+      /* If `ready` wasn't volatile, this could print 0, or the loop might never
+      end. */
+      System.out.println(value); // 42
+    });
+    reader.start();
+
+    value = 42; // Happens before the write to `ready`.
+    ready = true; // Happens before the read of `ready` that sees this write.
+    reader.join();
+  }
+}
+----
+
+== Atomicity
+
+Reads and writes of references, and of most primitives, are *atomic*. Other
+threads can't see a value that's only partly written. This isn't guaranteed for
+`long` and `double` fields unless they're `volatile`, because a JVM can write
+them in two halves.
+
+Atomic doesn't mean visible. Another thread might still see an old value.
+
+`volatile` makes changes visible, but it doesn't make a sequence of operations
+atomic. For example, `count++` isn't atomic, even if `count` is `volatile`. Use
+one of the xref:./atomics.adoc[atomic classes] or a lock. For more on
+`volatile`, see
+xref:../../language/basics/keywords.adoc[Other keywords].
+
+[cols="3,1,1"]
+|===
+| Technique | Visibility | Atomic updates
+
+| `volatile`
+| Yes
+| No
+
+| Atomic classes
+| Yes
+| Yes, for a single variable
+
+| `synchronized` and other locks
+| Yes
+| Yes, for any number of variables
+|===
+
+== Final fields
+
+`final` fields have a special guarantee. Once the constructor has finished, any
+thread that can see the object also sees the correct values of its `final`
+fields. It sees the objects that they refer to as they were at the end of the
+constructor, or more recently. So, immutable objects can be shared safely
+between threads without synchronization.
+
+This works only if the constructor doesn't let other threads see `this` before
+it has finished. For example, don't start a thread that uses the object, or add
+it to a shared collection, in the constructor.
+
+Without `final` fields or other coordination, another thread could see an object
+before all its fields have been set. To share an object safely with other
+threads, do one of the following.
+
+* Make it immutable, with `final` fields.
+
+* Store it in a `volatile` field or an `AtomicReference`.
+
+* Store it in a field that's always protected by the same lock.
+
+* Put it in a concurrent collection.
+
+* Create it when a class is initialized, eg. in a static field initializer.
+
+This only makes the object visible when it's first shared. If it's changed
+later, those changes also need to be coordinated.
+
+== Lazy initialization
+
+*Lazy initialization* means creating an object only when it's first needed. The
+simplest thread-safe way is to use a nested class. Java doesn't initialize the
+class until it's needed, and makes sure that only one thread initializes it.
+Other threads wait until it has finished.
+
+For instance fields, you can use *double-checked locking*. It avoids using a
+lock once the object has been created. The field MUST be `volatile`. Otherwise,
+another thread could see the object before all its fields have been set.
+
+[source,java]
+----
+class Config {
+  final String name = "config";
+
+  private static class Holder {
+    static final Config INSTANCE = new Config();
+  }
+
+  static Config getInstance() {
+    return Holder.INSTANCE;
+  }
+}
+
+class Service {
+  private volatile Config config;
+
+  Config getConfig() {
+    Config result = config; // Avoids reading the volatile field twice.
+    if (result == null) {
+      synchronized (this) {
+        result = config;
+        if (result == null) {
+          result = new Config();
+          config = result;
+        }
+      }
+    }
+    return result;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Config.getInstance() == Config.getInstance()); // true
+
+    Service service = new Service();
+    System.out.println(service.getConfig() == service.getConfig()); // true
+  }
+}
+----
+
+If you don't need lazy initialization, create the object when the field is
+declared. This is simpler.

@@ -103,8 +103,7 @@ public class Account {
 ----
 
 The `@deprecated` tag explains what to use instead. Use it with the
-`@Deprecated` annotation, which makes the compiler give warnings. See
-xref:../annotations/annotations.adoc#built-in-annotations[Built-in annotations].
+`@Deprecated` annotation, which makes the compiler give warnings.
 
 == Block tags
 
@@ -163,7 +162,6 @@ Inline tags can be used within text. They're written in curly braces.
 | Adds a code example (18). See <<snippets>>.
 |===
 
-[#snippets]
 == Snippets
 
 The `+{@snippet}+` tag (18) adds code examples to the documentation. You don't

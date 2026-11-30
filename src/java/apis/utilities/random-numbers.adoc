@@ -1,0 +1,132 @@
+= Java: Random numbers
+
+The classes in this page generate *pseudorandom* numbers, which are calculated
+by an algorithm. Except for `SecureRandom`, they're predictable enough that an
+attacker might be able to work out the next number.
+
+[WARNING]
+====
+Always use `SecureRandom` for passwords, tokens, keys, and anything else related
+to security.
+====
+
+[cols="1,3"]
+|===
+| Class | Use
+
+| `RandomGenerator` (17)
+| An interface that all the other classes implement. Use it as the type of variables and parameters. You can also use it to choose an algorithm.
+
+| `Random`
+| For simple uses. It's thread-safe, but can be slow if it's shared between threads.
+
+| `ThreadLocalRandom` (7)
+| For code that uses several threads. Call `ThreadLocalRandom.current()` each time that you use it, and don't share the result with other threads. You can't set the seed.
+
+| `SplittableRandom` (8)
+| For parallel tasks that each need their own generator. It isn't thread-safe. Use `split()` to create a new generator for each task.
+
+| `SecureRandom`
+| For security. It's slower than the others, and it's thread-safe.
+|===
+
+== Generating numbers
+
+In all these methods, the lower limit is included but the upper limit isn't.
+
+[source,java]
+----
+import java.security.SecureRandom;
+import java.util.HexFormat;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
+
+class Demo {
+  static int rollDice(RandomGenerator random) {
+    return random.nextInt(1, 7); // 1 to 6 (17)
+  }
+
+  public static void main(String[] args) {
+    RandomGenerator random = RandomGenerator.getDefault();
+    System.out.println(random.nextInt()); // Any int
+    System.out.println(random.nextInt(10)); // 0 to 9
+    System.out.println(random.nextDouble()); // 0.0 to less than 1.0
+    System.out.println(random.nextBoolean()); // true or false
+    System.out.println(random.nextGaussian()); // Mean 0, standard deviation 1
+
+    int dice = rollDice(ThreadLocalRandom.current());
+    System.out.println(dice >= 1 && dice <= 6); // true
+
+    /* Creates a stream of three numbers from 0 to 99. */
+    System.out.println(random.ints(3, 0, 100).boxed().toList().size()); // 3
+
+    /* Creates a secure token. HexFormat was added in Java 17. */
+    byte[] bytes = new byte[16];
+    new SecureRandom().nextBytes(bytes);
+    System.out.println(HexFormat.of().formatHex(bytes).length()); // 32
+  }
+}
+----
+
+Don't use `random.nextInt() % 10`. The result can be negative, and for many
+ranges some numbers are more likely than others. `nextInt(10)` avoids both
+problems.
+
+To shuffle a list, use `Collections.shuffle()`. You can pass in a `Random`
+object. In Java 21, you can also pass in any `RandomGenerator`.
+
+== Seeds
+
+A *seed* is the starting value for the algorithm. If two `Random` objects have
+the same seed, they generate the same numbers when you call the same methods in
+the same order. This is useful for tests and simulations. Without a seed, Java
+chooses one that's likely to be different each time.
+
+[source,java]
+----
+import java.util.Random;
+
+class Demo {
+  public static void main(String[] args) {
+    Random a = new Random(42);
+    Random b = new Random(42);
+    System.out.println(a.nextInt(100) == b.nextInt(100)); // true
+  }
+}
+----
+
+Create a generator once and reuse it, rather than creating a new one for each
+number.
+
+== Choosing an algorithm
+
+Java 17 added newer algorithms, which are generally better than the one used by
+`Random`. `RandomGenerator.getDefault()` uses one of them, but the default could
+change in future versions. To always use the same algorithm, choose it by name.
+These generators usually aren't thread-safe, so don't share them between
+threads.
+
+If the algorithm isn't available, Java throws an `IllegalArgumentException`. In
+Java 21, the newer algorithms are in the `jdk.random` module. If you build a
+custom runtime using xref:../../tools/jdk-tools.adoc#jlink[jlink], you might
+need to add this module.
+
+[source,java]
+----
+import java.util.random.RandomGenerator;
+import java.util.random.RandomGeneratorFactory;
+
+class Demo {
+  public static void main(String[] args) {
+    RandomGenerator random = RandomGenerator.of("L64X128MixRandom");
+    System.out.println(random.nextInt(5) < 5); // true
+
+    /* Use a factory to set the seed. */
+    RandomGeneratorFactory<RandomGenerator> factory =
+      RandomGeneratorFactory.of("Xoshiro256PlusPlus");
+    int a = factory.create(42).nextInt();
+    int b = factory.create(42).nextInt();
+    System.out.println(a == b); // true
+  }
+}
+----

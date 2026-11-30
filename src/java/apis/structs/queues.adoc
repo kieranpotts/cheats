@@ -1,0 +1,174 @@
+= Java: Queues
+
+A `Queue` holds elements until you're ready to process them. Most queues are
+*first in, first out (FIFO)*. A `Deque` ("double-ended queue", pronounced
+"deck") extends `Queue`. You can add and remove elements at both ends, so you
+can also use it as a *last in, first out (LIFO)* stack.
+
+== Methods
+
+Most operations have two methods. One throws an exception if the operation
+fails, and the other returns a special value. An operation can fail if the queue
+is empty, or if it has a fixed capacity and is full.
+
+[cols="2,2,3"]
+|===
+| Operation | Throws an exception | Returns a special value
+
+| Add an element
+| `add()`
+| `offer()` returns `false`
+
+| Remove the first element
+| `remove()`
+| `poll()` returns null
+
+| Get the first element, without removing it
+| `element()`
+| `peek()` returns null
+|===
+
+`Deque` has similar methods for each end, such as `offerFirst()`, `offerLast()`,
+`pollFirst()`, and `pollLast()`.
+
+Avoid adding null to a queue, because `poll()` and `peek()` return null when the
+queue is empty. Most queues don't allow null. `LinkedList` does.
+
+== ArrayDeque
+
+`ArrayDeque` (6) is usually the best choice for both queues and stacks. It has
+no fixed capacity, and it doesn't allow null. It isn't thread-safe.
+
+As a stack, `push()` adds an element to the front, `pop()` removes the first
+element, and `peek()` gets it. `pop()` throws a `NoSuchElementException` if the
+stack is empty.
+
+[source,java]
+----
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Queue;
+
+class Demo {
+  public static void main(String[] args) {
+    Queue<String> queue = new ArrayDeque<>();
+    queue.offer("Alice");
+    queue.offer("Bob");
+    System.out.println(queue.peek()); // "Alice"
+    System.out.println(queue.poll()); // "Alice"
+    System.out.println(queue.poll()); // "Bob"
+    System.out.println(queue.poll()); // null
+
+    Deque<String> stack = new ArrayDeque<>();
+    stack.push("Alice");
+    stack.push("Bob");
+    System.out.println(stack); // [Bob, Alice]
+    System.out.println(stack.pop()); // "Bob"
+    System.out.println(stack.peek()); // "Alice"
+  }
+}
+----
+
+[NOTE]
+====
+`Stack` is a legacy class, and its methods are synchronized. It extends
+`Vector`, so you can also change elements in the middle of the stack. It
+iterates from the bottom of the stack to the top, which is the opposite order to
+`ArrayDeque`. Use `ArrayDeque` instead.
+====
+
+== PriorityQueue
+
+A `PriorityQueue` (5) always removes the smallest element first. It uses the
+elements' natural order, unless you provide a `Comparator`. If several elements
+are equally small, any one of them could be first.
+
+Only the first element is guaranteed to be in order. If you print the queue or
+iterate over it, the elements aren't sorted. To process them in order, call
+`poll()` until the queue is empty. Adding an element, or removing the first one,
+takes logarithmic time. `peek()` takes constant time.
+
+[source,java]
+----
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.Queue;
+
+class Demo {
+  record Task(String name, int priority) {}
+
+  public static void main(String[] args) {
+    Queue<Integer> numbers = new PriorityQueue<>(List.of(5, 1, 3));
+    while (!numbers.isEmpty()) {
+      System.out.println(numbers.poll()); // 1, then 3, then 5
+    }
+
+    Queue<Task> tasks = new PriorityQueue<>(
+      Comparator.comparingInt(Task::priority).reversed()
+    );
+    tasks.offer(new Task("Write tests", 2));
+    tasks.offer(new Task("Fix bug", 10));
+    System.out.println(tasks.poll().name()); // "Fix bug"
+  }
+}
+----
+
+Don't change an element in a way that affects its order while it's in the queue.
+The queue doesn't move it to its new position. Remove the element, change it,
+and add it again.
+
+[#blocking-queues]
+== Blocking queues
+
+A `BlockingQueue` (5) is a thread-safe queue that can wait. `put()` waits for
+space if the queue is full, and `take()` waits for an element if it's empty.
+`offer()` and `poll()` can also wait for up to a given time. This makes it a
+good way to pass work from *producer* threads to *consumer* threads. Blocking
+queues don't allow null.
+
+* *`ArrayBlockingQueue`* has a fixed capacity.
+
+* *`LinkedBlockingQueue`* has an optional capacity. Without one, it can keep
+  growing until the program runs out of memory.
+
+* *`PriorityBlockingQueue`* is like `PriorityQueue`, and has no fixed capacity.
+
+* *`SynchronousQueue`* has no capacity. Each `put()` waits for another thread to
+  take the element.
+
+[source,java]
+----
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+
+class Demo {
+  /* A special value that tells the consumer to stop. */
+  static final int STOP = -1;
+
+  public static void main(String[] args) throws InterruptedException {
+    BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(2);
+
+    Thread consumer = new Thread(() -> {
+      try {
+        int value;
+        while ((value = queue.take()) != STOP) {
+          System.out.println("Processed " + value);
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    consumer.start();
+
+    for (int i = 1; i <= 3; i++) {
+      queue.put(i); // Waits if the queue already contains two elements.
+    }
+    queue.put(STOP);
+    consumer.join();
+  }
+}
+----
+
+If you don't need to wait, use `ConcurrentLinkedQueue` or
+`ConcurrentLinkedDeque` (7).

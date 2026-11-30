@@ -1,0 +1,151 @@
+= Java: System.Logger
+
+`System.Logger` (9) is a simple logging API in the `java.base` module. It's a
+*facade*, so it passes messages to another logging system. Your code doesn't
+depend on which one is used.
+
+* By default, it uses `java.util.logging`, as long as the `java.logging` module
+  is available. Otherwise, messages are written to `System.err`.
+
+* Some other logging systems, such as Log4j and SLF4J, provide optional
+  adapters. Adding one to the classpath or module path usually changes where the
+  messages are sent. Adapters use a service called `System.LoggerFinder`.
+
+It's useful for libraries and small programs that don't need any dependencies.
+Larger applications often use SLF4J, which has more features and wider support.
+
+== Logging messages
+
+Create a logger for each class, using the class's name.
+
+[source,java]
+----
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
+
+class Demo {
+  private static final Logger LOGGER = System.getLogger(Demo.class.getName());
+
+  static String createReport() {
+    return "A report that takes a long time to create";
+  }
+
+  public static void main(String[] args) {
+    LOGGER.log(Level.INFO, "Started");
+    LOGGER.log(Level.INFO, "User {0} logged in from {1}", "Alice", "Paris");
+
+    /* The function is called only if this level is enabled. */
+    LOGGER.log(Level.DEBUG, () -> createReport());
+
+    try {
+      Integer.parseInt("abc");
+    } catch (NumberFormatException e) {
+      LOGGER.log(Level.ERROR, "Invalid number", e); // Includes the stack trace.
+    }
+
+    /* By default, INFO is enabled but DEBUG isn't. */
+    System.out.println(LOGGER.isLoggable(Level.INFO)); // true
+    System.out.println(LOGGER.isLoggable(Level.DEBUG)); // false
+  }
+}
+----
+
+To log an exception, pass it as the last argument, after a message without
+placeholders. If the message has placeholders, the exception would be treated as
+another value and the stack trace wouldn't be included. Instead, create the
+message first, eg. using `formatted()`, or use the method that takes a
+`Supplier` and an exception.
+
+Follow these rules.
+
+* Don't log passwords, tokens, or personal data.
+
+* Be careful with untrusted text. If it contains line breaks, an attacker could
+  use it to add fake log entries. Remove them, or use a log format that escapes
+  them.
+
+* Don't log an exception and then throw it again, unless you need to. Otherwise,
+  the same error might be logged several times.
+
+== Placeholders
+
+Placeholders, such as `\{0}`, use the same format as
+xref:../text/formatting.adoc[MessageFormat].
+
+* If you pass in values, use two single quotes for an apostrophe, eg.
+  `It''s \{0}`. If there are no values, the message isn't formatted, so use one.
+
+* Numbers are formatted for the locale. For example, 1234 becomes "1,234" in
+  English. To prevent this, use `{0,number,#}` or pass a string.
+
+Other logging systems might handle placeholders differently. SLF4J itself uses
+`{}`.
+
+== Levels
+
+The levels are listed from the least severe to the most severe. If you enable a
+level, all the more severe levels are also enabled. `java.util.logging` has
+different names for some of them.
+
+[cols="1,1,3"]
+|===
+| Level | java.util.logging | Use
+
+| `TRACE`
+| `FINER`
+| Very detailed information
+
+| `DEBUG`
+| `FINE`
+| Information for finding bugs
+
+| `INFO`
+| `INFO`
+| Important events in normal use
+
+| `WARNING`
+| `WARNING`
+| Possible problems
+
+| `ERROR`
+| `SEVERE`
+| Failures
+|===
+
+`ALL` and `OFF` are only for configuration. Don't log messages with these
+levels.
+
+== Configuration
+
+`System.Logger` doesn't have any configuration of its own. Configure the logging
+system that it uses. For `java.util.logging`, you can use a properties file.
+
+The level is checked twice. The *logger* decides whether to create a message,
+and the *handler* decides whether to write it. So, to see debug messages, you
+usually need to change both levels.
+
+.logging.properties
+[source,properties]
+----
+handlers = java.util.logging.ConsoleHandler
+
+# The default level for all loggers.
+.level = INFO
+
+# The level for a package and its sub-packages.
+com.example.level = FINE
+
+# By default, this handler only writes messages at INFO and above.
+java.util.logging.ConsoleHandler.level = ALL
+
+# Writes each message on one line. Any stack trace starts on a new line.
+java.util.logging.SimpleFormatter.format = %1$tF %1$tT %4$s %3$s: %5$s%6$s%n
+----
+
+[source,sh]
+----
+java -Djava.util.logging.config.file=logging.properties com.example.Main
+----
+
+By default, `ConsoleHandler` writes to `System.err`. Use a `FileHandler` to
+write to a file.

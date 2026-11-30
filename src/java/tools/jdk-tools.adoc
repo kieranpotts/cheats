@@ -1,0 +1,254 @@
+= Java: JDK tools
+
+The JDK includes command-line tools in its `bin` directory. Use `--help` with
+most of them to see all the options. For `javac` and `java`, see
+xref:../language/basics/compilation-execution.adoc[Compilation and execution].
+For `jshell`, see xref:../language/basics/jshell.adoc[JShell].
+
+[cols="1,3"]
+|===
+| Tool | Use
+
+| `jar`
+| Creates and manages JAR files.
+
+| `javadoc`
+| Generates API documentation.
+
+| `jdeps`
+| Shows the dependencies of classes, JAR files, and modules.
+
+| `jlink` (9)
+| Creates a custom runtime that contains only the modules you need.
+
+| `jpackage` (16)
+| Creates an application or installer that includes a runtime.
+
+| `jwebserver` (18)
+| Starts a simple web server for static files.
+|===
+
+The examples use a module named `com.example.app`, with a main class named
+`com.example.app.Main`. Its compiled classes are in the `out` directory.
+
+[#jar]
+== jar
+
+A JAR file can contain an application or a library. For the basics, see
+xref:../language/basics/compilation-execution.adoc[Compilation and execution].
+
+[source,sh]
+----
+mkdir -p libs
+
+# Creates a JAR and sets its main class. The short form is "jar cfe".
+jar --create --file libs/app.jar --main-class com.example.app.Main -C out .
+
+# Adds or replaces a file.
+jar --update --file libs/app.jar LICENSE.txt
+
+# Lists the files. Add --verbose to include their sizes and dates.
+jar --list --file libs/app.jar
+
+# Extracts the files to the current directory. Add names to extract only some
+# of them.
+jar --extract --file libs/app.jar
+
+# Shows the module's name and what it requires and exports.
+jar --describe-module --file libs/app.jar
+
+# Runs the module. Its main class is included in the JAR.
+java --module-path libs --module com.example.app
+----
+
+Check JAR files from untrusted sources before you extract them, because existing
+files can be overwritten.
+
+A *multi-release JAR* (9) can contain different versions of a class for
+different versions of Java. Java uses the newest version of each class that it
+supports. The public API SHOULD be the same in all the versions. In the
+following example, Java 21 and later use the classes in `out-21`, where
+available.
+
+[source,sh]
+----
+jar --create --file app-multi.jar -C out . --release 21 -C out-21 .
+----
+
+[#javadoc]
+== javadoc
+
+`javadoc` creates HTML documentation from the comments in source code. For how
+to write them, see
+xref:../language/basics/comments-javadoc.adoc[Comments and Javadoc].
+
+[source,sh]
+----
+# Documents a package and its sub-packages.
+javadoc -d docs --source-path src -subpackages com.example
+
+# Documents a module. Its source code, including module-info.java, is in
+# src/com.example.app.
+javadoc -d docs --module-source-path src --module com.example.app
+----
+
+By default, it includes only public and protected members. With modules, it
+normally includes only exported packages. Use `-package` or `-private` to
+include more members. `-Xdoclint` checks the comments for problems, such as
+missing descriptions and invalid HTML. Use `-Werror` (15) to make the command
+fail if there are any warnings.
+
+[#jdeps]
+== jdeps
+
+`jdeps` (8) analyzes compiled classes, so you don't need the source code. It
+can't find dependencies that are only used through reflection, such as classes
+loaded by name.
+
+[source,sh]
+----
+# Shows a summary of the dependencies.
+jdeps -summary libs/app.jar
+
+# Finds uses of the JDK's internal APIs, and suggests replacements for some of
+# them. Use this before upgrading Java.
+jdeps --jdk-internals --class-path "lib/*" app.jar
+
+# Lists the JDK modules needed by a JAR on the classpath, separated by commas.
+# You can use the result with jlink. Remove --ignore-missing-deps to find out if
+# any dependencies are missing.
+jdeps --print-module-deps --ignore-missing-deps --multi-release 21 \
+  --class-path "lib/*" app.jar
+----
+
+`--print-module-deps` might not include modules that are only used through
+reflection or services. For example, some encryption algorithms used by HTTPS
+are in `jdk.crypto.ec` in Java 21. Some character encodings are in
+`jdk.charsets`. Test your program using the new runtime, and add any missing
+modules.
+
+`--ignore-missing-deps` means that the result could be incomplete. Check any
+missing dependencies before you rely on it.
+
+[#jlink]
+== jlink
+
+`jlink` creates a runtime that contains a JVM and the modules that you choose,
+including any other modules that they require. It's smaller than a full JDK, and
+the program can run without Java being installed. This is useful for containers.
+It's only for one operating system and processor type. To create a runtime for a
+different platform, use the `jmods` directory from a JDK for that platform. The
+JDK needs to be the same version as `jlink`.
+
+[source,sh]
+----
+# Creates a runtime that includes the application. The output directory MUST NOT
+# already exist.
+jlink --module-path libs --add-modules com.example.app \
+  --launcher app=com.example.app/com.example.app.Main \
+  --strip-debug --no-header-files --no-man-pages --compress zip-6 \
+  --output app-runtime
+
+# Runs the application.
+app-runtime/bin/app
+
+# Creates a runtime for an application that uses the classpath.
+jlink --add-modules java.base,java.sql --output runtime
+runtime/bin/java -cp "app.jar:lib/*" com.example.Main
+----
+
+`--strip-debug` makes the runtime smaller, but stack traces don't include line
+numbers for the classes in the runtime. The `zip-0` to `zip-9` values for
+`--compress` were added in Java 21. They replace the values 0, 1, and 2, which
+are deprecated.
+
+All the modules that you include MUST be explicit modules, with a
+`module-info.class` file. `jlink` doesn't support automatic modules. If your
+application uses them, create a runtime with only JDK modules, and run the
+application separately.
+
+By default, providers of xref:../language/basics/modules.adoc[services] aren't
+included unless something requires their modules. Add them using
+`--add-modules`. `--bind-services` adds all the available providers, along with
+the modules that they need, but this can make the runtime much larger.
+
+The runtime isn't updated when you update your JDK. Create a new one to get
+security fixes.
+
+[#jpackage]
+== jpackage
+
+`jpackage` (16) packages an application with its own runtime, so users don't
+need to install Java. Unless you provide a runtime, it uses `jlink` to create
+one. The package is only for the operating system that you create it on.
+
+[cols="1,3"]
+|===
+| Platform | Types
+
+| All
+| `app-image` (a directory that contains the application, not an installer)
+
+| Linux
+| `deb`, `rpm`
+
+| macOS
+| `dmg`, `pkg`
+
+| Windows
+| `exe`, `msi`
+|===
+
+Installers need other tools, such as `dpkg-deb` and `fakeroot` for `deb`, or the
+WiX Toolset for Windows. `app-image` doesn't normally need any. If you don't
+choose a type, it creates one of the platform's installers.
+
+[source,sh]
+----
+# Packages an application that uses modules.
+jpackage --type app-image --name MyApp --app-version 1.0.0 --dest dist \
+  --module-path libs --module com.example.app/com.example.app.Main
+
+# On Linux, this runs the application.
+dist/MyApp/bin/MyApp
+
+# Packages an application that uses the classpath. All the files in "libs" are
+# included.
+jpackage --type app-image --name MyClasspathApp --dest dist \
+  --input libs --main-jar app.jar --main-class com.example.app.Main
+----
+
+Use `--java-options` to set JVM options, eg. `--java-options -Xmx512m`. Use
+`--icon` to add an icon. Use `--runtime-image` to include a runtime that you
+have already created using `jlink`. On Windows, use `--win-console` for
+applications that need a console.
+
+[#jwebserver]
+== jwebserver
+
+`jwebserver` (18) is a simple web server for testing and learning.
+
+[WARNING]
+====
+Don't use it in production. It has no security features, such as HTTPS or
+authentication. Anyone who can connect to it can read the files in the
+directory, apart from hidden files.
+====
+
+[source,sh]
+----
+# Uses the current directory, at http://127.0.0.1:8000/.
+jwebserver
+
+# Uses a different port and directory. The directory MUST be an absolute path.
+jwebserver --port 9000 --directory "$PWD/docs"
+----
+
+It only supports HTTP/1.1, and only responds to GET and HEAD requests. If a
+directory contains an `index.html` or `index.htm` file, it shows that file.
+Otherwise, it lists the directory's contents. By default, only programs on the
+same computer can connect to it. Be careful if you use `--bind-address` to
+change this.
+
+To start a similar server in Java code, use `SimpleFileServer` (18) in the
+`com.sun.net.httpserver` package.

@@ -1,0 +1,158 @@
+= Java: Sets
+
+A `Set` contains no duplicate elements. If you add an element that's already in
+the set, nothing changes and `add()` returns `false`.
+
+[cols="1,2,2"]
+|===
+| Class | Order | Notes
+
+| `HashSet`
+| No guaranteed order. It can change when elements are added.
+| The best choice if you don't need a particular order. It can contain null. The elements need suitable `equals()` and `hashCode()` methods.
+
+| `LinkedHashSet`
+| The order in which the elements were added. Adding an existing element again doesn't change its position.
+| Uses slightly more memory than `HashSet`. It can contain null.
+
+| `TreeSet`
+| Sorted, either by the elements' natural order or by a `Comparator`.
+| Adding, removing, and finding elements is slower than with `HashSet`. With natural ordering, it can't contain null.
+
+| `EnumSet`
+| The order in which the enum constants are declared.
+| Only for enums. It's fast and uses little memory. It can't contain null.
+|===
+
+[source,java]
+----
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+enum Day { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> numbers = List.of(5, 1, 8, 1);
+
+    Set<Integer> linked = new LinkedHashSet<>(numbers);
+    System.out.println(linked); // [5, 1, 8]
+    System.out.println(linked.add(8)); // false
+
+    Set<Integer> sorted = new TreeSet<>(numbers);
+    System.out.println(sorted); // [1, 5, 8]
+
+    Set<Day> weekend = EnumSet.of(Day.SUNDAY, Day.SATURDAY);
+    System.out.println(weekend); // [SATURDAY, SUNDAY]
+    Set<Day> others =
+      EnumSet.complementOf(EnumSet.range(Day.TUESDAY, Day.SUNDAY));
+    System.out.println(others);
+    // [MONDAY]
+  }
+}
+----
+
+Two sets are equal if they contain the same elements. The order doesn't matter.
+
+For sets that can't be changed, see
+xref:./unmodifiable-collections.adoc[Unmodifiable collections]. For a
+thread-safe set, use `ConcurrentHashMap.newKeySet()` (8).
+
+== Set operations
+
+Use the common collection methods to combine sets. They change the original set,
+so make a copy if you want to keep it.
+
+[source,java]
+----
+import java.util.Set;
+import java.util.TreeSet;
+
+class Demo {
+  public static void main(String[] args) {
+    Set<Integer> a = Set.of(1, 2, 3);
+    Set<Integer> b = Set.of(3, 4);
+
+    Set<Integer> union = new TreeSet<>(a);
+    union.addAll(b);
+    System.out.println(union); // [1, 2, 3, 4]
+
+    Set<Integer> intersection = new TreeSet<>(a);
+    intersection.retainAll(b);
+    System.out.println(intersection); // [3]
+
+    Set<Integer> difference = new TreeSet<>(a);
+    difference.removeAll(b);
+    System.out.println(difference); // [1, 2]
+
+    /* Checks whether a set is a subset of another. */
+    System.out.println(a.containsAll(Set.of(1, 2))); // true
+  }
+}
+----
+
+== Sorted sets
+
+`TreeSet` implements `NavigableSet` (6), which has methods to find the nearest
+elements and to get part of the set. `headSet()`, `tailSet()`, `subSet()`, and
+`descendingSet()` return views, not copies.
+
+[source,java]
+----
+import java.util.List;
+import java.util.NavigableSet;
+import java.util.TreeSet;
+
+class Demo {
+  public static void main(String[] args) {
+    NavigableSet<Integer> numbers = new TreeSet<>(List.of(10, 20, 30, 40));
+
+    System.out.println(numbers.lower(20)); // 10 (less than)
+    System.out.println(numbers.floor(20)); // 20 (less than or equal to)
+    System.out.println(numbers.ceiling(25)); // 30 (greater than or equal to)
+    System.out.println(numbers.higher(40)); // null (greater than)
+
+    /* By default, the start is included and the end isn't. */
+    System.out.println(numbers.headSet(30)); // [10, 20]
+    System.out.println(numbers.tailSet(30)); // [30, 40]
+    System.out.println(numbers.subSet(20, 40)); // [20, 30]
+    System.out.println(numbers.headSet(30, true)); // [10, 20, 30]
+
+    System.out.println(numbers.descendingSet()); // [40, 30, 20, 10]
+
+    /* Removes and returns the first element, or returns null if it's empty. */
+    System.out.println(numbers.pollFirst()); // 10
+  }
+}
+----
+
+`TreeSet` doesn't use `equals()` or `hashCode()` to find duplicates. Two
+elements are duplicates if comparing them gives 0. So, the order SHOULD be
+xref:./sorting.adoc#consistent-with-equals[consistent with equals].
+
+[source,java]
+----
+import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+class Demo {
+  public static void main(String[] args) {
+    List<BigDecimal> prices =
+      List.of(new BigDecimal("2.0"), new BigDecimal("2.00"));
+    System.out.println(new HashSet<>(prices).size()); // 2
+    System.out.println(new TreeSet<>(prices).size()); // 1
+
+    /* Names with the same length are treated as duplicates. */
+    Set<String> names = new TreeSet<>(Comparator.comparingInt(String::length));
+    names.addAll(List.of("Bob", "Eve", "Alice"));
+    System.out.println(names); // [Bob, Alice]
+  }
+}
+----

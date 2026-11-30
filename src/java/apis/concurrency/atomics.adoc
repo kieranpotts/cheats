@@ -1,0 +1,126 @@
+= Java: Atomic classes
+
+The classes in `java.util.concurrent.atomic` (5) let threads safely update a
+single variable without a lock. They include `AtomicInteger`, `AtomicLong`,
+`AtomicBoolean`, and `AtomicReference`. There are also versions for arrays, such
+as `AtomicIntegerArray`.
+
+Each update is atomic, so no updates are lost. The main methods, such as
+`get()`, `set()`, and `incrementAndGet()`, also make changes visible to other
+threads in the same way as a `volatile` field. See
+xref:./memory-model.adoc[Java Memory Model].
+
+[cols="3,3"]
+|===
+| Method | Use
+
+| `get()`, `set()`
+| Reads or writes the value.
+
+| `getAndSet()`
+| Writes a value, and returns the old one.
+
+| `incrementAndGet()`, `getAndIncrement()`
+| Adds one, and returns either the new or the old value. There are similar methods to subtract one, or to add any number.
+
+| `compareAndSet(expected, newValue)`
+| Writes the new value only if the current value is the expected one. Returns whether it was written. This is called *compare-and-set (CAS)*.
+
+| `updateAndGet()`, `getAndUpdate()` (8)
+| Uses a function to calculate the new value from the old one.
+
+| `accumulateAndGet()`, `getAndAccumulate()` (8)
+| The same, but the function also takes a value that you pass in.
+|===
+
+Methods that do arithmetic are only available for numbers. `AtomicBoolean`
+doesn't have the methods that use functions either. The functions MUST NOT have
+side effects, because they can be called more than once. This happens if another
+thread changes the value at the same time.
+
+[source,java]
+----
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    AtomicInteger count = new AtomicInteger();
+
+    Runnable task = () -> {
+      for (int i = 0; i < 1000; i++) {
+        count.incrementAndGet();
+      }
+    };
+    Thread t1 = new Thread(task);
+    Thread t2 = new Thread(task);
+    t1.start();
+    t2.start();
+    t1.join();
+    t2.join();
+    System.out.println(count.get()); // 2000
+
+    System.out.println(count.compareAndSet(2000, 5)); // true
+    System.out.println(count.compareAndSet(2000, 6)); // false
+    System.out.println(count.updateAndGet(n -> n * 2)); // 10
+    System.out.println(count.accumulateAndGet(7, Math::max)); // 10
+
+    /* Replace an immutable object to update several values at once. */
+    AtomicReference<List<String>> names = new AtomicReference<>(List.of("Alice"));
+    names.updateAndGet(list -> List.of(list.get(0), "Bob"));
+    System.out.println(names); // [Alice, Bob]
+  }
+}
+----
+
+`AtomicReference` compares references using `==`, not `equals()`. So, avoid
+using `compareAndSet()` with strings or wrapper objects, such as
+`AtomicReference<Integer>`.
+
+A sequence of calls isn't atomic. For example, if you call `get()` and then
+`set()`, another thread could change the value in between. Use a single method,
+such as `updateAndGet()`. If you need to update several variables together, use
+a lock, or store them in an immutable object and use an `AtomicReference`.
+
+`compareAndSet()` can't tell if a value has changed to something else and back
+again. This is called the *ABA problem*. If it matters, use
+`AtomicStampedReference`, which also stores a version number.
+
+== Adders
+
+If many threads often update the same number, use `LongAdder` (8) instead of
+`AtomicLong`. It's usually faster, because it spreads the updates across several
+variables. It's useful for collecting statistics. `sum()` adds the variables
+together, but it might miss updates that are made at the same time. So, don't
+use it to generate unique numbers.
+
+Similar classes include `DoubleAdder` and `LongAccumulator` (8).
+`LongAccumulator` uses a function that you choose, eg. to find the maximum
+value.
+
+[source,java]
+----
+import java.util.concurrent.atomic.LongAccumulator;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.stream.IntStream;
+
+class Demo {
+  public static void main(String[] args) {
+    LongAdder total = new LongAdder();
+    LongAccumulator max = new LongAccumulator(Long::max, Long.MIN_VALUE);
+
+    /* The stream has finished when `sum()` and `get()` are called. */
+    IntStream.rangeClosed(1, 100).parallel().forEach(n -> {
+      total.add(n);
+      max.accumulate(n);
+    });
+
+    System.out.println(total.sum()); // 5050
+    System.out.println(max.get()); // 100
+  }
+}
+----
+
+For advanced uses, `VarHandle` (9) provides similar operations for normal fields
+and array elements.

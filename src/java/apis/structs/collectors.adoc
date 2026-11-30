@@ -1,0 +1,282 @@
+= Java: Collectors
+
+A `Collector` (8) combines the elements of a xref:./stream.adoc[stream] into a
+result, such as a collection, map, or string. Pass it to the stream's
+`collect()` method. The `Collectors` class has methods that create the most
+common collectors.
+
+== Collections and strings
+
+[cols="2,3"]
+|===
+| Method | Result
+
+| `toList()`, `toSet()`
+| A list or set. There's no guarantee of its type, or whether it can be changed.
+
+| `toUnmodifiableList()`, `toUnmodifiableSet()` (10)
+| An unmodifiable list or set. The elements can't be null.
+
+| `toCollection(supplier)`
+| A type of collection that you choose, eg. `toCollection(TreeSet::new)`.
+
+| `joining()`
+| A string. You can add a delimiter, and also a prefix and suffix. The elements MUST be strings or other `CharSequence` objects.
+|===
+
+For lists, the stream's own `toList()` method (16) is shorter. Unlike
+`toUnmodifiableList()`, it allows null.
+
+[source,java]
+----
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+class Demo {
+  public static void main(String[] args) {
+    Set<String> names = Stream.of("Charlie", "Alice", "Bob")
+      .collect(Collectors.toCollection(TreeSet::new));
+    System.out.println(names); // [Alice, Bob, Charlie]
+
+    System.out.println(names.stream().collect(Collectors.joining(", ")));
+    // "Alice, Bob, Charlie"
+
+    System.out.println(
+      Stream.of(1, 2)
+        .map(String::valueOf)
+        .collect(Collectors.joining("|", "<", ">"))
+    ); // "<1|2>"
+  }
+}
+----
+
+[#tomap]
+== Maps
+
+`toMap()` uses one function to get the key of each element, and another to get
+its value. To use the element itself, use `Function.identity()`.
+
+If two elements have the same key, it throws an `IllegalStateException`. To
+prevent this, pass a third function that combines the two values. You can also
+pass a fourth function that creates the map. The values can't be null. `toMap()`
+throws a `NullPointerException` if one is, even if the type of map allows it.
+
+[source,java]
+----
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+class Demo {
+  record Sale(String product, int amount) {}
+
+  public static void main(String[] args) {
+    List<Sale> sales =
+      List.of(new Sale("Pen", 2), new Sale("Book", 10), new Sale("Pen", 3));
+
+    try {
+      sales.stream().collect(Collectors.toMap(Sale::product, Function.identity()));
+    } catch (IllegalStateException e) {
+      System.out.println("Two sales have the same product");
+    }
+
+    /* Add the amounts together. A LinkedHashMap keeps the order. */
+    Map<String, Integer> totals = sales.stream().collect(Collectors.toMap(
+      Sale::product, Sale::amount, Integer::sum, LinkedHashMap::new
+    ));
+    System.out.println(totals); // {Pen=5, Book=10}
+  }
+}
+----
+
+`toUnmodifiableMap()` (10) creates an unmodifiable map.
+
+[#grouping]
+== Grouping
+
+`groupingBy()` creates a map of groups. It uses a function to get the key for
+each element. By default, each group is a list.
+
+To do something else with each group, pass another collector as the last
+argument. This is called a *downstream collector*. If you pass three arguments,
+the second one creates the map, eg. `TreeMap::new`. Otherwise, the type of map
+isn't guaranteed.
+
+Keys can't be null. If there are no elements for a key, it isn't included in the
+map.
+
+[cols="2,3"]
+|===
+| Downstream collector | Result for each group
+
+| `counting()`
+| The number of elements, as a `Long`.
+
+| `summingInt(function)`, `averagingInt(function)`
+| The sum or average of the values returned by the function. There are also versions for `long` and `double`. The average is always a `Double`.
+
+| `summarizingInt(function)`
+| An object that contains the count, sum, average, minimum, and maximum.
+
+| `minBy(comparator)`, `maxBy(comparator)`
+| An `Optional` of the smallest or largest element.
+
+| `mapping(function, downstream)`
+| Converts each element, then uses another collector.
+
+| `filtering(predicate, downstream)` (9)
+| Selects some of the elements, then uses another collector. Unlike using `filter()` before grouping, groups with no matching elements are included.
+
+| `flatMapping(function, downstream)` (9)
+| Converts each element to a stream, then passes all the elements of those streams to another collector.
+
+| `reducing(identity, operator)`
+| A single value, made by combining the elements.
+
+| `collectingAndThen(downstream, function)`
+| Uses another collector, then converts its result.
+|===
+
+[source,java]
+----
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+class Demo {
+  record Employee(String name, String team, int salary) {}
+
+  public static void main(String[] args) {
+    List<Employee> employees = List.of(
+      new Employee("Alice", "Sales", 50),
+      new Employee("Bob", "IT", 40),
+      new Employee("Charlie", "Sales", 30)
+    );
+
+    Map<String, List<Employee>> teams =
+      employees.stream().collect(Collectors.groupingBy(Employee::team));
+    System.out.println(teams.get("Sales").size()); // 2
+
+    Map<String, Long> counts = employees.stream().collect(
+      Collectors.groupingBy(Employee::team, TreeMap::new, Collectors.counting())
+    );
+    System.out.println(counts); // {IT=1, Sales=2}
+
+    Map<String, String> names = employees.stream().collect(Collectors.groupingBy(
+      Employee::team,
+      TreeMap::new,
+      Collectors.mapping(Employee::name, Collectors.joining(" and "))
+    ));
+    System.out.println(names); // {IT=Bob, Sales=Alice and Charlie}
+
+    Map<String, Long> highlyPaid = employees.stream().collect(
+      Collectors.groupingBy(
+        Employee::team,
+        TreeMap::new,
+        Collectors.filtering(e -> e.salary() > 45, Collectors.counting())
+      )
+    );
+    System.out.println(highlyPaid); // {IT=0, Sales=1}
+
+    /* Groups can be nested. */
+    Map<String, Map<Boolean, List<Employee>>> nested =
+      employees.stream().collect(Collectors.groupingBy(
+        Employee::team,
+        Collectors.groupingBy(e -> e.salary() > 45)
+      ));
+    System.out.println(nested.get("Sales").get(true).get(0).name()); // "Alice"
+  }
+}
+----
+
+[#partitioning]
+== Partitioning
+
+`partitioningBy()` uses a condition to split the elements into two groups. The
+result is a map with the keys `true` and `false`. Unlike `groupingBy()`, the map
+always contains both keys, even if a group is empty. You can also pass a
+downstream collector.
+
+[source,java]
+----
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> numbers = List.of(1, 2, 3, 4, 5);
+
+    Map<Boolean, List<Integer>> parts =
+      numbers.stream().collect(Collectors.partitioningBy(n -> n > 3));
+    System.out.println(parts); // {false=[1, 2, 3], true=[4, 5]}
+
+    Map<Boolean, Long> counts = numbers.stream().collect(
+      Collectors.partitioningBy(n -> n > 10, Collectors.counting())
+    );
+    System.out.println(counts); // {false=5, true=0}
+  }
+}
+----
+
+[#teeing]
+== Teeing
+
+`teeing()` (12) passes every element to two collectors, then uses a function to
+combine their results. This lets you calculate two things from the same stream.
+
+[source,java]
+----
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+class Demo {
+  record Result(long count, int sum) {}
+
+  public static void main(String[] args) {
+    Result result = Stream.of(1, 2, 3, 4).collect(Collectors.teeing(
+      Collectors.counting(),
+      Collectors.summingInt(n -> n),
+      Result::new
+    ));
+    System.out.println(result); // "Result[count=4, sum=10]"
+  }
+}
+----
+
+== Custom collectors
+
+Use `Collector.of()` to create your own collector. It takes the following
+functions.
+
+1. The *supplier* creates a mutable container for the result.
+
+2. The *accumulator* adds an element to a container.
+
+3. The *combiner* combines two containers. It's used for parallel streams.
+
+4. The *finisher* converts the container to the final result. This is optional.
+
+[source,java]
+----
+import java.util.StringJoiner;
+import java.util.stream.Collector;
+import java.util.stream.Stream;
+
+class Demo {
+  public static void main(String[] args) {
+    Collector<Object, StringJoiner, String> toText = Collector.of(
+      () -> new StringJoiner(" / "),
+      (joiner, value) -> joiner.add(value.toString()),
+      StringJoiner::merge,
+      StringJoiner::toString
+    );
+    System.out.println(Stream.of(1, 'a', 2.5).collect(toText)); // "1 / a / 2.5"
+  }
+}
+----

@@ -1,0 +1,231 @@
+= Java: Built-in functional interfaces
+
+The `java.util.function` package (8) contains general-purpose
+xref:../../language/functional/functional-interfaces.adoc[functional interfaces].
+Use them as the types of
+xref:../../language/functional/lambda-expressions.adoc[lambda expressions] and
+xref:../../language/functional/method-references.adoc[method references], so
+that you don't need to declare your own. Many standard APIs use them, including
+streams and `Optional`.
+
+== Main interfaces
+
+[cols="2,2,2,3"]
+|===
+| Interface | Method | Takes and returns | Example
+
+| `Function<T, R>`
+| `apply()`
+| `T` to `R`
+| `String::length`
+
+| `BiFunction<T, U, R>`
+| `apply()`
+| `T` and `U` to `R`
+| `(name, age) +->+ new Person(name, age)`
+
+| `UnaryOperator<T>`
+| `apply()`
+| `T` to `T`
+| `String::toUpperCase`
+
+| `BinaryOperator<T>`
+| `apply()`
+| `T` and `T` to `T`
+| `Integer::sum`
+
+| `Predicate<T>`
+| `test()`
+| `T` to `boolean`
+| `String::isEmpty`
+
+| `BiPredicate<T, U>`
+| `test()`
+| `T` and `U` to `boolean`
+| `String::startsWith`
+
+| `Consumer<T>`
+| `accept()`
+| `T` to nothing
+| `System.out::println`
+
+| `BiConsumer<T, U>`
+| `accept()`
+| `T` and `U` to nothing
+| `map::put`
+
+| `Supplier<T>`
+| `get()`
+| Nothing to `T`
+| `ArrayList::new`
+|===
+
+`UnaryOperator` extends `Function`, and `BinaryOperator` extends `BiFunction`.
+There are no versions for three or more arguments.
+
+[source,java]
+----
+import java.util.function.BinaryOperator;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+class Demo {
+  public static void main(String[] args) {
+    Function<String, Integer> length = String::length;
+    System.out.println(length.apply("Hello")); // 5
+
+    BinaryOperator<Integer> multiply = (a, b) -> a * b;
+    System.out.println(multiply.apply(3, 4)); // 12
+
+    Predicate<String> isShort = s -> s.length() < 5;
+    System.out.println(isShort.test("Hello")); // false
+
+    Supplier<String> greeting = () -> "Hello";
+    Consumer<String> print = System.out::println;
+    print.accept(greeting.get()); // "Hello"
+  }
+}
+----
+
+None of these methods declare checked exceptions, so a lambda expression that
+implements one can't throw them. Either handle the exception in the lambda, or
+declare your own functional interface. `Callable` is similar to `Supplier`, but
+its method can throw checked exceptions. `Runnable` takes and returns nothing.
+
+== Primitive versions
+
+Generic type arguments can't be primitive. To avoid boxing, there are versions
+of these interfaces for `int`, `long`, and `double`. Many of them have their own
+method names.
+
+[cols="2,2,3"]
+|===
+| Interface | Method | Takes and returns
+
+| `IntFunction<R>`
+| `apply()`
+| `int` to `R`
+
+| `ToIntFunction<T>`
+| `applyAsInt()`
+| `T` to `int`
+
+| `IntToLongFunction`
+| `applyAsLong()`
+| `int` to `long`
+
+| `IntUnaryOperator`, `IntBinaryOperator`
+| `applyAsInt()`
+| One or two `int` values to `int`
+
+| `IntPredicate`
+| `test()`
+| `int` to `boolean`
+
+| `IntConsumer`
+| `accept()`
+| `int` to nothing
+
+| `IntSupplier`
+| `getAsInt()`
+| Nothing to `int`
+|===
+
+The `long` and `double` versions have similar names, eg. `ToDoubleFunction`. The
+only version for `boolean` is `BooleanSupplier`.
+
+== Combining functions
+
+Some of the interfaces have methods that combine functions into new ones.
+
+* *`Function`.* `f.andThen(g)` calls `f` first, and passes its result to `g`.
+  `f.compose(g)` calls `g` first. `Function.identity()` returns its argument.
+
+* *`Predicate`.* Use `and()`, `or()`, and `negate()`. `and()` and `or()` don't
+  call the second predicate unless they need to. `Predicate.not()` (11) negates
+  a method reference. `Predicate.isEqual()` creates a predicate that checks for
+  equality, and allows null.
+
+* *`Consumer`.* `andThen()` calls both consumers, in order, with the same
+  argument.
+
+* *`BinaryOperator`.* `minBy()` and `maxBy()` use a comparator to create an
+  operator that returns the smaller or larger value.
+
+[source,java]
+----
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.BinaryOperator;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+class Demo {
+  public static void main(String[] args) {
+    Function<Integer, Integer> addOne = n -> n + 1;
+    Function<Integer, Integer> timesTwo = n -> n * 2;
+    System.out.println(addOne.andThen(timesTwo).apply(5)); // 12
+    System.out.println(addOne.compose(timesTwo).apply(5)); // 11
+
+    Predicate<String> isEmpty = String::isEmpty;
+    Predicate<String> isShort = s -> s.length() < 5;
+    Predicate<String> isValid = isEmpty.negate().and(isShort);
+    System.out.println(isValid.test("Bob")); // true
+
+    System.out.println(
+      List.of("a", "", "b").stream().filter(Predicate.not(String::isEmpty)).toList()
+    ); // [a, b]
+
+    BinaryOperator<String> longest =
+      BinaryOperator.maxBy(Comparator.comparingInt(String::length));
+    System.out.println(longest.apply("Alice", "Bob")); // "Alice"
+  }
+}
+----
+
+== Using them in your own methods
+
+Functional parameters let the caller provide part of a method's behavior. To
+accept more types of function, use
+xref:../../language/types/generics.adoc[wildcards]. Usually, use `? super` for
+the types that the function takes, and `? extends` for the type that it returns.
+
+A `Supplier` is useful for a value that might not be needed, because the value
+is created only when you call `get()`.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+class Demo {
+  static <T, R> List<R> convert(
+      List<T> list, Function<? super T, ? extends R> function) {
+    List<R> result = new ArrayList<>();
+    for (T item : list) {
+      result.add(function.apply(item));
+    }
+    return result;
+  }
+
+  static void log(boolean enabled, Supplier<String> message) {
+    if (enabled) {
+      System.out.println(message.get());
+    }
+  }
+
+  public static void main(String[] args) {
+    /* A function that takes any object can be used with strings. */
+    Function<Object, Integer> hash = Object::hashCode;
+    List<Number> hashes = convert(List.of("a", "b"), hash);
+    System.out.println(hashes); // [97, 98]
+
+    /* The lambda is never called, so this doesn't throw an exception. */
+    log(false, () -> "Result: " + Integer.parseInt("abc"));
+  }
+}
+----

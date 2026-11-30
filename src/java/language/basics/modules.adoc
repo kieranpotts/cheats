@@ -7,8 +7,10 @@ called *strong encapsulation*.
 
 The JDK is made up of modules, such as `java.base` and `java.sql`. Every module
 automatically requires `java.base`, which contains packages such as `java.lang`
-and `java.util`. Your own code doesn't have to use modules. Many applications
-still use only the classpath.
+and `java.util`.
+
+Your own code doesn't have to use modules. Many applications still use only the
+classpath.
 
 [source,sh]
 ----

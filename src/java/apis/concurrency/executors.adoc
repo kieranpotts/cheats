@@ -1,0 +1,379 @@
+= Java: Executors
+
+An `ExecutorService` (5) runs tasks in other threads. You submit tasks, and the
+executor decides which threads run them. Many executors use a *thread pool*,
+which reuses a set of threads.
+
+== Creating executors
+
+The `Executors` class has methods to create the most common executors.
+
+[cols="3,3"]
+|===
+| Method | Threads
+
+| `newVirtualThreadPerTaskExecutor()` (21)
+| Starts a new virtual thread for each task. Use it for tasks that spend most of their time waiting. See xref:./virtual-threads.adoc[Virtual threads].
+
+| `newFixedThreadPool(n)`
+| Uses up to `n` platform threads. Use it for tasks that mostly use the processor. Other tasks wait in a queue.
+
+| `newSingleThreadExecutor()`
+| Uses one platform thread, so the tasks run one at a time, in order.
+
+| `newCachedThreadPool()`
+| Creates platform threads when they're needed, and reuses them when they're free. There's effectively no limit on the number of threads.
+
+| `newScheduledThreadPool(n)`
+| Runs tasks after a delay, or repeatedly. See <<scheduling,Scheduling>>.
+
+| `newWorkStealingPool()` (8)
+| Uses a `ForkJoinPool`. Threads that have nothing to do can take tasks from others. The order in which tasks run isn't guaranteed.
+|===
+
+For tasks that mostly use the processor, the number of available processors is a
+good starting point for the size of the pool. Use
+`Runtime.getRuntime().availableProcessors()`.
+
+The queue used by `newFixedThreadPool()` and `newSingleThreadExecutor()` has no
+practical limit. If tasks are added faster than they're run, the program could
+run out of memory. To set a limit, create a `ThreadPoolExecutor` with a
+fixed-size queue. By default, it throws a `RejectedExecutionException` if the
+queue is full and no more threads can be added. With `CallerRunsPolicy`, the
+thread that submits the task runs it instead, which slows down the rate of new
+tasks.
+
+[source,java]
+----
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+class Demo {
+  public static void main(String[] args) {
+    AtomicInteger count = new AtomicInteger();
+
+    try (ExecutorService executor = new ThreadPoolExecutor(
+        2, 4, // The usual and maximum number of threads.
+        30, TimeUnit.SECONDS, // How long extra threads wait for a new task.
+        new ArrayBlockingQueue<>(10),
+        new ThreadPoolExecutor.CallerRunsPolicy())) {
+      for (int i = 0; i < 100; i++) {
+        executor.execute(count::incrementAndGet);
+      }
+    }
+
+    System.out.println(count.get()); // 100
+  }
+}
+----
+
+Threads are added beyond the usual number only when the queue is full. So, if
+the queue has no limit, the maximum number of threads has no effect.
+
+[#closing]
+== Closing executors
+
+You MUST shut down an executor when you have finished with it. Otherwise, its
+threads can stop the program from exiting. Executors that are used throughout
+the program are usually shut down when it exits.
+
+Since Java 19, `ExecutorService` is `AutoCloseable`, so you can use it in a
+try-with-resources statement. `close()` stops new tasks from being submitted,
+and waits for all the submitted tasks to finish. There's no timeout. If the
+waiting thread is interrupted, `close()` tries to stop the remaining tasks, as
+if by calling `shutdownNow()`. It then keeps waiting for the tasks that are
+running to finish.
+
+If you need a timeout, or you're using an older version, use the following
+methods.
+
+* `shutdown()` stops new tasks from being submitted. Existing tasks still run.
+  It doesn't wait for them.
+
+* `shutdownNow()` also interrupts the tasks that are running, and returns the
+  tasks that haven't started. Tasks that don't respond to
+  xref:./interruption.adoc[interruption] keep running.
+
+* `awaitTermination()` waits for all the tasks to finish, up to a given time. It
+  returns `false` if the time runs out. Call one of the other methods first.
+
+[source,java]
+----
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+class Demo {
+  static void shutDown(ExecutorService executor) {
+    executor.shutdown();
+    try {
+      if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+        executor.shutdownNow();
+      }
+    } catch (InterruptedException e) {
+      executor.shutdownNow();
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  public static void main(String[] args) {
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    executor.execute(() -> System.out.println("Hello"));
+    shutDown(executor);
+    System.out.println(executor.isTerminated()); // true
+  }
+}
+----
+
+[#futures]
+== Tasks and futures
+
+There are two kinds of task.
+
+* *`Runnable`* has a `run()` method. It doesn't return a value, and can't throw
+  checked exceptions.
+
+* *`Callable`* (5) has a `call()` method. It returns a value, and can throw any
+  exception.
+
+Use `submit()` to run either kind. It returns a `Future`, which represents the
+result of a task that might not have finished yet.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `get()`
+| Waits for the task to finish, and returns its result. For a `Runnable`, this is normally null. You can also set a timeout. If the time runs out, it throws a `TimeoutException`, but the task keeps running unless you cancel it.
+
+| `cancel(boolean)`
+| Cancels the task. If it hasn't started, it never runs. If it's running, `true` interrupts its thread. Afterward, `get()` throws a `CancellationException`.
+
+| `isDone()`, `isCancelled()`
+| Checks whether the task has finished, or was canceled before it finished. `isDone()` is also true if the task failed or was canceled.
+
+| `state()` (19)
+| Returns `RUNNING`, `SUCCESS`, `FAILED`, or `CANCELLED`. `RUNNING` includes tasks that haven't started yet.
+
+| `resultNow()`, `exceptionNow()` (19)
+| Returns the result or exception of a task, without waiting. If the task is in a different state, it throws an `IllegalStateException`.
+|===
+
+If the task throws an exception, `get()` throws an `ExecutionException`. Use
+`getCause()` to get the original exception.
+
+[source,java]
+----
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+class Demo {
+  static Void sleep() throws InterruptedException {
+    Thread.sleep(60_000);
+    return null;
+  }
+
+  public static void main(String[] args) throws InterruptedException {
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      Callable<Integer> task = () -> 6 * 7;
+      Future<Integer> answer = executor.submit(task);
+      Future<Integer> failure = executor.submit(() -> Integer.parseInt("abc"));
+
+      try {
+        System.out.println(answer.get()); // 42
+        System.out.println(answer.state()); // SUCCESS
+        failure.get();
+      } catch (ExecutionException e) {
+        System.out.println(e.getCause().getClass().getSimpleName());
+        // "NumberFormatException"
+      }
+
+      Future<Void> slow = executor.submit(Demo::sleep);
+      try {
+        slow.get(100, TimeUnit.MILLISECONDS);
+      } catch (TimeoutException e) {
+        slow.cancel(true);
+        System.out.println(slow.isCancelled()); // true
+      } catch (ExecutionException e) {
+        System.out.println("Failed");
+      }
+    }
+  }
+}
+----
+
+[WARNING]
+====
+If you use `submit()` but never check the `Future`, you won't know if the task
+failed. Its exception isn't printed or logged. If you don't need a `Future`, use
+`execute()`. It takes a `Runnable`, and an uncaught exception is handled in the
+same way as in any other thread.
+====
+
+Don't let a task wait for another task in the same fixed-size pool. If all the
+threads are waiting, the other tasks can't start. This is a deadlock.
+
+== Running several tasks
+
+* `invokeAll()` runs a collection of tasks, and waits for all of them to finish.
+  It returns a list of futures in the same order as the tasks. Some of the tasks
+  might have failed.
+
+* `invokeAny()` waits for one task to succeed, and returns its result. The
+  remaining tasks are canceled. If they all fail, it throws an
+  `ExecutionException`.
+
+Both can have a timeout. Tasks that haven't finished by then are canceled.
+
+[source,java]
+----
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+class Demo {
+  static String fetch(String name, int delay) throws InterruptedException {
+    Thread.sleep(delay);
+    return name;
+  }
+
+  public static void main(String[] args)
+      throws InterruptedException, ExecutionException {
+    List<Callable<String>> tasks = List.of(
+      () -> fetch("slow", 1000),
+      () -> fetch("fast", 10)
+    );
+
+    try (ExecutorService executor =
+        Executors.newVirtualThreadPerTaskExecutor()) {
+      for (Future<String> future : executor.invokeAll(tasks)) {
+        System.out.println(future.get()); // "slow", then "fast"
+      }
+
+      System.out.println(executor.invokeAny(tasks)); // "fast"
+    }
+  }
+}
+----
+
+To process results as soon as each task finishes, use an
+`ExecutorCompletionService`. To combine the results of asynchronous tasks, use
+xref:./completable-future.adoc[CompletableFuture].
+
+[#scheduling]
+== Scheduling
+
+A `ScheduledExecutorService` (5) can run tasks later or repeatedly.
+
+* `schedule()` runs a task once, after a delay.
+
+* `scheduleAtFixedRate()` starts a task at regular intervals. If one run takes
+  longer than the interval, the next one starts late. Runs of the same task
+  never overlap.
+
+* `scheduleWithFixedDelay()` waits for a given time between the end of one run
+  and the start of the next.
+
+If a repeating task throws an exception, it doesn't run again. Catch any
+exceptions that you can recover from in the task itself.
+
+[source,java]
+----
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    CountDownLatch latch = new CountDownLatch(3);
+
+    try (ScheduledExecutorService executor =
+        Executors.newScheduledThreadPool(1)) {
+      executor.scheduleAtFixedRate(
+        latch::countDown, 0, 10, TimeUnit.MILLISECONDS
+      );
+      latch.await();
+      System.out.println("The task has run three times");
+    }
+  }
+}
+----
+
+With the default settings, closing the executor cancels repeating tasks. Tasks
+that were scheduled using `schedule()` still run, so closing the executor waits
+for them.
+
+== Fork/join
+
+A `ForkJoinPool` (7) is designed for work that can be split into smaller parts,
+such as processing a large array. Each task is a `RecursiveTask`, which returns
+a result, or a `RecursiveAction`, which doesn't. If a task is small enough, it
+does the work directly. Otherwise, it splits the work into new tasks, and
+combines their results.
+
+The *common pool* is shared by the whole program. Parallel streams use it, and
+so do `CompletableFuture` methods by default. Avoid using it for tasks that
+wait, because they can delay other code that uses the pool. The common pool
+can't be shut down, so calling `close()` has no effect.
+
+[source,java]
+----
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.RecursiveTask;
+import java.util.stream.IntStream;
+
+class SumTask extends RecursiveTask<Long> {
+  private static final long serialVersionUID = 1L;
+  private static final int THRESHOLD = 1000;
+
+  private final int[] numbers;
+  private final int start;
+  private final int end;
+
+  SumTask(int[] numbers, int start, int end) {
+    this.numbers = numbers;
+    this.start = start;
+    this.end = end;
+  }
+
+  @Override
+  protected Long compute() {
+    if (end - start <= THRESHOLD) {
+      long sum = 0;
+      for (int i = start; i < end; i++) {
+        sum += numbers[i];
+      }
+      return sum;
+    }
+
+    int middle = start + (end - start) / 2;
+    SumTask left = new SumTask(numbers, start, middle);
+    SumTask right = new SumTask(numbers, middle, end);
+    left.fork(); // Might run in another thread.
+    long rightSum = right.compute(); // Runs in this thread.
+    return left.join() + rightSum;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    int[] numbers = IntStream.rangeClosed(1, 10_000).toArray();
+    SumTask task = new SumTask(numbers, 0, numbers.length);
+    System.out.println(ForkJoinPool.commonPool().invoke(task)); // 50005000
+  }
+}
+----
+
+For simple cases like this, a parallel stream is easier.

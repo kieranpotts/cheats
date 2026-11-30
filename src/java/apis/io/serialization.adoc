@@ -1,0 +1,290 @@
+= Java: Serialization
+
+*Serialization* converts an object, and the objects that it refers to, into
+bytes. *Deserialization* converts the bytes back to objects. This page covers
+Java's built-in serialization.
+
+[WARNING]
+====
+Never use Java's built-in serialization to deserialize untrusted data. It can
+allow an attacker to run code on your system, even if your own classes are safe.
+====
+
+Avoid it in new code. Use a format such as JSON or Protocol Buffers instead.
+With these formats, you can choose exactly which types are created, and you can
+also use the data in other languages. A library can still be unsafe if the data
+decides which classes are created, so don't enable this for untrusted data.
+
+== Serializing objects
+
+To allow objects of a class to be serialized, implement `Serializable`. This
+interface has no methods. The objects in its fields also need to be
+serializable. Otherwise, Java throws a `NotSerializableException`. Static and
+`transient` fields aren't saved. See
+xref:../../language/basics/keywords.adoc[Other keywords].
+
+[source,java]
+----
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.NotSerializableException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
+
+class User implements Serializable {
+  private static final long serialVersionUID = 1L;
+
+  final String name;
+
+  User(String name) {
+    System.out.println("Constructor");
+    this.name = name;
+  }
+}
+
+class Demo {
+  static byte[] serialize(Object object) throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(object);
+    }
+    return bytes.toByteArray();
+  }
+
+  /* Use this only with trusted data. */
+  static Object deserialize(byte[] bytes)
+      throws IOException, ClassNotFoundException {
+    try (ObjectInputStream in =
+        new ObjectInputStream(new ByteArrayInputStream(bytes))) {
+      return in.readObject();
+    }
+  }
+
+  public static void main(String[] args)
+      throws IOException, ClassNotFoundException {
+    User user = new User("Alice"); // "Constructor"
+
+    /* The constructor isn't called again. */
+    User copy = (User) deserialize(serialize(user));
+    System.out.println(copy.name); // "Alice"
+    System.out.println(copy == user); // false
+
+    try {
+      serialize(new Object());
+    } catch (NotSerializableException e) {
+      System.out.println(e.getMessage()); // "java.lang.Object"
+    }
+  }
+}
+----
+
+When a normal object is deserialized, Java doesn't call the constructors of its
+serializable classes. So, any checks in those constructors are skipped. Java
+does call the no-argument constructor of the nearest superclass that isn't
+serializable. If it doesn't have one that's accessible, deserialization fails
+with an `InvalidClassException`.
+
+Records and enums work differently.
+
+* *Records.* Java calls the record's canonical constructor, so its checks aren't
+  skipped. Records also need to implement `Serializable`.
+
+* *Enums.* Only the name of the constant is saved. You always get the existing
+  constant, so you can still use `==`. All enums are serializable.
+
+Lambda expressions are serializable only if their target type is. Avoid
+serializing them, because they depend on details of the compiled class.
+
+== Versions
+
+`serialVersionUID` is the version number of a class. If it's different when the
+object is deserialized, Java throws an `InvalidClassException`.
+
+Always declare it. Otherwise, Java calculates it from the details of the class.
+Even a small change, such as adding a method, could make it impossible to read
+existing data. Records don't need it, because their version numbers don't have
+to match.
+
+If you add a field, it has its default value when you read older data. If you
+remove a field, its old value is ignored. Change the version number only if the
+new class can't use the old data. For example, the type of a field might have
+changed in an incompatible way.
+
+== Customizing serialization
+
+A class can add the following methods. They aren't part of the `Serializable`
+interface, but Java looks for methods with the correct names and signatures. Use
+`@Serial` (14) on these methods and on `serialVersionUID`, so that the compiler
+can check them when serialization lint warnings are enabled.
+
+* `private void writeObject(ObjectOutputStream)` changes how the object is
+  saved.
+
+* `private void readObject(ObjectInputStream)` changes how the object is read.
+  Use it to check the values, and to make defensive copies of mutable objects.
+
+* `Object writeReplace()` saves a different object instead.
+
+* `Object readResolve()` returns a different object after reading. For example,
+  a singleton can return its existing instance.
+
+A safer option is the *serialization proxy* pattern. `writeReplace()` saves a
+simple object, such as a record, that contains only the necessary data. The
+`readResolve()` method of that object then calls the original class's
+constructor or factory method, so that its checks are used. The original class's
+`readObject()` method SHOULD always throw an exception, so that the proxy can't
+be bypassed.
+
+[source,java]
+----
+import java.io.InvalidObjectException;
+import java.io.ObjectInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
+import java.io.Serializable;
+
+final class Range implements Serializable {
+  @Serial
+  private static final long serialVersionUID = 1L;
+
+  private final int start;
+  private final int end;
+
+  Range(int start, int end) {
+    if (start > end) {
+      throw new IllegalArgumentException("start is after end");
+    }
+    this.start = start;
+    this.end = end;
+  }
+
+  @Override
+  public String toString() {
+    return start + " to " + end;
+  }
+
+  private record Proxy(int start, int end) implements Serializable {
+    @Serial
+    private Object readResolve() {
+      return new Range(start, end);
+    }
+  }
+
+  @Serial
+  private Object writeReplace() {
+    return new Proxy(start, end);
+  }
+
+  @Serial
+  private void readObject(ObjectInputStream in) throws InvalidObjectException {
+    throw new InvalidObjectException("Use the proxy");
+  }
+}
+
+class Demo {
+  public static void main(String[] args)
+      throws IOException, ClassNotFoundException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(new Range(1, 5));
+    }
+
+    try (ObjectInputStream in = new ObjectInputStream(
+        new ByteArrayInputStream(bytes.toByteArray()))) {
+      System.out.println(in.readObject()); // "1 to 5"
+    }
+  }
+}
+----
+
+`Externalizable` gives a class full control over the format. It needs a public
+no-argument constructor, which Java calls during deserialization.
+
+[#filters]
+== Deserialization risks
+
+During deserialization, Java can call methods such as `readObject()`,
+`hashCode()`, and `compareTo()` before your code receives the object. An
+attacker can create data that combines these methods from classes on the
+classpath, including those in libraries. This is called a *gadget chain*. It can
+run code, or use up memory and processor time. Checking or casting the object
+after it has been read is too late.
+
+If you can't avoid built-in serialization, use an `ObjectInputFilter` (9). It
+can limit the classes, array sizes, depth, and amount of data. It reduces the
+risks, but doesn't make it safe to read untrusted data.
+
+A pattern-based filter checks its class patterns from left to right, and uses
+the first one that matches. `!` rejects a class. Allow only the classes that you
+need, and end with `!*` to reject everything else. Use `;` between patterns. The
+limits apply wherever they are in the list.
+
+[source,java]
+----
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InvalidClassException;
+import java.io.ObjectInputFilter;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
+
+record Point(int x, int y) implements Serializable {}
+
+class Demo {
+  static byte[] serialize(Object object) throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(object);
+    }
+    return bytes.toByteArray();
+  }
+
+  static Point readPoint(byte[] bytes)
+      throws IOException, ClassNotFoundException {
+    ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(
+      "maxdepth=5;maxbytes=1000;Point;!*"
+    );
+    try (ObjectInputStream in =
+        new ObjectInputStream(new ByteArrayInputStream(bytes))) {
+      in.setObjectInputFilter(filter); // Do this before reading any objects.
+      return (Point) in.readObject();
+    }
+  }
+
+  public static void main(String[] args)
+      throws IOException, ClassNotFoundException {
+    System.out.println(readPoint(serialize(new Point(1, 2))));
+    // "Point[x=1, y=2]"
+
+    try {
+      readPoint(serialize(new ArrayList<>(List.of(1))));
+    } catch (InvalidClassException e) {
+      System.out.println(e.getMessage()); // "filter status: REJECTED"
+    }
+  }
+}
+----
+
+To set a filter for the whole program, use the `jdk.serialFilter` option. This
+is useful if you can't change the code that reads the data.
+
+[source,sh]
+----
+java "-Djdk.serialFilter=maxdepth=5;com.example.*;java.base/*;!*" <ClassName>
+----
+
+By default, a filter that's set on a stream replaces this filter, rather than
+being combined with it. To combine filters, or to choose a filter for each
+stream, use a *filter factory* (17).
+
+The previous command is only an example of the syntax. `java.base/*` allows all
+the classes in the `java.base` module, which is more than most programs need.

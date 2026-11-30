@@ -1,0 +1,341 @@
+= Java: Files
+
+Use the `java.nio.file` package (7) to work with files and directories.
+
+* A `Path` is the location of a file or directory, which might not exist.
+
+* The `Files` class has static methods that read, write, and manage files and
+  directories.
+
+`java.io.File` is an older class, with fewer features. Some of its methods, such
+as `delete()`, return `false` if they fail, without giving a reason. `Files`
+methods throw an exception instead. To convert between them, use `file.toPath()`
+and `path.toFile()`.
+
+== Paths
+
+Most `Path` methods only work with the path itself. They don't check whether the
+file exists. A *relative path* is usually relative to the directory in which the
+program was started.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `Path.of()` (11)
+| Creates a path. You can pass in each part separately, so that you don't need to add the separators. Before Java 11, use `Paths.get()`.
+
+| `resolve()`
+| Adds another path to the end. If the other path is absolute, it returns the other path.
+
+| `resolveSibling()`
+| Replaces the last part of the path.
+
+| `relativize()`
+| Returns the relative path from this path to another. Both paths MUST be absolute, or both relative.
+
+| `normalize()`
+| Removes unnecessary parts, such as `.` and `..`. This can change which file the path refers to if there are symbolic links.
+
+| `toAbsolutePath()`
+| Returns the absolute path.
+
+| `toRealPath()`
+| Returns the absolute path, and follows symbolic links. The file MUST exist.
+
+| `getFileName()`, `getParent()`
+| Returns the last part of the path, or everything before it. `getParent()` returns null if there's no parent.
+|===
+
+[source,java]
+----
+import java.nio.file.Path;
+
+class Demo {
+  public static void main(String[] args) {
+    /* This is the output on Linux and macOS. Windows uses backslashes. */
+    Path path = Path.of("data", "2026", "report.txt");
+    System.out.println(path); // "data/2026/report.txt"
+    System.out.println(path.getFileName()); // "report.txt"
+    System.out.println(path.getParent()); // "data/2026"
+    System.out.println(path.getParent().resolve("notes.txt"));
+    // "data/2026/notes.txt"
+    System.out.println(path.resolveSibling("notes.txt")); // "data/2026/notes.txt"
+    System.out.println(Path.of("data").relativize(path)); // "2026/report.txt"
+    System.out.println(Path.of("data/../logs/./app.log").normalize());
+    // "logs/app.log"
+    System.out.println(Path.of("a.txt").getParent()); // null
+
+    /* `startsWith()` compares whole parts of the path, not characters. */
+    System.out.println(path.startsWith("data")); // true
+    System.out.println(path.startsWith("dat")); // false
+  }
+}
+----
+
+[#path-traversal]
+=== Untrusted paths
+
+If part of a path comes from a user, they could use `..` or an absolute path to
+access other files. This is called *path traversal*. Resolve and normalize the
+path, then check that it's still in the correct directory. Use
+`Path.startsWith()`, not `String.startsWith()`.
+
+[source,java]
+----
+import java.nio.file.Path;
+
+class Demo {
+  static Path resolveSafely(Path directory, String filename) {
+    Path base = directory.toAbsolutePath().normalize();
+    Path path = base.resolve(filename).normalize();
+    if (!path.startsWith(base)) {
+      throw new IllegalArgumentException("Invalid filename");
+    }
+    return path;
+  }
+
+  public static void main(String[] args) {
+    Path uploads = Path.of("uploads");
+    System.out.println(resolveSafely(uploads, "a.txt").getFileName()); // "a.txt"
+
+    try {
+      resolveSafely(uploads, "../secret.txt");
+    } catch (IllegalArgumentException e) {
+      System.out.println(e.getMessage()); // "Invalid filename"
+    }
+  }
+}
+----
+
+This doesn't check symbolic links. If users could create them in the directory,
+and the file already exists, use `toRealPath()` on both paths before you compare
+them.
+
+== Reading and writing
+
+[cols="3,3"]
+|===
+| Method | Use
+
+| `readString()`, `writeString()` (11)
+| Reads or writes a whole text file.
+
+| `readAllLines()`
+| Reads a whole text file into a list of lines.
+
+| `write()`
+| Writes bytes, or a collection of lines.
+
+| `readAllBytes()`
+| Reads a whole file as bytes.
+
+| `lines()` (8)
+| Reads a text file as a stream of lines. You MUST close the stream.
+
+| `newBufferedReader()`, `newBufferedWriter()`
+| Reads or writes text gradually. You MUST close the reader or writer.
+
+| `newInputStream()`, `newOutputStream()`
+| Reads or writes bytes gradually. You MUST close the input or output stream.
+|===
+
+These methods use UTF-8 for text unless you choose a different encoding. See
+xref:./character-encodings.adoc[Character encodings].
+
+By default, writing a file creates it if necessary, or replaces its content if
+it already exists. Pass in options to change this.
+
+* `StandardOpenOption.APPEND` adds to the end of the file. If the file might not
+  exist, also use `CREATE`.
+
+* `StandardOpenOption.CREATE_NEW` creates the file, but throws an exception if
+  it already exists.
+
+[source,java]
+----
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) throws IOException {
+    Path file = Files.createTempFile("demo", ".txt");
+    try {
+      Files.writeString(file, "one\n");
+      Files.writeString(file, "two\n", StandardOpenOption.APPEND);
+      System.out.println(Files.readAllLines(file)); // [one, two]
+
+      Files.write(file, List.of("red", "blue")); // Replaces the content.
+      System.out.println(Files.readString(file).strip().lines().toList());
+      // [red, blue]
+
+      try (BufferedWriter writer = Files.newBufferedWriter(file)) {
+        writer.write("Hello");
+        writer.newLine(); // Uses the platform's line separator.
+      }
+      System.out.println(Files.readAllLines(file)); // [Hello]
+
+      try {
+        Files.writeString(file, "", StandardOpenOption.CREATE_NEW);
+      } catch (FileAlreadyExistsException e) {
+        System.out.println("The file already exists");
+      }
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+}
+----
+
+[#lines]
+=== Large files
+
+Don't read a large file into memory all at once. Use `Files.lines()` or a
+`BufferedReader` instead. The stream returned by `Files.lines()` keeps the file
+open, so use a try-with-resources statement to close it. Terminal operations
+don't close it. If there's an error after you start to read the file, it throws
+an `UncheckedIOException`.
+
+[source,java]
+----
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
+
+class Demo {
+  public static void main(String[] args) throws IOException {
+    Path file = Files.createTempFile("demo", ".log");
+    try {
+      Files.write(file, List.of("INFO Started", "ERROR Failed", "INFO Stopped"));
+
+      try (Stream<String> lines = Files.lines(file)) {
+        System.out.println(lines.filter(s -> s.startsWith("INFO")).count()); // 2
+      }
+
+      try (BufferedReader reader = Files.newBufferedReader(file)) {
+        String line;
+        while ((line = reader.readLine()) != null) {
+          System.out.println(line.length()); // 12, then 12, then 12
+        }
+      }
+    } finally {
+      Files.deleteIfExists(file);
+    }
+  }
+}
+----
+
+To copy all the data from an input stream to an output stream, use
+`input.transferTo(output)` (9). To copy between a stream and a file, use
+`Files.copy()`.
+
+== Managing files and directories
+
+[cols="3,3"]
+|===
+| Method | Use
+
+| `exists()`, `isRegularFile()`, `isDirectory()`
+| Checks whether something exists, or whether it's a file or directory.
+
+| `size()`, `getLastModifiedTime()`
+| Returns the size in bytes, or when the file was last changed. Use `readAttributes()` to get several details at once.
+
+| `createDirectory()`, `createDirectories()`
+| Creates a directory. `createDirectories()` also creates any missing parent directories, and doesn't fail if the directory already exists.
+
+| `createTempFile()`, `createTempDirectory()`
+| Creates a temporary file or directory with a unique name. It isn't deleted automatically.
+
+| `copy()`, `move()`
+| Copies or moves a file. If the target exists, they normally fail. Use `REPLACE_EXISTING` to replace it. Copying a directory doesn't copy its contents.
+
+| `delete()`, `deleteIfExists()`
+| Deletes a file or an empty directory. `delete()` fails if it doesn't exist.
+
+| `mismatch()` (12)
+| Returns the position of the first different byte in two files, or -1 if the files are the same.
+|===
+
+Avoid checking whether a file exists before you use it. Another program could
+create, change, or delete it in between. Instead, try the operation and handle
+the exception. Many of these exceptions are subclasses of `FileSystemException`,
+such as `NoSuchFileException`, `FileAlreadyExistsException`, and
+`AccessDeniedException`.
+
+To avoid leaving a file partly written if something fails, write the data to a
+temporary file in the same directory, then move it using `ATOMIC_MOVE`. Other
+programs see either the old file or the new one. If the file system doesn't
+support this, it throws an `AtomicMoveNotSupportedException`. Whether
+`ATOMIC_MOVE` replaces an existing file depends on the file system.
+
+[source,java]
+----
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+
+class Demo {
+  public static void main(String[] args) throws IOException {
+    Path root = Files.createTempDirectory("demo");
+    Path a = root.resolve("a.txt");
+    Path b = root.resolve("sub/b.txt");
+
+    Files.writeString(a, "Hello");
+    Files.createDirectories(b.getParent());
+    Files.copy(a, b);
+    System.out.println(Files.mismatch(a, b)); // -1
+    Files.move(a, b, StandardCopyOption.REPLACE_EXISTING);
+    System.out.println(Files.exists(a)); // false
+
+    try {
+      Files.readString(a);
+    } catch (NoSuchFileException e) {
+      System.out.println("The file doesn't exist");
+    }
+
+    /* Find files in the directory and its subdirectories. */
+    try (Stream<Path> paths = Files.walk(root)) {
+      List<Path> files = paths.filter(Files::isRegularFile).toList();
+      System.out.println(root.relativize(files.get(0))); // "sub/b.txt"
+    }
+
+    /* Delete the directory. Its contents MUST be deleted first. */
+    try (Stream<Path> paths = Files.walk(root)) {
+      for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(path);
+      }
+    }
+    System.out.println(Files.exists(root)); // false
+  }
+}
+----
+
+There are three ways to create a stream of paths (8). You MUST close all of
+them. The order isn't guaranteed, except that `walk()` and `find()` return each
+directory before its contents.
+
+* `list()` includes only the contents of one directory.
+
+* `walk()` includes the starting directory, and the contents of its
+  subdirectories. You can set the maximum depth. By default, it doesn't follow
+  symbolic links.
+
+* `find()` is like `walk()`, but also takes a condition that can use the
+  attributes of each file.
+
+For more control, eg. to skip some directories or handle errors, use
+`walkFileTree()`.

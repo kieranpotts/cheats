@@ -1,0 +1,206 @@
+= Java: Synchronizers
+
+*Synchronizers* help threads to coordinate with each other. They're in the
+`java.util.concurrent` package. Use them instead of `wait()` and `notify()`
+where possible.
+
+[cols="1,3"]
+|===
+| Class | Use
+
+| `CountDownLatch` (5)
+| Waits until a number of events have happened. It can be used only once.
+
+| `CyclicBarrier` (5)
+| Makes a fixed number of threads wait until they have all reached the same point. It can be used again.
+
+| `Semaphore` (5)
+| Limits how many threads can do something at the same time.
+
+| `Phaser` (7)
+| Coordinates work that has several phases. The number of threads can change.
+
+| `Exchanger` (5)
+| Lets two threads swap objects.
+|===
+
+To pass objects between threads, use a
+xref:../structs/queues.adoc#blocking-queues[BlockingQueue]. To wait for the
+results of tasks, use a xref:./executors.adoc#futures[Future].
+
+Methods that wait can usually be interrupted, and there's usually a version with
+a timeout. Use timeouts if something could go wrong in another thread.
+Otherwise, your thread might wait forever.
+
+== CountDownLatch
+
+A latch starts with a count. `countDown()` reduces it by one. `await()` waits
+until it reaches zero. After that, `await()` returns immediately. Call
+`countDown()` in a `finally` block, so that the count still goes down if there's
+an exception.
+
+[source,java]
+----
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    CountDownLatch latch = new CountDownLatch(3);
+
+    for (int i = 0; i < 3; i++) {
+      Thread.startVirtualThread(() -> {
+        try {
+          Thread.sleep(10); // Do some work.
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        } finally {
+          latch.countDown();
+        }
+      });
+    }
+
+    /* Returns false if the time runs out. */
+    if (latch.await(5, TimeUnit.SECONDS)) {
+      System.out.println("All finished");
+    }
+  }
+}
+----
+
+== CyclicBarrier
+
+Each thread calls `await()` when it reaches the barrier. When the last one
+arrives, they all continue, and the barrier is ready to use again. You can also
+give it an action to run each time, just before the threads continue.
+
+If a thread is interrupted or times out while it's waiting, the barrier is
+*broken*. The other waiting threads throw a `BrokenBarrierException`. The
+barrier is also broken if the action throws an exception.
+
+[source,java]
+----
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    CyclicBarrier barrier =
+      new CyclicBarrier(2, () -> System.out.println("Round finished"));
+
+    Runnable task = () -> {
+      try {
+        for (int round = 0; round < 3; round++) {
+          barrier.await();
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      } catch (BrokenBarrierException e) {
+        System.out.println("Another thread failed");
+      }
+    };
+
+    Thread t1 = new Thread(task);
+    Thread t2 = new Thread(task);
+    t1.start();
+    t2.start();
+    t1.join();
+    t2.join(); // "Round finished" is printed three times.
+  }
+}
+----
+
+== Semaphore
+
+A semaphore has a number of *permits*. `acquire()` takes a permit, and waits if
+there are none left. `release()` returns a permit. You can use it to limit
+access to a resource, such as a database or an external service.
+
+Any thread can release a permit, even if it didn't acquire one. This can
+increase the number of permits beyond the original limit. So, call `release()`
+only if `acquire()` succeeded. Put `acquire()` directly before `try`, and
+`release()` in `finally`.
+
+[source,java]
+----
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
+
+class Demo {
+  static final Semaphore SEMAPHORE = new Semaphore(2);
+  static final AtomicInteger RUNNING = new AtomicInteger();
+  static final AtomicInteger HIGHEST = new AtomicInteger();
+
+  static Void work() throws InterruptedException {
+    SEMAPHORE.acquire();
+    try {
+      HIGHEST.accumulateAndGet(RUNNING.incrementAndGet(), Math::max);
+      Thread.sleep(10);
+      RUNNING.decrementAndGet();
+    } finally {
+      SEMAPHORE.release();
+    }
+    return null;
+  }
+
+  public static void main(String[] args) {
+    /* Closing the executor waits for the tasks to finish. */
+    try (ExecutorService executor =
+        Executors.newVirtualThreadPerTaskExecutor()) {
+      for (int i = 0; i < 20; i++) {
+        executor.submit(Demo::work);
+      }
+    }
+
+    System.out.println(HIGHEST.get() <= 2); // true
+    System.out.println(SEMAPHORE.availablePermits()); // 2
+  }
+}
+----
+
+`tryAcquire()` returns `false` if it can't get a permit. You can also give it a
+timeout. By default, semaphores aren't fair. Use `new Semaphore(2, true)` to
+give permits to threads in the order that they asked for them.
+
+== Phaser
+
+A `Phaser` is like a `CyclicBarrier`, but threads can join and leave at any
+time.
+
+* `register()` adds a participant, known as a *party*.
+
+* `arriveAndAwaitAdvance()` waits for all the other parties to finish the
+  current phase.
+
+* `arriveAndDeregister()` leaves, without waiting for the others.
+
+[source,java]
+----
+import java.util.concurrent.Phaser;
+
+class Demo {
+  public static void main(String[] args) {
+    Phaser phaser = new Phaser(1); // Includes the main thread.
+
+    for (int i = 0; i < 3; i++) {
+      phaser.register(); // Do this before starting the thread.
+      Thread.startVirtualThread(() -> {
+        phaser.arriveAndAwaitAdvance(); // Phase 0
+        phaser.arriveAndDeregister(); // Phase 1
+      });
+    }
+
+    phaser.arriveAndAwaitAdvance();
+    System.out.println("Phase 0 finished");
+    phaser.arriveAndAwaitAdvance();
+    System.out.println("Phase 1 finished");
+    phaser.arriveAndDeregister();
+    System.out.println(phaser.isTerminated()); // true
+  }
+}
+----
+
+By default, a phaser terminates when it has no parties left. After that, its
+methods no longer wait.

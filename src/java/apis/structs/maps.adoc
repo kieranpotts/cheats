@@ -1,82 +1,373 @@
 = Java: Maps
 
-`Map` is a widely-used data structure in Java programs. A `Map` is an object
-that maps unique keys (rather than indexes) to values.
+A `Map` stores *entries*. Each entry links a unique key to a value. You use the
+key, rather than an index, to look up the value. Two keys can have the same
+value.
 
-In Java, `Map` is an interface that is part of the Collection API (though it
-does not extend the `Collection` interface itself).
+`Map` is part of the xref:./collection.adoc[Collections Framework], but it
+doesn't extend the `Collection` interface.
 
-`HashMap` is the most commonly used implementation of the `Map` interface. It
-allows one `null` key and any number of `null` values. It is not synchronized,
-so it is not safe to modify from multiple threads without extra coordination.
+== Choosing a map
 
-For concurrent access, use `ConcurrentHashMap`. It does not allow `null` keys or
-values.
+[cols="1,2,2"]
+|===
+| Class | Order | Notes
 
-[source,java]
-----
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+| `HashMap`
+| No guaranteed order. It can change when entries are added.
+| The best choice if you don't need a particular order. It allows one null key and any number of null values. The keys need suitable `equals()` and `hashCode()` methods.
 
-public class ConcurrentMapsInJava {
-  public static void main(String[] args) {
-    Map<String, Integer> students = new ConcurrentHashMap<>();
-    students.put("Alice", 56);
-  }
-}
-----
+| `LinkedHashMap`
+| The order in which the keys were added. It can also use the order in which they were last accessed.
+| Uses slightly more memory than `HashMap`. It allows null.
 
-NOTE: `Hashtable` is a legacy class. Its methods are synchronized and, unlike
-`HashMap`, it does not allow `null` keys or values. Use `HashMap` instead if you
-don't need thread safety, or `ConcurrentHashMap` if you do.
+| `TreeMap`
+| Sorted by key, using either their natural order or a `Comparator`.
+| Slower than `HashMap`. With natural ordering, the keys can't be null. The values can.
 
-The following example uses a `HashMap`:
+| `EnumMap`
+| The order in which the enum constants are declared.
+| Only for enum keys. It's fast and uses little memory. The keys can't be null. The values can.
+
+| `ConcurrentHashMap`
+| No guaranteed order.
+| Thread-safe. It doesn't allow null keys or values.
+|===
+
+Except for `ConcurrentHashMap`, these maps aren't synchronized. It isn't safe to
+change one while other threads are using it, unless you use a lock or other
+coordination.
+
+Use immutable objects as keys where possible. If a key's hash code or order
+changes while it's in the map, the map might not be able to find it. See
+xref:../../language/oop/object-equality.adoc#contract[Object equality].
+
+For maps that can't be changed, such as those created using `Map.of()`, see
+xref:./unmodifiable-collections.adoc[Unmodifiable collections].
+
+[NOTE]
+====
+`Hashtable` is a legacy class. Its methods are synchronized, and it doesn't
+allow null keys or values. Use `HashMap` instead if you don't need thread
+safety, or `ConcurrentHashMap` if you do.
+====
+
+== Common methods
+
+`put()` adds an entry, or replaces the value if the key already exists. It
+returns the previous value, or null if there wasn't one.
+
+`get()` returns null if the key doesn't exist. If the map allows null values,
+use `containsKey()` to find out whether the key exists.
 
 [source,java]
 ----
 import java.util.HashMap;
 import java.util.Map;
 
-public class MapsInJava {
+class Demo {
   public static void main(String[] args) {
+    Map<String, Integer> scores = new HashMap<>();
 
-    Map<String, Integer> students = new HashMap<>();
+    System.out.println(scores.put("Alice", 56)); // null
+    System.out.println(scores.put("Alice", 99)); // 56
+    scores.put("Bob", 87);
+    scores.put("Charlie", 78);
 
-    students.put("Alice", 56);
-    students.put("Bob", 87);
-    students.put("Charlie", 78);
-    students.put("David", 91);
+    System.out.println(scores.get("Alice")); // 99
+    System.out.println(scores.get("David")); // null
+    System.out.println(scores.getOrDefault("David", 0)); // 0 (8)
 
-    /* Overwrites the previous value. */
-    students.put("Alice", 99);
+    System.out.println(scores.containsKey("Bob")); // true
+    System.out.println(scores.containsValue(100)); // false (checks every value)
+    System.out.println(scores.size()); // 3
 
-    /* Remove an element from the map. */
-    students.remove("David");
+    /* Removes the entry, and returns its value. */
+    System.out.println(scores.remove("Bob")); // 87
 
-    /* Print the whole map. It's not ordered. */
-    System.out.println(students); // {Bob=87, Alice=99, Charlie=78}
-
-    /* Print an individual element. */
-    System.out.println(students.get("Alice")); // 99
-
-    /* Print the values one-by-one. */
-    for (Integer value : students.values()) {
-      System.out.println(value);
-    }
-
-    /* Print both the keys and their corresponding values. */
-    for (String key : students.keySet()) {
-      System.out.println(key + " : " + students.get(key));
-    }
+    /* Removes the entry only if it has this value. (8) */
+    System.out.println(scores.remove("Alice", 50)); // false
   }
 }
 ----
 
-[NOTE]
-======
-On the use of generics: Previously in Java it was necessary to specify the type
-of the key and the value in angle brackets, for both the declaration and the
-instantiation. Since Java 1.7 this is optional. If you specify the types on the
-interface, you can write empty angle brackets on the class, and the compiler
-will infer the types.
-======
+`getOrDefault()` doesn't add the default value to the map. If the key exists and
+its value is null, it returns null.
+
+Be careful if you assign the result of `get()` to a primitive, eg.
+`int score = scores.get("David")`. If it's null, Java throws a
+`NullPointerException`.
+
+== Iteration
+
+To use both the keys and the values, iterate over `entrySet()`. This avoids
+looking up each value. You can also use `forEach()` (8). If you only need one or
+the other, use `keySet()` or `values()`.
+
+These methods return views, so removing an element from a view also removes the
+entry from the map. To replace the value in the map, use `setValue()` on the
+entry. You can't add elements to the views.
+
+[source,java]
+----
+import java.util.Map;
+import java.util.TreeMap;
+
+class Demo {
+  public static void main(String[] args) {
+    Map<String, Integer> scores =
+      new TreeMap<>(Map.of("Alice", 99, "Bob", 87, "Charlie", 40));
+
+    for (Map.Entry<String, Integer> entry : scores.entrySet()) {
+      System.out.println(entry.getKey() + ": " + entry.getValue());
+      // "Alice: 99", then "Bob: 87", then "Charlie: 40"
+      entry.setValue(entry.getValue() + 1);
+    }
+
+    scores.forEach((name, score) -> System.out.println(name + ": " + score));
+
+    scores.values().removeIf(score -> score < 50);
+    System.out.println(scores.keySet()); // [Alice, Bob]
+
+    scores.replaceAll((name, score) -> score / 10); // (8)
+    System.out.println(scores); // {Alice=10, Bob=8}
+
+    /* Sort by value. */
+    scores.entrySet().stream()
+      .sorted(Map.Entry.comparingByValue())
+      .forEach(System.out::println); // "Bob=8", then "Alice=10"
+  }
+}
+----
+
+Adding or removing entries directly in the map during iteration usually throws a
+`ConcurrentModificationException`. See
+xref:./collection.adoc#fail-fast[Fail-fast iteration].
+
+[#compute]
+== Updating values
+
+The following methods (8) look up a value and update it in a single call. They
+treat a null value in the same way as a missing key.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `putIfAbsent()`
+| Adds a value if there isn't one. Returns the existing value, or null if there wasn't one.
+
+| `computeIfAbsent()`
+| Uses a function to create a value, if there isn't one. Returns the existing or new value. The function is called only if it's needed.
+
+| `computeIfPresent()`
+| Uses a function to replace the value, if there is one.
+
+| `compute()`
+| Uses a function to create or replace the value. The function's second argument is the old value, or null.
+
+| `merge()`
+| If there's no value, adds the one you pass in. Otherwise, uses a function to combine the old value with the one that you pass in.
+|===
+
+If the function returns null, nothing is added, and any existing entry is
+removed.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> words = List.of("apple", "avocado", "banana", "apple");
+
+    /* Count the words. */
+    Map<String, Integer> counts = new TreeMap<>();
+    for (String word : words) {
+      counts.merge(word, 1, Integer::sum);
+    }
+    System.out.println(counts); // {apple=2, avocado=1, banana=1}
+
+    /* Group the words by their first letter. */
+    Map<Character, List<String>> groups = new TreeMap<>();
+    for (String word : words) {
+      groups.computeIfAbsent(word.charAt(0), key -> new ArrayList<>()).add(word);
+    }
+    System.out.println(groups); // {a=[apple, avocado, apple], b=[banana]}
+
+    /* Returning null removes the entry. */
+    counts.computeIfPresent("banana", (word, n) -> n == 1 ? null : n - 1);
+    System.out.println(counts); // {apple=2, avocado=1}
+
+    System.out.println(counts.putIfAbsent("apple", 10)); // 2
+    System.out.println(counts.compute("cherry", (w, n) -> n == null ? 1 : n + 1));
+    // 1
+  }
+}
+----
+
+The function MUST NOT change the map itself. `HashMap` tries to detect this, and
+throws a `ConcurrentModificationException`.
+
+You can also use streams to count or group elements. See
+xref:./collectors.adoc[Collectors].
+
+== LinkedHashMap
+
+By default, a `LinkedHashMap` uses insertion order. Replacing the value of an
+existing key with `put()` doesn't change its position.
+
+It can also use *access order*, from the least recently used entry to the most
+recently used. If you override `removeEldestEntry()`, you can use it as a simple
+*least recently used (LRU)* cache. With access order, even `get()` changes the
+map, so reading it from several threads isn't safe without a lock.
+
+[source,java]
+----
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+class LruCache<K, V> extends LinkedHashMap<K, V> {
+  private static final long serialVersionUID = 1L;
+
+  private final int maxSize;
+
+  LruCache(int maxSize) {
+    /* These are the default capacity and load factor. `true` selects access
+    order. */
+    super(16, 0.75f, true);
+    this.maxSize = maxSize;
+  }
+
+  /* Called after an entry is added. */
+  @Override
+  protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+    return size() > maxSize;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Map<String, Integer> cache = new LruCache<>(2);
+    cache.put("a", 1);
+    cache.put("b", 2);
+    cache.get("a"); // "b" is now the least recently used.
+    cache.put("c", 3);
+    System.out.println(cache); // {a=1, c=3}
+  }
+}
+----
+
+Both `LinkedHashMap` and `TreeMap` are
+xref:./sequenced-collections.adoc[sequenced maps] (21), with methods such as
+`firstEntry()` and `reversed()`.
+
+== TreeMap
+
+`TreeMap` implements `NavigableMap` (6). It has methods to find the nearest keys
+or entries, and to get part of the map. `headMap()`, `tailMap()`, `subMap()`,
+and `descendingMap()` return views.
+
+[source,java]
+----
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+
+class Demo {
+  public static void main(String[] args) {
+    /* The lowest score for each grade. */
+    NavigableMap<Integer, String> grades =
+      new TreeMap<>(Map.of(0, "Fail", 50, "Pass", 70, "Merit", 90, "Distinction"));
+
+    System.out.println(grades.floorEntry(85).getValue()); // "Merit"
+    System.out.println(grades.firstKey()); // 0
+    System.out.println(grades.higherKey(90)); // null
+    System.out.println(grades.headMap(70)); // {0=Fail, 50=Pass}
+    System.out.println(grades.tailMap(70, false)); // {90=Distinction}
+  }
+}
+----
+
+Like `TreeSet`, it uses comparisons instead of `equals()` to find keys. So, the
+order SHOULD be
+xref:./sorting.adoc#consistent-with-equals[consistent with equals].
+
+== EnumMap
+
+Pass the enum's class to the constructor.
+
+[source,java]
+----
+import java.util.EnumMap;
+import java.util.Map;
+
+enum Size { SMALL, MEDIUM, LARGE }
+
+class Demo {
+  public static void main(String[] args) {
+    Map<Size, Double> prices = new EnumMap<>(Size.class);
+    prices.put(Size.LARGE, 4.5);
+    prices.put(Size.SMALL, 2.5);
+    System.out.println(prices); // {SMALL=2.5, LARGE=4.5}
+  }
+}
+----
+
+[#concurrenthashmap]
+== ConcurrentHashMap
+
+`ConcurrentHashMap` (5) lets many threads read and update the map at the same
+time. Reads such as `get()` don't usually wait, and updates lock only a small
+part of the map.
+
+Each method call is thread-safe, but a sequence of calls isn't atomic. For
+example, if you call `get()` and then `put()`, another thread could change the
+value in between. In a `ConcurrentHashMap`, `putIfAbsent()`,
+`computeIfAbsent()`, `computeIfPresent()`, `compute()`, and `merge()` are
+atomic, so use one of those instead. You can also use
+`replace(key, oldValue, newValue)`, which replaces a value only if it hasn't
+changed.
+
+[source,java]
+----
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Map<String, Integer> counts = new ConcurrentHashMap<>();
+
+    Runnable task = () -> {
+      for (int i = 0; i < 1000; i++) {
+        /* Not atomic, so some updates could be lost. */
+        // counts.put("a", counts.getOrDefault("a", 0) + 1);
+
+        counts.merge("a", 1, Integer::sum);
+      }
+    };
+
+    Thread t1 = new Thread(task);
+    Thread t2 = new Thread(task);
+    t1.start();
+    t2.start();
+    t1.join();
+    t2.join();
+
+    System.out.println(counts); // {a=2000}
+  }
+}
+----
+
+Keep the functions that you pass to these methods short. Other threads that
+update the map might have to wait for them. They MUST NOT update the map
+themselves.
+
+While other threads are updating the map, methods such as `size()` and
+`isEmpty()` only give an estimate. Iterators might or might not include new
+changes, but they never throw a `ConcurrentModificationException`.
+
+For a thread-safe map that's also sorted, use `ConcurrentSkipListMap` (6).

@@ -147,34 +147,34 @@ These and the Phase 5 APIs aren't language features. Phase 4 and the strings and
 
 Split [collection.adoc](apis/structs/collection.adoc) into smaller pages as part of this work.
 
-- [ ] **Sequenced collections (21):** `SequencedCollection`, `SequencedSet`, and `SequencedMap` (`getFirst()`, `reversed()`, etc.).
-- [ ] **Lists, sets, and queues:** `List/Set/Map.of()`, `copyOf()`, unmodifiable views vs. copies, `ArrayDeque`, `PriorityQueue`, fail-fast iteration, and `Comparator.comparing().thenComparing()`.
-- [ ] **[Maps](apis/structs/maps.adoc):** `LinkedHashMap`, `TreeMap`, `EnumMap`, `ConcurrentHashMap`, `entrySet()`, `getOrDefault()`, `computeIfAbsent()`, and `merge()`.
+- [x] **Sequenced collections (21):** `SequencedCollection`, `SequencedSet`, and `SequencedMap` (`getFirst()`, `reversed()`, etc.).
+- [x] **Lists, sets, and queues:** `List/Set/Map.of()`, `copyOf()`, unmodifiable views vs. copies, `ArrayDeque`, `PriorityQueue`, fail-fast iteration, and `Comparator.comparing().thenComparing()`.
+- [x] **[Maps](apis/structs/maps.adoc):** `LinkedHashMap`, `TreeMap`, `EnumMap`, `ConcurrentHashMap`, `entrySet()`, `getOrDefault()`, `computeIfAbsent()`, and `merge()`.
 
 ### 4.2 Functional and streams
 
-- [ ] **Functional:** `java.util.function` and `Optional`.
-- [ ] **[Stream operations](apis/structs/stream.adoc):** lazy evaluation, `flatMap()`, `mapMulti()` (16), `toList()` (16), `takeWhile()`/`dropWhile()` (9), and primitive streams.
-- [ ] **Collectors:** grouping, partitioning, and `teeing()` (12).
+- [x] **Functional:** `java.util.function` and `Optional`.
+- [x] **[Stream operations](apis/structs/stream.adoc):** lazy evaluation, `flatMap()`, `mapMulti()` (16), `toList()` (16), `takeWhile()`/`dropWhile()` (9), and primitive streams.
+- [x] **Collectors:** grouping, partitioning, and `teeing()` (12).
 
 ### 4.3 Concurrency
 
 Split [threads.adoc](apis/concurrency/threads.adoc) into smaller pages as part of this work.
 
-- [ ] **Virtual threads (21):** creation, one per task, don't pool them, and pinning. In Java 21, blocking inside `synchronized` can pin the carrier thread.
-- [ ] **Tasks:** `ExecutorService` (`AutoCloseable` since 19), `Callable`, `Future`, and `CompletableFuture`.
-- [ ] **Coordination:** the Java Memory Model (happens-before), `volatile`, atomics, locks, synchronizers, interruption, deadlock, `ThreadLocal`, and correct `wait()`/`notify()` use.
+- [x] **Virtual threads (21):** creation, one per task, don't pool them, and pinning. In Java 21, blocking inside `synchronized` can pin the carrier thread.
+- [x] **Tasks:** `ExecutorService` (`AutoCloseable` since 19), `Callable`, `Future`, and `CompletableFuture`.
+- [x] **Coordination:** the Java Memory Model (happens-before), `volatile`, atomics, locks, synchronizers, interruption, deadlock, `ThreadLocal`, and correct `wait()`/`notify()` use.
 
 ## Phase 5: Add other APIs, platform tools, and newer features
 
-- [ ] **[Strings](language/types/strings.adoc) and text:** common `String` methods, including `isBlank()`, `strip()`, `lines()`, and `repeat()` (11), plus `formatted()` (15). Also cover `String.format()`, regex, `StringBuilder.repeat()` (21), and Unicode code points.
-- [ ] **Math and objects:** `Math`, `BigInteger`/`BigDecimal`, `Objects`, and random generators (17).
-- [ ] **Dates and times:** `java.time`.
-- [ ] **Files and encoding:** `Path`/`Files`, and character encodings (UTF-8 by default since 18).
-- [ ] **Other APIs:** serialization and its risks, `HttpClient` (11), reflection, and `System.Logger`.
-- [ ] **[Platform](language/basics/platform.adoc):** JIT compilation, class loading, and memory and garbage collection (including generational ZGC in 21).
-- [ ] **Platform tools:** `jar`, `javadoc`, `jdeps`, `jlink`, `jpackage`, and `jwebserver` (18).
-- [ ] **Preview and newer features:** add a separate page for the features below.
+- [x] **[Strings](language/types/strings.adoc) and text:** common `String` methods, including `isBlank()`, `strip()`, `lines()`, and `repeat()` (11), plus `formatted()` (15). Also cover `String.format()`, regex, `StringBuilder.repeat()` (21), and Unicode code points.
+- [x] **Math and objects:** `Math`, `BigInteger`/`BigDecimal`, `Objects`, and random generators (17).
+- [x] **Dates and times:** `java.time`.
+- [x] **Files and encoding:** `Path`/`Files`, and character encodings (UTF-8 by default since 18).
+- [x] **Other APIs:** serialization and its risks, `HttpClient` (11), reflection, and `System.Logger`.
+- [x] **[Platform](language/basics/platform.adoc):** JIT compilation, class loading, and memory and garbage collection (including generational ZGC in 21).
+- [x] **Platform tools:** `jar`, `javadoc`, `jdeps`, `jlink`, `jpackage`, and `jwebserver` (18).
+- [x] **Preview and newer features:** add a separate page for the features below.
 
 ### Keep out of the Java 21 baseline
 

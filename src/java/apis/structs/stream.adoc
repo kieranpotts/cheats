@@ -1,94 +1,433 @@
 = Java: Stream API
 
-Java 8 introduced the Stream API, which is used to process collections of
-objects. The following is an example use case. We have a list of numbers. We
-want to filter out only the even numbers, double their values, then reduce the
-list to a single number that is a sum of all the processed values.
+A *stream* (8) processes a sequence of elements. You describe what you want to
+do with the elements, instead of writing a loop. Streams don't store elements.
+They read them from a source, such as a collection, array, or file.
 
-The Stream API allows us to do this sort of thing in a more declarative style,
-rather than the imperative style that was previously more commonly used in Java.
-
-What's also nice about the Stream API is that the values are transferred to the
-stream and processed, but the original list is a separate object and is not
-modified. Thus, streams can be used to make our code more thread-safe.
-
-Once you have used a stream, you can't reuse it. Thus you could not use
-`forEach()`, for example, twice on the same stream.
+In the following example, the even numbers are selected, doubled, and added
+together.
 
 [source,java]
 ----
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Stream;
 
-public class StreamApiInJava {
+class Demo {
   public static void main(String[] args) {
-
-    /* Functional style: */
-
-    List<Integer> numbers = Arrays.asList(4, 5, 7, 2);
-
-    System.out.println(numbers); // [4, 5, 7, 2]
+    List<Integer> numbers = List.of(4, 5, 7, 2);
 
     /* Imperative style: */
-
     int sum = 0;
-    for (int n : numbers)
-    {
-      if (n%2 == 0)
-      {
-        n = n * 2;
-        sum = sum + n;
+    for (int n : numbers) {
+      if (n % 2 == 0) {
+        sum += n * 2;
       }
     }
-    
     System.out.println(sum); // 12
 
     /* Declarative style: */
-
-    Stream<Integer> stream = numbers.stream();
-
-    /*
-    Intermediate operations, such as `filter()` and `map()`, return a new
-    stream. Terminal operations, such as `reduce()`, return a final result.
-    */
-
-    stream = stream.filter(n -> n % 2 == 0);
-    stream = stream.map(n -> n * 2);
-    int streamSum = stream.reduce(0, Integer::sum);
-
+    int streamSum = numbers.stream()
+      .filter(n -> n % 2 == 0)
+      .map(n -> n * 2)
+      .reduce(0, Integer::sum);
     System.out.println(streamSum); // 12
 
-    /* Or, using method chaining. This needs a new stream. */
-    int chainedSum = numbers.stream()
-      .filter(n -> n % 2 == 0)
-      .map(n -> n * 2)
-      .reduce(0, Integer::sum);
-
-    System.out.println(chainedSum); // 12
-
-    /*
-    Use `parallelStream()` to make use of multiple threads, where beneficial.
-    To get correct results:
-
-    - Don't read or write shared mutable state in lambdas.
-    - Don't modify the source while the stream is running, unless the source
-      is designed for concurrent modification. This applies to sequential
-      streams, too.
-    - Only use associative functions with `reduce()`. Addition is
-      associative for integers, but subtraction is not.
-
-    `sorted()` is safe, but it can be expensive in parallel because it may
-    need to buffer a lot of data.
-    */
-
-    int parallelSum = numbers.parallelStream()
-      .filter(n -> n % 2 == 0)
-      .map(n -> n * 2)
-      .reduce(0, Integer::sum);
-
-    System.out.println(parallelSum); // 12
-
+    /* The original list hasn't changed. */
+    System.out.println(numbers); // [4, 5, 7, 2]
   }
 }
 ----
+
+A stream pipeline has three parts.
+
+1. A source, which creates the stream.
+
+2. Any number of *intermediate operations*, such as `filter()` and `map()`. Each
+   one returns a new stream.
+
+3. A *terminal operation*, such as `reduce()` or `toList()`. This starts the
+   processing, and usually returns a result.
+
+Each stream object can be used only once. If you use it again, it usually throws
+an `IllegalStateException`. Create a new stream from the source instead.
+
+== Creating streams
+
+[cols="3,3"]
+|===
+| Code | Elements
+
+| `collection.stream()`
+| The elements of a collection. For a map, use a view such as `map.entrySet()`.
+
+| `Arrays.stream(array)`
+| The elements of an array. For an array of `int`, `long`, or `double`, it returns a primitive stream.
+
+| `Stream.of("a", "b")`
+| The arguments.
+
+| `Stream.ofNullable(value)` (9)
+| The value, or no elements if it's null.
+
+| `Stream.empty()`
+| No elements.
+
+| `Stream.iterate(1, n +->+ n * 2)`
+| A first value, then the result of calling the function on the previous value. It's infinite.
+
+| `Stream.iterate(1, n +->+ n < 100, n +->+ n * 2)` (9)
+| The same, but it stops when the condition is false.
+
+| `Stream.generate(supplier)`
+| The results of calling a function repeatedly. It's infinite.
+
+| `Stream.concat(a, b)`
+| The elements of one stream, followed by the elements of another.
+
+| `IntStream.range(0, 5)`
+| The numbers from 0 to 4. Use `rangeClosed()` to include the end.
+
+| `string.chars()`
+| The `char` values of a string, as an `IntStream`.
+
+| `Files.lines(path)`
+| The lines of a file. You MUST close the stream. See xref:../io/files.adoc#lines[Files].
+|===
+
+[#lazy]
+== Lazy evaluation
+
+Intermediate operations are *lazy*. They do nothing until a terminal operation
+starts. Elements are usually processed one at a time through the whole pipeline,
+rather than completing each operation before the next one starts.
+
+*Short-circuiting* operations, such as `limit()` and `findFirst()`, can stop
+before all the elements have been processed. This also makes it possible to use
+infinite streams.
+
+[source,java]
+----
+import java.util.stream.Stream;
+
+class Demo {
+  public static void main(String[] args) {
+    Stream<Integer> stream = Stream.of(1, 2, 3, 4)
+      .filter(n -> {
+        System.out.println("filter " + n);
+        return n % 2 == 0;
+      })
+      .map(n -> {
+        System.out.println("map " + n);
+        return n * 10;
+      });
+
+    System.out.println("Nothing has been processed yet");
+    System.out.println(stream.findFirst().orElseThrow());
+    // filter 1
+    // filter 2
+    // map 2
+    // 20
+
+    /* `limit()` stops the infinite stream. */
+    System.out.println(Stream.iterate(1, n -> n * 2).limit(5).toList());
+    // [1, 2, 4, 8, 16]
+  }
+}
+----
+
+Some operations are *stateful*, so they might need to store elements. `sorted()`
+needs to read all of them before it can pass any on. So, don't use it on an
+infinite stream unless you put `limit()` before it. `distinct()` needs to
+remember the elements that it has already seen.
+
+The functions that you use in a stream SHOULD NOT have side effects, except in
+`forEach()` and `peek()`. Use `peek()` only for debugging. Some of these calls
+might be skipped if they aren't needed for the result. For example, since Java
+9, `count()` might not call any of the functions if it can work out the count
+directly from the source.
+
+== Intermediate operations
+
+[cols="2,3"]
+|===
+| Method | Result
+
+| `filter(predicate)`
+| The elements that match a condition.
+
+| `map(function)`
+| The result of calling a function on each element.
+
+| `flatMap(function)`
+| The elements of all the streams that the function returns. See <<flatmap,flatMap() and mapMulti()>>.
+
+| `mapMulti(function)` (16)
+| The values that the function passes to a consumer. See <<flatmap,flatMap() and mapMulti()>>.
+
+| `distinct()`
+| The unique elements, using `equals()`.
+
+| `sorted()`, `sorted(comparator)`
+| The elements in sorted order. See xref:./sorting.adoc[Sorting].
+
+| `limit(n)`, `skip(n)`
+| Only the first `n` elements, or all the others.
+
+| `takeWhile(predicate)` (9)
+| The elements before the first one that doesn't match the condition.
+
+| `dropWhile(predicate)` (9)
+| The first element that doesn't match the condition, and all the elements after it.
+
+| `peek(consumer)`
+| The same elements. The function is called with each element that's processed.
+|===
+
+`filter()` checks every element, but `takeWhile()` stops at the first one that
+doesn't match. They're most useful if the elements are sorted. If the stream has
+no defined order, eg. if it comes from a `HashSet`, the results of `takeWhile()`
+and `dropWhile()` aren't predictable.
+
+[source,java]
+----
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> numbers = List.of(1, 2, 5, 3, 1);
+
+    System.out.println(numbers.stream().filter(n -> n < 4).toList());
+    // [1, 2, 3, 1]
+    System.out.println(numbers.stream().takeWhile(n -> n < 4).toList());
+    // [1, 2]
+    System.out.println(numbers.stream().dropWhile(n -> n < 4).toList());
+    // [5, 3, 1]
+
+    System.out.println(numbers.stream().distinct().sorted().toList());
+    // [1, 2, 3, 5]
+    System.out.println(numbers.stream().skip(1).limit(2).toList());
+    // [2, 5]
+  }
+}
+----
+
+[#flatmap]
+=== flatMap() and mapMulti()
+
+Both operations can replace each element with any number of values.
+
+* With `flatMap()`, the function returns a stream of the new values. Use it if
+  you already have a stream or collection for each element, eg. to flatten a
+  list of lists.
+
+* With `mapMulti()`, the function passes each new value to a consumer. It avoids
+  creating a stream for each element, so it can be faster if there are only a
+  few new values. It's also useful if it's easier to create the values in a
+  loop, or using recursion.
+
+`mapMulti()` often needs an explicit type argument, because the compiler can't
+infer the type of the new values from the lambda expression.
+
+[source,java]
+----
+import java.util.List;
+import java.util.stream.Stream;
+
+class Demo {
+  public static void main(String[] args) {
+    List<List<Integer>> nested = List.of(List.of(1, 2), List.of(3));
+    System.out.println(nested.stream().flatMap(List::stream).toList());
+    // [1, 2, 3]
+
+    List<Integer> integers = Stream.of(1, "a", 2.5, 2)
+      .<Integer>mapMulti((value, consumer) -> {
+        if (value instanceof Integer i) {
+          consumer.accept(i);
+          consumer.accept(i * 10);
+        }
+      })
+      .toList();
+    System.out.println(integers); // [1, 10, 2, 20]
+  }
+}
+----
+
+== Terminal operations
+
+[cols="2,3"]
+|===
+| Method | Result
+
+| `toList()` (16)
+| An unmodifiable list. It can contain null.
+
+| `collect(collector)`
+| A collection, or another kind of summary. See xref:./collectors.adoc[Collectors].
+
+| `toArray(String[]::new)`
+| An array. Without an argument, it returns an `Object[]`.
+
+| `forEach(consumer)`
+| Nothing. Calls a function with each element. For parallel streams, the order isn't guaranteed. Use `forEachOrdered()` to keep the order of the stream, if it has one.
+
+| `reduce(identity, operator)`
+| A single value, made by combining the elements. For an empty stream, it's the identity. Without an identity, it returns an `Optional`.
+
+| `count()`
+| The number of elements.
+
+| `min(comparator)`, `max(comparator)`
+| An `Optional` of the smallest or largest element.
+
+| `findFirst()`, `findAny()`
+| An `Optional` of an element. `findAny()` can return any element, so it can be faster for parallel streams. Both throw a `NullPointerException` if the element is null.
+
+| `anyMatch(predicate)`, `allMatch(predicate)`, `noneMatch(predicate)`
+| Whether any, all, or none of the elements match. For an empty stream, `allMatch()` and `noneMatch()` return `true`.
+|===
+
+The identity MUST NOT affect the result when it's combined with another value.
+For example, use 0 for addition and 1 for multiplication.
+
+[source,java]
+----
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> names = List.of("Alice", "Bob", "Charlie");
+
+    System.out.println(names.stream().anyMatch(s -> s.startsWith("B"))); // true
+    System.out.println(Stream.<String>empty().allMatch(String::isBlank)); // true
+
+    Optional<String> last = names.stream().reduce((a, b) -> b);
+    System.out.println(last); // Optional[Charlie]
+
+    List<Integer> lengths = names.stream().map(String::length).toList();
+    System.out.println(lengths); // [5, 3, 7]
+    System.out.println(lengths.stream().reduce(0, Integer::sum)); // 15
+
+    try {
+      lengths.add(1);
+    } catch (UnsupportedOperationException e) {
+      System.out.println("toList() returns an unmodifiable list");
+    }
+  }
+}
+----
+
+`collect(Collectors.toList())` currently returns an `ArrayList`, but this isn't
+guaranteed. If you need to change the list, use
+`collect(Collectors.toCollection(ArrayList::new))`.
+
+[#primitive-streams]
+== Primitive streams
+
+`IntStream`, `LongStream`, and `DoubleStream` avoid boxing. They also have extra
+methods, such as `sum()`, `average()`, and `summaryStatistics()`. Their `min()`
+and `max()` methods don't need a comparator.
+
+* To create a primitive stream from a normal stream, use `mapToInt()`,
+  `mapToLong()`, or `mapToDouble()`.
+
+* To create a normal stream from a primitive stream, use `mapToObj()`, or
+  `boxed()` to convert each value to its wrapper class.
+
+`sum()` returns 0 for an empty stream. `average()`, `min()`, and `max()` return
+an optional value, such as `OptionalDouble`.
+
+Like normal arithmetic, `sum()` can overflow. For an `IntStream`, it returns an
+`int`. If the total might be too large, use `asLongStream().sum()` or
+`mapToLong()`.
+
+[source,java]
+----
+import java.util.IntSummaryStatistics;
+import java.util.List;
+import java.util.stream.IntStream;
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> names = List.of("Alice", "Bob", "Charlie");
+
+    System.out.println(names.stream().mapToInt(String::length).sum()); // 15
+    System.out.println(IntStream.rangeClosed(1, 4).average().orElse(0)); // 2.5
+    System.out.println(IntStream.empty().max()); // OptionalInt.empty
+
+    IntSummaryStatistics stats =
+      names.stream().mapToInt(String::length).summaryStatistics();
+    System.out.println(stats.getMin() + " to " + stats.getMax()); // "3 to 7"
+
+    /* Use the index of each element. */
+    List<String> numbered = IntStream.range(0, names.size())
+      .mapToObj(i -> i + ": " + names.get(i))
+      .toList();
+    System.out.println(numbered); // [0: Alice, 1: Bob, 2: Charlie]
+
+    /* `chars()` returns numbers, so convert them to characters. */
+    System.out.println("abc".chars().boxed().toList()); // [97, 98, 99]
+    System.out.println("abc".chars().mapToObj(c -> (char) c).toList());
+    // [a, b, c]
+  }
+}
+----
+
+== Parallel streams
+
+Use `parallelStream()` on a collection, or `parallel()` on a stream, to process
+the elements using several threads. This isn't always faster, because there's a
+cost to splitting up the work and combining the results. It's most likely to
+help if there are a lot of elements, each one needs a lot of processing, and the
+source is easy to split, such as an array or `ArrayList`. Measure the
+performance before you use it.
+
+To get correct results, follow these rules.
+
+* Don't read or write shared mutable state in the functions. For example, don't
+  add elements to an `ArrayList` in `forEach()`. Use `toList()` or `collect()`
+  instead.
+
+* Don't modify the source while the stream is running, unless the source is
+  designed for concurrent modification. This applies to sequential streams, too.
+
+* Only use associative functions with `reduce()`. This means that the grouping
+  doesn't affect the result. Addition is associative for integers, but
+  subtraction isn't. Floating-point addition isn't exactly associative either,
+  because of rounding.
+
+`sorted()` is safe, but it can be expensive in parallel because it might need to
+buffer a lot of data.
+
+[source,java]
+----
+import java.util.stream.IntStream;
+
+class Demo {
+  public static void main(String[] args) {
+    int sum = IntStream.rangeClosed(1, 1000)
+      .parallel()
+      .filter(n -> n % 2 == 0)
+      .sum();
+    System.out.println(sum); // 250500
+  }
+}
+----
+
+By default, parallel streams share a single pool of threads, called the *common
+pool*. Avoid using them for tasks that wait, such as network requests, because
+they can delay other code that uses the pool. Use
+xref:../concurrency/virtual-threads.adoc[virtual threads] instead.
+
+== When to use a stream
+
+Streams are useful for selecting, converting, and summarizing elements. A loop
+is often clearer if you need to do any of the following.
+
+* Change local variables. Lambda expressions can only use local variables that
+  are final or effectively final.
+
+* Throw checked exceptions. Most stream operations don't allow them.
+
+* Use `break` or `continue`, or return from the method, based on complex
+  conditions.

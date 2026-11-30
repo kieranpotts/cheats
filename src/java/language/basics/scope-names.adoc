@@ -71,7 +71,6 @@ class Demo {
 Declare variables in the smallest scope you can, close to where they're first
 used.
 
-[#shadowing]
 == Shadowing
 
 *Shadowing* is where a declaration has the same name as another one that is
@@ -132,8 +131,7 @@ wrong variable by mistake.
 Two similar terms have different meanings.
 
 * *Hiding* is where a subclass declares a field, static method, or member type
-  that replaces an inherited one. See
-  xref:../oop/inheritance.adoc#hiding[Hiding].
+  that replaces an inherited one.
 
 * *Obscuring* is where a simple name could refer to a variable, a type, or a
   package. Java chooses the variable first, then the type, then the package. So,
@@ -208,9 +206,8 @@ _
 ----
 
 `const` and `goto` are reserved, but they have no use in the language.
-`strictfp` has been xref:./keywords.adoc#strictfp[redundant] since Java 17.
-`true`, `false`, and `null` are literals rather than keywords, but they're
-reserved in the same way.
+`strictfp` has been redundant since Java 17. `true`, `false`, and `null` are
+literals rather than keywords, but they're reserved in the same way.
 
 *Contextual keywords* are keywords only in certain places. Elsewhere, they can
 usually be used as identifiers. This allows new features to be added without

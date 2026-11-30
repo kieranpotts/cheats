@@ -1,0 +1,197 @@
+= Java: Sequenced collections
+
+A *sequenced collection* has a defined order, with a first and a last element.
+Java 21 added three interfaces that give these collections the same methods for
+working with both ends, and for reversing the order. Previously, the methods
+were different for each type, and some were missing. For example, there was no
+simple way to get the last element of a `LinkedHashSet`.
+
+* *`SequencedCollection`* is extended by `List`, `Deque`, and `SequencedSet`.
+
+* *`SequencedSet`* is implemented by `LinkedHashSet`, and is extended by
+  `SortedSet`. So, it includes `TreeSet`.
+
+* *`SequencedMap`* is implemented by `LinkedHashMap`, and is extended by
+  `SortedMap`. So, it includes `TreeMap`.
+
+`HashSet`, `HashMap`, and `PriorityQueue` aren't sequenced.
+
+== Collections and sets
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `getFirst()`, `getLast()`
+| Gets an element.
+
+| `addFirst()`, `addLast()`
+| Adds an element.
+
+| `removeFirst()`, `removeLast()`
+| Removes and returns an element.
+
+| `reversed()`
+| Returns a view in the opposite order. For a `SequencedSet`, the view is also a `SequencedSet`.
+|===
+
+If the collection is empty, the `get` and `remove` methods throw a
+`NoSuchElementException`.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.SequencedCollection;
+import java.util.SequencedSet;
+
+class Demo {
+  static String ends(SequencedCollection<String> names) {
+    return names.getFirst() + ", " + names.getLast();
+  }
+
+  public static void main(String[] args) {
+    List<String> list = new ArrayList<>(List.of("Alice", "Bob", "Charlie"));
+    SequencedSet<String> set = new LinkedHashSet<>(list);
+
+    System.out.println(ends(list)); // "Alice, Charlie"
+    System.out.println(ends(set)); // "Alice, Charlie"
+
+    list.addFirst("Zoe");
+    System.out.println(list.removeLast()); // "Charlie"
+    System.out.println(list); // [Zoe, Alice, Bob]
+
+    for (String name : list.reversed()) {
+      System.out.println(name); // "Bob", then "Alice", then "Zoe"
+    }
+
+    try {
+      new ArrayList<String>().getFirst();
+    } catch (NoSuchElementException e) {
+      System.out.println("Empty");
+    }
+  }
+}
+----
+
+Some collections behave differently.
+
+* `LinkedHashSet` moves an existing element if you add it again using
+  `addFirst()` or `addLast()`. `add()` doesn't move it.
+
+* Sorted sets, such as `TreeSet`, decide the position of each element. So,
+  `addFirst()` and `addLast()` throw an `UnsupportedOperationException`.
+
+* Unmodifiable collections don't allow elements to be added or removed, but you
+  can still use the other methods.
+
+* Adding or removing the first element of an `ArrayList` is slow if the list is
+  long, because all the other elements need to be moved. Use an `ArrayDeque` if
+  you need to do this often.
+
+[source,java]
+----
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.SequencedSet;
+import java.util.TreeSet;
+
+class Demo {
+  public static void main(String[] args) {
+    SequencedSet<Integer> linked = new LinkedHashSet<>(List.of(1, 2, 3));
+    linked.add(1);
+    System.out.println(linked); // [1, 2, 3]
+    linked.addLast(1);
+    System.out.println(linked); // [2, 3, 1]
+
+    try {
+      new TreeSet<>(linked).addFirst(0);
+    } catch (UnsupportedOperationException e) {
+      System.out.println("The set is sorted");
+    }
+  }
+}
+----
+
+== Reversed views
+
+`reversed()` doesn't copy the collection. Changes to the original also appear in
+the reversed view. If the original can be changed, changes to the view usually
+affect the original too. To reverse the original itself, use
+`Collections.reverse()`, which works only with lists.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> numbers = new ArrayList<>(List.of(1, 2, 3));
+    List<Integer> reversed = numbers.reversed();
+
+    numbers.add(4);
+    System.out.println(reversed); // [4, 3, 2, 1]
+
+    reversed.add(0); // Adds to the start of the original list.
+    System.out.println(numbers); // [0, 1, 2, 3, 4]
+
+    Collections.reverse(numbers);
+    System.out.println(numbers); // [4, 3, 2, 1, 0]
+  }
+}
+----
+
+== Maps
+
+[cols="3,3"]
+|===
+| Method | Use
+
+| `firstEntry()`, `lastEntry()`
+| Gets an entry.
+
+| `pollFirstEntry()`, `pollLastEntry()`
+| Removes and returns an entry.
+
+| `putFirst()`, `putLast()`
+| Adds an entry. If the key already exists, its value is replaced and it's moved. Sorted maps throw an `UnsupportedOperationException`.
+
+| `reversed()`
+| Returns a view in the opposite order.
+
+| `sequencedKeySet()`, `sequencedValues()`, `sequencedEntrySet()`
+| Returns a sequenced view of the keys, values, or entries.
+|===
+
+If the map is empty, methods that return an entry return null. This is different
+from sequenced collections, which throw an exception. The returned entries are
+snapshots, so you can't use them to change the map.
+
+[source,java]
+----
+import java.util.LinkedHashMap;
+import java.util.SequencedMap;
+
+class Demo {
+  public static void main(String[] args) {
+    SequencedMap<String, Integer> scores = new LinkedHashMap<>();
+    System.out.println(scores.firstEntry()); // null
+
+    scores.put("Alice", 10);
+    scores.put("Bob", 20);
+    scores.putFirst("Charlie", 30);
+    System.out.println(scores); // {Charlie=30, Alice=10, Bob=20}
+
+    System.out.println(scores.lastEntry().getKey()); // "Bob"
+    System.out.println(scores.sequencedKeySet().getLast()); // "Bob"
+    System.out.println(scores.reversed()); // {Bob=20, Alice=10, Charlie=30}
+
+    System.out.println(scores.pollFirstEntry()); // Charlie=30
+    System.out.println(scores); // {Alice=10, Bob=20}
+  }
+}
+----

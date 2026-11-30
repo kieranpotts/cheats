@@ -1,0 +1,107 @@
+= Java: Objects class
+
+The `java.util.Objects` class (7) has static methods for working with objects.
+Many of them handle null safely. Don't confuse it with `Object`, which all
+classes extend.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `requireNonNull()`
+| Returns the object, or throws a `NullPointerException` if it's null. You can add a message.
+
+| `requireNonNullElse()`, `requireNonNullElseGet()` (9)
+| Returns a default value if the object is null. The second method uses a function to create the default, and only calls it if it's needed. If both are null, they throw a `NullPointerException`.
+
+| `equals()`, `deepEquals()`
+| Checks whether two objects are equal. Either can be null. `deepEquals()` also compares the elements of arrays.
+
+| `hash()`
+| Calculates a hash code from several values. It's useful for implementing `hashCode()`. It creates an array each time, so it can be slow in code that's called often.
+
+| `hashCode()`
+| Returns an object's hash code, or 0 if it's null.
+
+| `toString()`
+| Returns an object as a string. If it's null, returns "null", or a default that you pass in.
+
+| `toIdentityString()` (19)
+| Returns the same string as the original `Object.toString()` method, even if the class overrides it.
+
+| `isNull()`, `nonNull()` (8)
+| Checks whether an object is null. These are useful as method references. Otherwise, use `==` and `!=`.
+
+| `compare()`
+| Compares two objects using a `Comparator`. If they're the same object, or are both null, it returns 0 without using the comparator.
+
+| `checkIndex()` (9)
+| Returns an index, or throws an `IndexOutOfBoundsException` if it's less than 0, or not less than the length. `checkFromToIndex()` and `checkFromIndexSize()` check ranges.
+|===
+
+Use `requireNonNull()` to check the arguments of public methods and
+constructors. The error then happens where the mistake was made, rather than
+later when the object is used.
+
+[source,java]
+----
+import java.util.List;
+import java.util.Objects;
+
+class User {
+  private final String name;
+  private final String role;
+
+  User(String name, String role) {
+    this.name = Objects.requireNonNull(name, "name must not be null");
+    this.role = Objects.requireNonNullElse(role, "member");
+  }
+
+  @Override
+  public boolean equals(Object obj) {
+    return obj instanceof User other
+      && getClass() == other.getClass()
+      && name.equals(other.name)
+      && role.equals(other.role);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(name, role);
+  }
+
+  @Override
+  public String toString() {
+    return name + " (" + role + ")";
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new User("Alice", null)); // "Alice (member)"
+
+    try {
+      new User(null, null);
+    } catch (NullPointerException e) {
+      System.out.println(e.getMessage()); // "name must not be null"
+    }
+
+    System.out.println(Objects.equals(null, "a")); // false
+    System.out.println(Objects.toString(null, "None")); // "None"
+
+    List<String> names = java.util.Arrays.asList("a", null, "b");
+    System.out.println(names.stream().filter(Objects::nonNull).toList());
+    // [a, b]
+
+    try {
+      Objects.checkIndex(3, 3);
+    } catch (IndexOutOfBoundsException e) {
+      System.out.println(e.getMessage());
+      // "Index 3 out of bounds for length 3"
+    }
+  }
+}
+----
+
+For more on `equals()` and `hashCode()`, see
+xref:../../language/oop/object-equality.adoc[Object equality].

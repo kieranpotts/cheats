@@ -1,0 +1,150 @@
+= Java: Interruption
+
+*Interruption* is a way to ask a thread to stop what it's doing. It's only a
+request. The thread's code decides how to respond, usually by cleaning up and
+returning.
+
+Each thread has an *interrupt status*, which is either true or false.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `thread.interrupt()`
+| Interrupts a thread. If it's waiting in a method such as `sleep()`, `wait()`, or `join()`, that method throws an `InterruptedException` and the status is cleared. Otherwise, the status is usually set to true.
+
+| `thread.isInterrupted()`
+| Returns the status, without changing it.
+
+| `Thread.interrupted()`
+| Returns the status of the current thread, and clears it. This method is static.
+|===
+
+If the status is already true, methods that can throw an `InterruptedException`
+usually throw it immediately.
+
+== Responding to interruption
+
+There are two ways to detect an interruption.
+
+* Handle the `InterruptedException` that's thrown by methods that wait.
+
+* Check `Thread.currentThread().isInterrupted()` regularly in code that runs for
+  a long time without waiting.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Thread waiting = new Thread(() -> {
+      try {
+        Thread.sleep(60_000);
+      } catch (InterruptedException e) {
+        /* The status is cleared when the exception is thrown. */
+        System.out.println(Thread.currentThread().isInterrupted()); // false
+        System.out.println("Stopped waiting");
+      }
+    });
+    waiting.start();
+    waiting.interrupt();
+    waiting.join();
+
+    Thread busy = new Thread(() -> {
+      long count = 0;
+      while (!Thread.currentThread().isInterrupted()) {
+        count++;
+      }
+      System.out.println("Stopped counting");
+    });
+    busy.start();
+    busy.interrupt();
+    busy.join();
+  }
+}
+----
+
+== Handling InterruptedException
+
+Don't ignore an `InterruptedException`, or only log it. The code that called
+your method wouldn't know that the thread had been interrupted, so it might not
+stop. Do one of the following instead.
+
+* Declare the exception using `throws`, so that the caller can handle it. This
+  is usually the best choice. If you need to clean up first, use `finally`, or
+  catch the exception and throw it again.
+
+* If you can't throw it, eg. in a `Runnable`, call
+  `Thread.currentThread().interrupt()` to set the status to true again. Then
+  stop what you're doing, so that your caller can check the status.
+
+If you're writing the code that the thread runs, such as the `Runnable` in the
+previous example, there's no need to set the status again if the thread is about
+to finish. In a task that's run by an executor, always set it again, because
+your code doesn't own the thread.
+
+[source,java]
+----
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+
+class Demo {
+  /* The caller handles the exception. */
+  static String takeNext(BlockingQueue<String> queue)
+      throws InterruptedException {
+    return queue.take();
+  }
+
+  /* A Runnable can't throw checked exceptions, so set the status again. */
+  static Runnable createTask(BlockingQueue<String> queue) {
+    return () -> {
+      try {
+        while (true) {
+          System.out.println(takeNext(queue));
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        System.out.println("Stopped");
+      }
+    };
+  }
+
+  public static void main(String[] args) throws InterruptedException {
+    Thread thread = new Thread(createTask(new LinkedBlockingQueue<>()));
+    thread.start();
+    thread.interrupt();
+    thread.join(); // "Stopped"
+  }
+}
+----
+
+Don't put the `try` statement inside the loop, unless you also leave the loop
+when the exception is caught. If you set the status again but continue the loop,
+`take()` immediately throws another exception, and the loop never waits.
+
+== Code that can't be interrupted
+
+Some operations don't stop when a thread is interrupted. The status is set, but
+the thread keeps waiting.
+
+* Waiting to enter `synchronized` code. Use a `Lock` with `lockInterruptibly()`
+  or `tryLock()` instead. The normal `lock()` method also keeps waiting.
+
+* Many input and output operations, such as reading from `System.in`. Closing
+  the resource from another thread sometimes works. Use timeouts where they're
+  available. Network operations on the `java.net` socket classes can be
+  interrupted if they're on a virtual thread. This also closes the socket.
+
+== Canceling tasks
+
+You usually don't have access to an executor's threads. Use one of the following
+instead. They use interruption, so the task still needs to respond to it.
+
+* `Future.cancel(true)` cancels one task. If it's running, its thread is
+  interrupted. `cancel(false)` doesn't interrupt a running task, but stops it
+  from starting if it hasn't already.
+
+* `ExecutorService.shutdownNow()` tries to stop all the tasks.
+
+`CompletableFuture` is different. Its `cancel()` method doesn't interrupt the
+task. See xref:./executors.adoc[Executors] and
+xref:./completable-future.adoc[CompletableFuture].

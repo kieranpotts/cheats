@@ -1,0 +1,328 @@
+= Java: Preview and newer features
+
+This page covers features that aren't standard in Java 21. Most are *preview
+features* in Java 21. These are complete, but could still be changed or removed.
+Don't use them in production code.
+
+[cols="3,2,3"]
+|===
+| Feature | Java 21 | Later versions
+
+| <<unnamed,Unnamed variables and patterns>>
+| Preview
+| Final in 22
+
+| <<instance-main,Unnamed classes and instance main methods>>
+| Preview
+| Final in 25, as compact source files and instance `main` methods
+
+| <<scoped-values,Scoped values>>
+| Preview
+| Final in 25
+
+| <<structured-concurrency,Structured concurrency>>
+| Preview
+| Still in preview in 25, with a different API
+
+| <<string-templates,String templates>>
+| Preview
+| Also in preview in 22, then removed in 23
+
+| <<ffm,Foreign Function & Memory API>>
+| Preview
+| Final in 22
+
+| <<vector,Vector API>>
+| Incubating
+| Still incubating in 25
+|===
+
+== Enabling preview features
+
+Use `--enable-preview` both to compile and to run the code. `javac` also needs
+`--release` or `--source`, with the same version as the JDK. The compiled
+classes only work with that version of Java. For example, if you use preview
+features in Java 21, the classes don't run on Java 22, even if the features are
+final in that version. So, you need to compile the code again.
+
+[source,sh]
+----
+javac --release 21 --enable-preview Demo.java
+java --enable-preview Demo
+
+# Compiles and runs a single source file.
+java --source 21 --enable-preview Demo.java
+
+jshell --enable-preview
+----
+
+Unless stated otherwise, the Java examples on this page use the Java 21 version
+of each feature, with preview features enabled.
+
+[#unnamed]
+== Unnamed variables and patterns
+
+Use an underscore (`_`) for a variable or pattern that you don't need. This
+shows that it isn't used on purpose. You can use it more than once in the same
+scope, but you can't read its value.
+
+* An *unnamed variable* can be a local variable, a resource, an exception, or a
+  lambda parameter. It can't be a field or a method parameter.
+
+* An *unnamed pattern* can replace a nested pattern in a record pattern, eg.
+  `Point(int x, _)`. It matches anything, including null. You can also replace
+  only the name of the variable, eg. `Point(int x, int _)`.
+
+If none of the patterns declare any named variables, a `case` label can contain
+more than one pattern.
+
+[source,java]
+----
+import java.util.List;
+
+class Demo {
+  sealed interface Shape {}
+  record Circle(double radius) implements Shape {}
+  record Square(double side) implements Shape {}
+  record Line(int start, int end) implements Shape {}
+
+  static String describe(Shape shape) {
+    return switch (shape) {
+      case Circle _, Square _ -> "Closed";
+      case Line(int start, _) -> "Line from " + start;
+    };
+  }
+
+  public static void main(String[] args) {
+    System.out.println(describe(new Circle(1))); // "Closed"
+    System.out.println(describe(new Line(2, 5))); // "Line from 2"
+
+    int count = 0;
+    for (String _ : List.of("a", "b")) {
+      count++;
+    }
+    System.out.println(count); // 2
+
+    try {
+      Integer.parseInt("abc");
+    } catch (NumberFormatException _) {
+      System.out.println("Not a number");
+    }
+  }
+}
+----
+
+[#instance-main]
+== Unnamed classes and instance main methods
+
+These features make small programs shorter. You don't need to declare a class,
+and the `main` method doesn't need to be `public` or `static`, or have any
+parameters. It can't be `private`.
+
+Java creates a class for the file, but other code can't refer to it by name. The
+file can also contain fields, other methods, and nested types. It can't have a
+`package` statement. If `main` is an instance method, the class needs a
+constructor with no parameters that isn't private. An unnamed class always has
+one.
+
+[source,java]
+----
+String greet(String name) {
+  return "Hello, " + name;
+}
+
+void main() {
+  System.out.println(greet("Alice")); // "Hello, Alice"
+}
+----
+
+In Java 25, files like this are called *compact source files*. They
+automatically import everything exported by the `java.base` module, such as
+`List` and `Map`. You can also use `IO.println()` instead of
+`System.out.println()`. It's in the `java.lang` package, so you can use it in
+any class. In Java 25, the previous example also works without
+`--enable-preview`.
+
+[#scoped-values]
+== Scoped values
+
+A `ScopedValue` shares immutable data with the methods that a piece of code
+calls, without passing it as a parameter. It's an alternative to many uses of
+xref:../apis/concurrency/thread-locals.adoc[ThreadLocal].
+
+* The value is available only while `run()` is running. You don't need to remove
+  it.
+
+* There's no `set()` method. However, a method can use a different value for the
+  code that it calls. The original value is used again afterward.
+
+* Tasks that are started using structured concurrency inherit the values. They
+  don't need their own copies, so this works well with large numbers of virtual
+  threads.
+
+If there's no value, `get()` throws a `NoSuchElementException`. Use `isBound()`
+to check, or `orElse()` to provide a default.
+
+[source,java]
+----
+class Demo {
+  private static final ScopedValue<String> USER = ScopedValue.newInstance();
+
+  static void greet() {
+    System.out.println("Hello, " + USER.get());
+  }
+
+  public static void main(String[] args) {
+    ScopedValue.where(USER, "Alice").run(() -> {
+      greet(); // "Hello, Alice"
+      ScopedValue.where(USER, "Bob").run(Demo::greet); // "Hello, Bob"
+      greet(); // "Hello, Alice"
+    });
+
+    System.out.println(USER.isBound()); // false
+  }
+}
+----
+
+This example also works in Java 25, without `--enable-preview`. To return a
+value, use `call()`. Its parameter type changed after Java 21, but a lambda
+expression usually works with both versions. In Java 25, the argument of
+`orElse()` can't be null.
+
+[#structured-concurrency]
+== Structured concurrency
+
+Structured concurrency treats a group of related tasks as a single piece of
+work. The tasks are started in a *scope*, and they all finish before the scope
+closes. By default, each task runs in a new virtual thread. This makes it easier
+to handle errors, cancel tasks, and see which tasks belong together.
+
+In Java 21, there are two main policies.
+
+* `ShutdownOnFailure` cancels the other tasks if one of them fails. Use it if
+  you need all the results.
+
+* `ShutdownOnSuccess` cancels the other tasks when one succeeds. Use it if you
+  need only one result.
+
+Tasks are canceled using interruption, so they need to respond to it. See
+xref:../apis/concurrency/interruption.adoc[Interruption].
+
+You MUST call `join()` before you get the results. With `ShutdownOnFailure`,
+call `throwIfFailed()` next. If a task failed, it throws an
+`ExecutionException`.
+
+[source,java]
+----
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.Subtask;
+
+class Demo {
+  static String findUser() throws InterruptedException {
+    Thread.sleep(10);
+    return "Alice";
+  }
+
+  static int countOrders() throws InterruptedException {
+    Thread.sleep(10);
+    return 3;
+  }
+
+  public static void main(String[] args)
+      throws InterruptedException, ExecutionException {
+    try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
+      Subtask<String> user = scope.fork(Demo::findUser);
+      Subtask<Integer> orders = scope.fork(Demo::countOrders);
+
+      scope.join();
+      scope.throwIfFailed();
+
+      System.out.println(user.get() + ": " + orders.get()); // "Alice: 3"
+    }
+  }
+}
+----
+
+The API is different in Java 25, so this example doesn't compile. Use
+`StructuredTaskScope.open()` to create a scope. By default, `join()` throws a
+`FailedException` if a task fails, so there's no `throwIfFailed()`. To use a
+different policy, pass a `Joiner` to `open()`.
+
+[#string-templates]
+== String templates
+
+String templates inserted values directly into strings, eg.
+`STR."Hello, \{name}"`. They were a preview feature in Java 21 and 22, and were
+removed in Java 23 because of problems with the design. Don't use them. Use
+`formatted()` or string concatenation instead. See
+xref:../apis/text/formatting.adoc[Formatting text].
+
+[#ffm]
+== Foreign Function & Memory API
+
+The Foreign Function & Memory (FFM) API, in the `java.lang.foreign` package, is
+a replacement for many uses of the Java Native Interface (JNI). It lets Java
+code do two things.
+
+* Call functions in native libraries, such as those written in C, without
+  writing any native code.
+
+* Use memory outside the heap. An `Arena` controls when this memory is freed. A
+  `MemorySegment` represents an area of memory, and checks that you don't access
+  anything outside it.
+
+The following example calls the `strlen` function from the standard C library.
+It's for 64-bit platforms, where `size_t` is the same size as a Java `long`.
+
+[source,java]
+----
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+
+class Demo {
+  public static void main(String[] args) throws Throwable {
+    Linker linker = Linker.nativeLinker();
+    MethodHandle strlen = linker.downcallHandle(
+      linker.defaultLookup().find("strlen").orElseThrow(),
+      FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)
+    );
+
+    /* The memory is freed when the arena is closed. */
+    try (Arena arena = Arena.ofConfined()) {
+      /* In Java 22 and later, use `allocateFrom()` instead. */
+      MemorySegment text = arena.allocateUtf8String("Hello");
+      System.out.println((long) strlen.invokeExact(text)); // 5
+    }
+  }
+}
+----
+
+If the function's description is wrong, the JVM can crash or memory can be
+corrupted. So, some of the methods are *restricted*. By default, Java 21 shows a
+warning the first time that a module uses one, and treats all the code on the
+classpath as a single module. To allow code on the classpath to use them, add
+`--enable-native-access=ALL-UNNAMED`. For a named module, use its name instead.
+
+[#vector]
+== Vector API
+
+The Vector API performs the same calculation on several values at once, using
+special processor instructions. This is called *single instruction, multiple
+data (SIMD)*. It's useful for tasks such as machine learning and image
+processing. The JIT compiler can already do this automatically for some simple
+loops.
+
+It's an *incubating* API, so it's in a separate module and could change or be
+removed. It isn't a preview feature, so it doesn't need `--enable-preview`.
+Instead, add its module.
+
+[source,sh]
+----
+javac --add-modules jdk.incubator.vector Demo.java
+java --add-modules jdk.incubator.vector Demo
+----

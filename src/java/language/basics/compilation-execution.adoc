@@ -35,12 +35,12 @@ java <filename>.java
 [NOTE]
 ====
 The following features are newer than Java 21. Since Java 22, you can also run a
-program directly from several source files. Since Java 25, you can use *compact
-source files*, where you don't need to declare a class. The `main` method also
-doesn't have to be `public` or `static`, or have any parameters. Compact source
-files automatically import everything exported by the `java.base` module. These
-features were previewed in Java 21 in an earlier form. They were called unnamed
-classes and instance `main` methods.
+program directly from several source files. Since Java 25, you can use
+*compact source files*, where you don't need to declare a class. The `main`
+method also doesn't have to be `public` or `static`, or have any parameters.
+Compact source files automatically import everything exported by the `java.base`
+module. These features were previewed in Java 21 in an earlier form. They were
+called unnamed classes and instance `main` methods.
 ====
 
 == Packages and output directories
@@ -91,8 +91,6 @@ using `CLASSPATH`, because it affects every Java program that you run.
 If a class was available when the code was compiled, but can't be found at
 runtime, Java usually throws a `NoClassDefFoundError`. If the class was loaded
 by name, eg. using `Class.forName()`, it throws a `ClassNotFoundException`.
-
-To use the module path instead, see xref:./modules.adoc[Modules].
 
 == Compiling for older versions
 

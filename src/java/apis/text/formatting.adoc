@@ -1,0 +1,190 @@
+= Java: Formatting text
+
+Use *format strings* to insert values into text. There are three main ways to
+use them.
+
+* `String.format()` (5) returns a string.
+
+* `formatted()` (15) does the same, but you call it on the format string.
+
+* `System.out.printf()` (5) prints the result. See
+  xref:../io/console-input.adoc[Console input].
+
+[source,java]
+----
+import java.util.Locale;
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(String.format("%s is %d years old", "Alice", 30));
+    // "Alice is 30 years old"
+
+    System.out.println("%s is %d years old".formatted("Bob", 25));
+    // "Bob is 25 years old"
+
+    /* Use a specific locale. */
+    System.out.println(String.format(Locale.US, "%,.2f", 1234.5)); // "1,234.50"
+    System.out.println(String.format(Locale.GERMANY, "%,.2f", 1234.5));
+    // "1.234,50"
+  }
+}
+----
+
+By default, they use the default locale, which can affect numbers and dates.
+`formatted()` can't use a different locale. For text that's read by other
+programs, use `String.format()` with `Locale.ROOT`.
+
+If a value has the wrong type, or there aren't enough values, Java throws an
+`IllegalFormatException`. The compiler doesn't normally check this. Extra values
+are ignored.
+
+Never use untrusted text as the format string. Pass it as a value instead, eg.
+`String.format("%s", input)`.
+
+== Format specifiers
+
+Each value is inserted using a *format specifier*. Only the `%` and the
+conversion are required.
+
+----
+%[index$][flags][width][.precision]conversion
+----
+
+[cols="1,3"]
+|===
+| Conversion | Value
+
+| `%s`
+| Any value, as a string. Null becomes "null".
+
+| `%d`
+| An integer. This includes `BigInteger`.
+
+| `%x`
+| An integer in hexadecimal. Use `%X` for uppercase letters.
+
+| `%f`
+| A floating-point number or `BigDecimal`. By default, it has six decimal places, and is rounded if necessary.
+
+| `%e`
+| A floating-point number or `BigDecimal` in scientific notation.
+
+| `%c`
+| A character.
+
+| `%b`
+| A boolean. Null becomes "false", and any other value that isn't a boolean becomes "true".
+
+| `%n`
+| A line break for the current platform. It doesn't use a value.
+
+| `%%`
+| A percent sign. It doesn't use a value.
+|===
+
+The other parts are optional.
+
+* *Index.* Chooses which value to use. For example, `%1$s` uses the first value.
+  You can use the same value more than once.
+
+* *Flags.* Change how the value is shown. `-` aligns it to the left, `0` adds
+  zeros to the start, `+` always includes a sign, `,` groups the digits, and `(`
+  puts negative numbers in parentheses. Some flags work only with certain
+  conversions.
+
+* *Width.* Sets the minimum number of characters. By default, spaces are added
+  to the start.
+
+* *Precision.* Sets the number of decimal places for `%f`, or the maximum number
+  of characters for `%s`. It can't be used with integers.
+
+[source,java]
+----
+import java.util.IllegalFormatException;
+import java.util.Locale;
+
+class Demo {
+  static void print(String format, Object... values) {
+    System.out.println("[" + String.format(Locale.ROOT, format, values) + "]");
+  }
+
+  public static void main(String[] args) {
+    print("%5d", 42); // "[   42]"
+    print("%-5d", 42); // "[42   ]"
+    print("%05d", 42); // "[00042]"
+    print("%+d", 42); // "[+42]"
+    print("%x", 255); // "[ff]"
+    print("%.2f", 3.14159); // "[3.14]"
+    print("%8.2f", 3.14159); // "[    3.14]"
+    print("%.3s", "Hello"); // "[Hel]"
+    print("%2$s %1$s %1$s", "a", "b"); // "[b a a]"
+    print("%.0f%%", 12.3); // "[12%]"
+
+    try {
+      print("%d", "text");
+    } catch (IllegalFormatException e) {
+      System.out.println(e.getMessage()); // "d != java.lang.String"
+    }
+  }
+}
+----
+
+For dates and times, use a
+xref:../time/dates-times.adoc#formatting[DateTimeFormatter]. It's clearer than
+the `%t` conversions, and it can also parse text.
+
+== Numbers for users
+
+`NumberFormat` uses the number format of a given locale. It can also format
+percentages, currencies, and shorter numbers such as "1K" (12). Formatters
+aren't thread-safe, so don't share them between threads.
+
+[source,java]
+----
+import java.text.NumberFormat;
+import java.util.Locale;
+
+class Demo {
+  public static void main(String[] args) {
+    Locale locale = Locale.US;
+    System.out.println(NumberFormat.getInstance(locale).format(1234.5));
+    // "1,234.5"
+    System.out.println(NumberFormat.getCurrencyInstance(locale).format(1234.5));
+    // "$1,234.50"
+    System.out.println(NumberFormat.getPercentInstance(locale).format(0.25));
+    // "25%"
+    System.out.println(
+      NumberFormat.getCompactNumberInstance(locale, NumberFormat.Style.SHORT)
+        .format(12_000)
+    ); // "12K"
+  }
+}
+----
+
+By default, `NumberFormat` rounds to the nearest value, and rounds halves to the
+nearest even digit. For example, with no decimal places, 2.5 becomes 2. This is
+different from `%f`, which rounds halves away from zero. Use `setRoundingMode()`
+to change it.
+
+== Messages
+
+`MessageFormat` inserts values using numbered placeholders, such as `{0}`. The
+text can put the values in any order, so it's useful for messages that are
+translated. Single quotes have a special meaning, so use two single quotes to
+include an apostrophe. Numbers are formatted for the locale, eg. 1234 becomes
+"1,234" in English. To prevent this, use `{0,number,#}` or pass a string.
+
+[source,java]
+----
+import java.text.MessageFormat;
+import java.util.Locale;
+
+class Demo {
+  public static void main(String[] args) {
+    MessageFormat format =
+      new MessageFormat("It''s {1}''s order number {0,number,#}", Locale.US);
+    System.out.println(format.format(new Object[] {1234, "Alice"}));
+    // "It's Alice's order number 1234"
+  }
+}
+----

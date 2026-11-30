@@ -1,0 +1,206 @@
+= Java: Virtual threads
+
+Virtual threads (21) are lightweight threads that are managed by Java rather
+than the operating system. A program can have millions of them. They use the
+same `Thread` class as platform threads, so most existing code works without
+changes.
+
+Java runs virtual threads on a small number of platform threads, called *carrier
+threads*. By default, there's one for each available processor. When a virtual
+thread waits, eg. for a network response, Java usually *unmounts* it from its
+carrier. The carrier can then run other virtual threads. When the wait is over,
+the virtual thread can continue on any carrier.
+
+So, you can write simple code that waits for each operation, with one thread for
+each task. It can handle as many tasks at the same time as more complex
+asynchronous code.
+
+Virtual threads don't run code faster. They help if you have many tasks that
+spend most of their time waiting, such as a server that calls databases and
+other services. They don't help with tasks that mostly use the processor, such
+as video encoding. For those, use a fixed number of platform threads.
+
+== Creating virtual threads
+
+[source,java]
+----
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.stream.IntStream;
+
+class Demo {
+  public static void main(String[] args)
+      throws InterruptedException, ExecutionException {
+    /* Start a single virtual thread. */
+    Thread a = Thread.startVirtualThread(() -> System.out.println("Hello"));
+    a.join();
+
+    /* Use a builder to set options, such as a name. */
+    Thread b = Thread.ofVirtual().name("worker").start(
+      () -> System.out.println(Thread.currentThread().getName()) // "worker"
+    );
+    b.join();
+    System.out.println(b.isVirtual()); // true
+
+    /* Use a factory with other APIs. The names are "worker-0", "worker-1",
+    etc. */
+    ThreadFactory factory = Thread.ofVirtual().name("worker-", 0).factory();
+    System.out.println(factory.newThread(() -> {}).getName()); // "worker-0"
+
+    /* Start a new virtual thread for each task. */
+    try (ExecutorService executor =
+        Executors.newVirtualThreadPerTaskExecutor()) {
+      List<Future<Integer>> futures = IntStream.range(0, 10_000)
+        .mapToObj(i -> executor.submit(() -> {
+          Thread.sleep(100);
+          return i;
+        }))
+        .toList();
+
+      long sum = 0;
+      for (Future<Integer> future : futures) {
+        sum += future.get();
+      }
+      System.out.println(sum); // 49995000
+    }
+  }
+}
+----
+
+In the previous example, the 10,000 tasks run at the same time, so they take
+much less time than if they ran one after another. See
+xref:./executors.adoc[Executors].
+
+Virtual threads differ from platform threads in the following ways.
+
+* They're always daemon threads, so the JVM doesn't wait for them before it
+  exits. Use `join()` or close the executor to wait for them. `setDaemon(false)`
+  throws an `IllegalArgumentException`.
+
+* They always have a priority of 5. `setPriority()` has no effect.
+
+* By default, their name is an empty string.
+
+== Guidelines
+
+* *Create a new virtual thread for each task.* Don't pool them. Pools are used
+  to share resources that are expensive to create, but virtual threads are
+  cheap. For example, don't pass a virtual thread factory to
+  `Executors.newFixedThreadPool()`.
+
+* *Use simple blocking code.* Asynchronous code, such as a chain of
+  `CompletableFuture` methods, gets little benefit from virtual threads.
+
+* *Use a semaphore to limit access to a resource.* Don't use the size of a
+  thread pool for this. For example, if a service allows only 10 requests at a
+  time, use a xref:./synchronizers.adoc[Semaphore] with 10 permits. If you
+  already use a pool of database connections, that pool also sets a limit.
+
+* *Don't store expensive objects in thread-local variables for reuse.* Each task
+  would create its own object. See xref:./thread-locals.adoc[ThreadLocal].
+
+* *Keep coordinating access to shared data.* Virtual threads can have the same
+  race conditions and deadlocks as platform threads.
+
+* *Don't rely on virtual threads to share processor time fairly.* In Java 21, a
+  virtual thread that uses the processor without waiting can keep its carrier
+  until it finishes.
+
+[#pinning]
+== Pinning
+
+Sometimes, a virtual thread can't be unmounted while it's waiting. It's *pinned*
+to its carrier, so the carrier can't run anything else. In Java 21, this happens
+in the following cases.
+
+* It's waiting while it's running code in a `synchronized` method or block.
+
+* It's waiting while it's running a native method or a foreign function. This
+  includes cases where native code has called back into Java code.
+
+In Java 21, waiting to enter synchronized code, or calling `Object.wait()`, also
+blocks the carrier. For `Object.wait()` and some file operations, Java might
+temporarily add more carriers to compensate.
+
+Pinning doesn't make a program incorrect, but it limits how many virtual threads
+can make progress. In some cases, it can cause a deadlock. If all the carriers
+are blocked, a virtual thread can't run to release the lock that they're waiting
+for.
+
+Short or rare waits usually aren't a problem. This includes synchronized code
+that only updates data in memory. If synchronized code often waits for a long
+time, eg. for a network response, use a xref:./locks.adoc[ReentrantLock]
+instead. A virtual thread can be unmounted while it's holding or waiting for
+one.
+
+[source,java]
+----
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+
+class Service {
+  private final Lock lock = new ReentrantLock();
+
+  /* In Java 21, this pins the virtual thread while it's waiting. */
+  synchronized void pinned() throws InterruptedException {
+    Thread.sleep(10);
+  }
+
+  /* This doesn't. */
+  void notPinned() throws InterruptedException {
+    lock.lock();
+    try {
+      Thread.sleep(10);
+    } finally {
+      lock.unlock();
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Service service = new Service();
+    Thread thread = Thread.startVirtualThread(() -> {
+      try {
+        service.pinned();
+        service.notPinned();
+        System.out.println("Finished");
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    thread.join();
+  }
+}
+----
+
+[source,sh]
+----
+# Java 21: prints a stack trace when a thread waits while it's pinned. Use
+# "short" instead of "full" to show only the relevant parts.
+java -Djdk.tracePinnedThreads=full Demo
+----
+
+Java Flight Recorder also records a `jdk.VirtualThreadPinned` event when this
+happens. By default, it only includes waits of at least 20 ms.
+
+[NOTE]
+====
+Since Java 24, `synchronized` and `Object.wait()` almost never pin virtual
+threads, and the `jdk.tracePinnedThreads` option has been removed. Native code
+and a few other cases can still cause pinning.
+====
+
+== Debugging
+
+The usual thread dumps, such as `jcmd <pid> Thread.print`, don't include virtual
+threads. Use the following command instead. It doesn't report deadlocks.
+
+[source,sh]
+----
+jcmd <pid> Thread.dump_to_file -format=json threads.json
+----

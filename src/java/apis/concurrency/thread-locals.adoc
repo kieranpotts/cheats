@@ -1,0 +1,110 @@
+= Java: ThreadLocal
+
+A `ThreadLocal` variable has a separate value for each thread. Threads can't see
+each other's values, so you don't need to synchronize access to the variable. If
+threads share the same object, the object itself still needs to be thread-safe.
+
+It's useful in the following cases.
+
+* To make information available throughout a task without passing it to every
+  method, eg. the current user or a request ID.
+
+* To give each platform thread its own copy of an object that isn't thread-safe
+  and is expensive to create. Where possible, use a thread-safe class instead.
+  For example, use `DateTimeFormatter` instead of `SimpleDateFormat`.
+
+`ThreadLocal` variables are usually `private static final` fields.
+
+* `withInitial()` (8) takes a function that creates the first value for each
+  thread. Without it, the first value is null.
+
+* `get()` and `set()` read and write the current thread's value.
+
+* `remove()` removes the current thread's value. If you call `get()` again, the
+  first value is created again.
+
+[source,java]
+----
+class Demo {
+  private static final ThreadLocal<String> USER =
+    ThreadLocal.withInitial(() -> "Guest");
+
+  static void greet() {
+    System.out.println("Hello, " + USER.get());
+  }
+
+  public static void main(String[] args) throws InterruptedException {
+    USER.set("Alice");
+    try {
+      greet(); // "Hello, Alice"
+
+      /* The new thread has its own value. */
+      Thread thread = new Thread(Demo::greet);
+      thread.start();
+      thread.join(); // "Hello, Guest"
+    } finally {
+      USER.remove();
+    }
+    greet(); // "Hello, Guest"
+  }
+}
+----
+
+== Removing values
+
+Thread pools reuse their threads, so a value that's set by one task can still be
+there for the next. This can cause bugs and security problems. For example, one
+user could see another user's data. It can also cause memory leaks, because the
+value usually can't be garbage collected while the thread is still running.
+
+Always call `remove()` in a `finally` block when you've finished with the value.
+
+[source,java]
+----
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+class Demo {
+  private static final ThreadLocal<String> USER = new ThreadLocal<>();
+
+  public static void main(String[] args) {
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      /* This task doesn't remove the value... */
+      executor.execute(() -> USER.set("Alice"));
+
+      /* ...so the next one can see it. */
+      executor.execute(() -> System.out.println(USER.get())); // "Alice"
+
+      executor.execute(() -> {
+        USER.set("Bob");
+        try {
+          System.out.println(USER.get()); // "Bob"
+        } finally {
+          USER.remove();
+        }
+      });
+      executor.execute(() -> System.out.println(USER.get())); // null
+    }
+  }
+}
+----
+
+== Inheriting values
+
+With `InheritableThreadLocal`, a new thread starts with its parent thread's
+value. By default, both threads refer to the same object. Later calls to `set()`
+in either thread don't affect the other.
+
+Don't rely on this with thread pools. A pool's threads are usually created by
+whichever task needed them first, so they might have inherited the wrong value.
+
+== Virtual threads
+
+Virtual threads support thread-local variables, but don't use them to store
+expensive objects for reuse. Virtual threads aren't reused, so each task would
+create its own object. With a large number of threads, this can also use a lot
+of memory.
+
+Scoped values are a newer way to share immutable data within a task. They became
+final in Java 25, and are a preview feature in Java 21. See
+xref:../../preview/preview-features.adoc#scoped-values[Preview and newer features].

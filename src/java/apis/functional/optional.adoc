@@ -1,0 +1,187 @@
+= Java: Optional
+
+An `Optional` (8) contains either one value or nothing. Use it as the return
+type of a method that might not have a result. Unlike returning null, this makes
+it clear to the caller that the result could be missing.
+
+== Creating an Optional
+
+* `Optional.of(value)` contains the value. If it's null, it throws a
+  `NullPointerException`.
+
+* `Optional.ofNullable(value)` contains the value, or is empty if the value is
+  null.
+
+* `Optional.empty()` is empty.
+
+An `Optional` can never contain null.
+
+== Getting the value
+
+[cols="2,3"]
+|===
+| Method | If it's empty
+
+| `orElse(value)`
+| Returns the default value.
+
+| `orElseGet(supplier)`
+| Calls the function, and returns its result.
+
+| `orElseThrow()` (10)
+| Throws a `NoSuchElementException`.
+
+| `orElseThrow(supplier)`
+| Throws the exception that the function creates.
+
+| `get()`
+| Throws a `NoSuchElementException`. Use `orElseThrow()` instead, because its name makes this clear.
+|===
+
+The argument of `orElse()` is always evaluated, even if it isn't needed. Use
+`orElseGet()` if creating the default value is slow or has side effects.
+
+[source,java]
+----
+import java.util.Map;
+import java.util.Optional;
+
+class Demo {
+  static final Map<Integer, String> USERS = Map.of(1, "Alice");
+
+  static Optional<String> findUser(int id) {
+    return Optional.ofNullable(USERS.get(id));
+  }
+
+  static String createDefault() {
+    System.out.println("Creating default");
+    return "Guest";
+  }
+
+  public static void main(String[] args) {
+    System.out.println(findUser(1)); // Optional[Alice]
+    System.out.println(findUser(2)); // Optional.empty
+
+    System.out.println(findUser(2).orElse("Guest")); // "Guest"
+
+    /* Prints "Creating default", even though it isn't needed. */
+    System.out.println(findUser(1).orElse(createDefault())); // "Alice"
+
+    /* Doesn't call `createDefault()`. */
+    System.out.println(findUser(1).orElseGet(Demo::createDefault)); // "Alice"
+
+    try {
+      findUser(2).orElseThrow(() -> new IllegalArgumentException("No user"));
+    } catch (IllegalArgumentException e) {
+      System.out.println(e.getMessage()); // "No user"
+    }
+  }
+}
+----
+
+== Using the value
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `isPresent()`, `isEmpty()` (11)
+| Checks whether there's a value.
+
+| `ifPresent(consumer)`
+| Calls a function with the value, if there is one.
+
+| `ifPresentOrElse(consumer, runnable)` (9)
+| The same, but calls a different function if it's empty.
+
+| `map(function)`
+| Converts the value, if there is one. If the function returns null, the result is empty.
+
+| `flatMap(function)`
+| The same, but for a function that returns an `Optional`. This avoids an `Optional` inside another `Optional`.
+
+| `filter(predicate)`
+| Keeps the value only if it matches a condition.
+
+| `or(supplier)` (9)
+| If it's empty, calls a function to get another `Optional`.
+
+| `stream()` (9)
+| Creates a stream of zero or one elements.
+|===
+
+[source,java]
+----
+import java.util.List;
+import java.util.Optional;
+
+class Demo {
+  record Address(String city) {}
+
+  record User(String name, Address address) {
+    Optional<Address> findAddress() {
+      return Optional.ofNullable(address);
+    }
+  }
+
+  static String findCity(Optional<User> user) {
+    return user
+      .flatMap(User::findAddress)
+      .map(Address::city)
+      .filter(city -> !city.isBlank())
+      .orElse("Unknown");
+  }
+
+  public static void main(String[] args) {
+    User alice = new User("Alice", new Address("Paris"));
+    User bob = new User("Bob", null);
+
+    System.out.println(findCity(Optional.of(alice))); // "Paris"
+    System.out.println(findCity(Optional.of(bob))); // "Unknown"
+    System.out.println(findCity(Optional.empty())); // "Unknown"
+
+    bob.findAddress().ifPresentOrElse(
+      address -> System.out.println(address.city()),
+      () -> System.out.println("No address") // This is called.
+    );
+
+    Address address = bob.findAddress().or(alice::findAddress).orElseThrow();
+    System.out.println(address); // "Address[city=Paris]"
+
+    /* Skip the users without an address. */
+    List<Address> addresses = List.of(alice, bob).stream()
+      .map(User::findAddress)
+      .flatMap(Optional::stream)
+      .toList();
+    System.out.println(addresses.size()); // 1
+  }
+}
+----
+
+In the previous example, `findCity()` has an `Optional` parameter only to keep
+the example short. Avoid this in real code.
+
+== Primitive versions
+
+`OptionalInt`, `OptionalLong`, and `OptionalDouble` avoid boxing. Primitive
+streams use them, eg. for the result of `max()`. They have methods such as
+`getAsInt()`, `orElse()`, and `ifPresent()`, but they don't have `map()`,
+`flatMap()`, `filter()`, or `or()`.
+
+== Guidelines
+
+* Never return null from a method that returns an `Optional`. Return
+  `Optional.empty()`.
+
+* Don't use `Optional` for collections. Return an empty collection instead.
+
+* Avoid using `Optional` for fields and parameters. For optional parameters, you
+  can overload the method. `Optional` isn't serializable, which can be a problem
+  for fields.
+
+* Use methods such as `map()` and `orElse()` where they make the code clearer,
+  rather than calling `isPresent()` and then `get()`.
+
+* Use `equals()`, not `==`, to compare two `Optional` objects. Don't use them as
+  locks. `Optional` is a *value-based class*, so you can't rely on the identity
+  of its objects.

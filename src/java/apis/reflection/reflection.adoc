@@ -1,0 +1,290 @@
+= Java: Reflection
+
+*Reflection* lets a program inspect and use classes, fields, methods, and
+constructors at runtime, even if it doesn't know about them at compile time. The
+main classes are `java.lang.Class` and those in the `java.lang.reflect` package.
+Frameworks often use reflection, eg. for dependency injection, testing, and
+converting objects to JSON.
+
+Avoid it if you can use an interface, a lambda expression, or pattern matching
+instead. Reflection has the following disadvantages.
+
+* The compiler can't check that the members exist, or that the types are
+  correct. Mistakes cause exceptions at runtime.
+
+* Renaming a class or member can break the code. IDEs might not find these uses.
+
+* It can be slower than normal code.
+
+* It can bypass access modifiers, unless modules prevent it.
+
+== Class objects
+
+Each type has a `Class` object. There are three main ways to get one.
+
+* `String.class`, if you know the type at compile time. This also works for
+  primitives, eg. `int.class`.
+
+* `object.getClass()` returns the object's actual class, which might be a
+  subclass of the variable's type.
+
+* `Class.forName("com.example.User")` finds a class by its full name. By
+  default, it also initializes the class. If it can't be found, it throws a
+  `ClassNotFoundException`. Don't use a name from an untrusted source.
+
+[cols="2,2,3"]
+|===
+| Public, including inherited | All in this class | Returns
+
+| `getMethods()`
+| `getDeclaredMethods()`
+| Methods
+
+| `getFields()`
+| `getDeclaredFields()`
+| Fields
+
+| None
+| `getDeclaredConstructors()`
+| Constructors. `getConstructors()` returns only this class's public constructors, because constructors aren't inherited.
+|===
+
+The `Declared` methods include private members, but not inherited ones. The
+results aren't in any particular order. They can also include members that were
+added by the compiler, which you can detect using `isSynthetic()`. To find a
+single member, use its name and parameter types, eg.
+`getMethod("add", int.class, int.class)`. If it doesn't exist, it throws a
+checked exception, such as a `NoSuchMethodException`.
+
+== Using members
+
+[source,java]
+----
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+
+class User {
+  private String name;
+
+  public User(String name) {
+    this.name = name;
+  }
+
+  public String greet(String greeting) {
+    if (greeting.isEmpty()) {
+      throw new IllegalArgumentException("No greeting");
+    }
+    return greeting + ", " + name;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws ReflectiveOperationException {
+    Class<?> type = Class.forName("User");
+
+    Constructor<?> constructor = type.getConstructor(String.class);
+    Object user = constructor.newInstance("Alice");
+
+    /* For a static method, the first argument of `invoke()` is ignored, so it
+    can be null. */
+    Method greet = type.getMethod("greet", String.class);
+    System.out.println(greet.invoke(user, "Hello")); // "Hello, Alice"
+
+    Field name = type.getDeclaredField("name");
+    name.setAccessible(true); // Allows access to the private field.
+    name.set(user, "Bob");
+    System.out.println(name.get(user)); // "Bob"
+
+    try {
+      greet.invoke(user, "");
+    } catch (InvocationTargetException e) {
+      /* The method's own exception is wrapped. */
+      System.out.println(e.getCause().getMessage()); // "No greeting"
+    }
+
+    try {
+      type.getMethod("missing");
+    } catch (NoSuchMethodException e) {
+      System.out.println("No such method");
+    }
+  }
+}
+----
+
+Many checked exceptions in reflection extend `ReflectiveOperationException` (7),
+so you can catch them together. Primitive arguments and results are boxed and
+unboxed automatically.
+
+`Class.newInstance()` has been deprecated since Java 9. It throws any exception
+from the constructor directly, even if it's a checked exception that the
+compiler doesn't know about. Use `type.getDeclaredConstructor().newInstance()`
+instead.
+
+[#access]
+== Access
+
+Without `setAccessible(true)`, reflection follows the normal access rules. If
+you break them, it throws an `IllegalAccessException`.
+
+`setAccessible(true)` turns off these checks for a `Field`, `Method`, or
+`Constructor` object. However, modules can prevent this. To use private members
+in another named module, their package MUST be open to your module. Otherwise,
+it throws an `InaccessibleObjectException` (9). Since Java 17, this includes
+most of the JDK's internal code. `trySetAccessible()` (9) returns `false`
+instead. See xref:../../language/basics/modules.adoc[Modules].
+
+Don't use reflection to change `final` fields. You can't change the value of a
+`static final` field, or the fields of a record. `setAccessible(true)` lets you
+change other `final` instance fields, but code might still use the old value.
+
+[source,java]
+----
+import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
+
+class Demo {
+  record Point(int x) {}
+
+  public static void main(String[] args) throws ReflectiveOperationException {
+    Field value = String.class.getDeclaredField("value");
+    System.out.println(value.trySetAccessible()); // false
+
+    try {
+      value.setAccessible(true);
+    } catch (InaccessibleObjectException e) {
+      System.out.println("java.lang isn't open");
+    }
+
+    Field x = Point.class.getDeclaredField("x");
+    x.setAccessible(true);
+    try {
+      x.set(new Point(1), 2);
+    } catch (IllegalAccessException e) {
+      System.out.println("Record fields can't be changed");
+    }
+  }
+}
+----
+
+== Types and annotations
+
+`Class` has methods to find out about different kinds of type.
+
+* `isRecord()` and `getRecordComponents()` (16) are for records.
+
+* `isSealed()` and `getPermittedSubclasses()` (17) are for sealed types.
+
+* `isEnum()` and `getEnumConstants()` are for enums.
+
+To read annotations, use `isAnnotationPresent()` or `getAnnotation()`. This
+works only for annotations with `RetentionPolicy.RUNTIME`. See
+xref:../../language/annotations/annotations.adoc[Annotations].
+
+Because of xref:../../language/types/generics.adoc[type erasure], an object
+doesn't know its own type arguments. For example, a `List<String>` and a
+`List<Integer>` can have the same class. But the types in declarations are kept.
+Use methods such as `getGenericType()` and `getGenericReturnType()` to get them.
+
+The names of method parameters are normally kept only if you compile the code
+using `javac -parameters`. The names of record components are always kept.
+
+[source,java]
+----
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.reflect.RecordComponent;
+import java.util.List;
+
+@Retention(RetentionPolicy.RUNTIME)
+@interface Label {
+  String value();
+}
+
+record Product(@Label("Product name") String name, List<String> tags) {}
+
+class Demo {
+  public static void main(String[] args) {
+    for (RecordComponent component : Product.class.getRecordComponents()) {
+      System.out.println(component.getName() + ": " + component.getGenericType());
+      // "name: class java.lang.String"
+      // "tags: java.util.List<java.lang.String>"
+
+      Label label = component.getAnnotation(Label.class);
+      if (label != null) {
+        System.out.println(label.value()); // "Product name"
+      }
+    }
+  }
+}
+----
+
+== Dynamic proxies
+
+`Proxy` creates an object that implements one or more interfaces at runtime.
+Each call to one of their methods is passed to an `InvocationHandler`. You can
+use this to add behavior to any interface, such as logging. Calls to `equals()`,
+`hashCode()`, and `toString()` are also passed to the handler. It only works
+with interfaces, not classes.
+
+[source,java]
+----
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+
+interface Greeter {
+  String greet(String name);
+}
+
+class Demo {
+  static <T> T addLogging(Class<T> type, T target) {
+    InvocationHandler handler = (proxy, method, args) -> {
+      System.out.println("Calling " + method.getName());
+      try {
+        return method.invoke(target, args);
+      } catch (InvocationTargetException e) {
+        throw e.getCause(); // Throw the original exception.
+      }
+    };
+    return type.cast(Proxy.newProxyInstance(
+      type.getClassLoader(), new Class<?>[] {type}, handler
+    ));
+  }
+
+  public static void main(String[] args) {
+    Greeter greeter = addLogging(Greeter.class, name -> "Hello, " + name);
+    System.out.println(greeter.greet("Alice"));
+    // Calling greet
+    // Hello, Alice
+  }
+}
+----
+
+== Method handles
+
+A `MethodHandle` (7) is another way to call a method, constructor, or field.
+Access is checked when you create the handle, rather than each time that you use
+it. It can be faster than reflection, particularly if it's stored in a
+`static final` field.
+
+With `invokeExact()`, the types of the arguments and the result MUST exactly
+match the handle's type, so you often need a cast. Otherwise, it throws a
+`WrongMethodTypeException`. `invoke()` can convert between types.
+
+[source,java]
+----
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+
+class Demo {
+  public static void main(String[] args) throws Throwable {
+    MethodHandle length = MethodHandles.lookup().findVirtual(
+      String.class, "length", MethodType.methodType(int.class)
+    );
+    System.out.println((int) length.invokeExact("Hello")); // 5
+  }
+}
+----

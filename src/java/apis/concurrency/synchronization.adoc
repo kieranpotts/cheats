@@ -1,0 +1,304 @@
+= Java: Synchronization
+
+== Race conditions
+
+A *race condition* is when the result depends on the timing of different
+threads. This can happen if threads share data and at least one of them changes
+it. For example, `count++` is three operations.
+
+1. Read the value.
+
+2. Add one.
+
+3. Write the new value.
+
+If two threads read the same value, they both write the same result. One of the
+updates is lost.
+
+To prevent race conditions, do one of the following.
+
+* Don't share data between threads.
+
+* Share only immutable data.
+
+* Use thread-safe classes, such as xref:./atomics.adoc[atomic classes] and
+  xref:../structs/maps.adoc#concurrenthashmap[ConcurrentHashMap].
+
+* Use `synchronized` or another xref:./locks.adoc[lock].
+
+A thread-safe method works correctly when multiple threads call it at the same
+time. This doesn't have to mean that only one thread can run it at a time. For
+example, a method that uses only immutable data is thread-safe without any
+locking. *Mutual exclusion*, which lets only one thread run a section of code at
+a time, is one way to achieve thread safety.
+
+== synchronized
+
+Every object has a lock, known as its *monitor*. Only one thread can hold it at
+a time. A thread must acquire the monitor before it can run synchronized code.
+If another thread holds it, the thread waits. It releases the monitor when it
+leaves the code, even if there's an exception.
+
+* A `synchronized` instance method uses the monitor of the object that it's
+  called on.
+
+* A `synchronized` static method uses the monitor of the `Class` object, eg.
+  `Counter.class`.
+
+* A `synchronized` block uses the monitor of the object that you choose. If it's
+  null, Java throws a `NullPointerException`.
+
+[source,java]
+----
+class Counter {
+  private final Object lock = new Object();
+  private int count = 0;
+
+  void increment() {
+    synchronized (lock) {
+      count++;
+    }
+  }
+
+  int getCount() {
+    synchronized (lock) {
+      return count;
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Counter counter = new Counter();
+
+    Runnable task = () -> {
+      for (int i = 0; i < 1000; i++) {
+        counter.increment();
+      }
+    };
+
+    Thread t1 = new Thread(task);
+    Thread t2 = new Thread(task);
+    t1.start();
+    t2.start();
+
+    /* Wait for both threads to finish. Otherwise, the count could be any number
+    from 0 to 2000. */
+    t1.join();
+    t2.join();
+
+    System.out.println(counter.getCount()); // 2000
+  }
+}
+----
+
+Monitors are *reentrant*. If a thread already holds a monitor, it can acquire it
+again. So, a synchronized method can call another synchronized method on the
+same object.
+
+Follow these rules.
+
+* All the code that uses the shared data MUST use the same monitor, or be
+  coordinated in some other way. This includes code that only reads the data.
+  Otherwise, it might never see the latest values. See
+  xref:./memory-model.adoc[Java Memory Model].
+
+* Protect all related steps with a single lock. If you check a value and then
+  change it, both steps MUST be in the same synchronized code. Otherwise,
+  another thread could change the value in between.
+
+* Use a `private final` object as the lock where possible, so that unrelated
+  code can't use it. Don't use strings, wrapper objects, or value-based classes
+  such as `Optional`. They might be shared with unrelated code.
+
+* Keep synchronized code short. Avoid slow operations, such as network requests,
+  and calls to code that you don't control. In Java 21, blocking in synchronized
+  code can also cause problems for virtual threads. See
+  xref:./virtual-threads.adoc#pinning[Pinning].
+
+[#wait-notify]
+== wait() and notify()
+
+These methods let threads wait until a condition is true, such as a queue not
+being empty. Every object has them. A thread MUST hold an object's monitor to
+call them on that object. Otherwise, they throw an
+`IllegalMonitorStateException`.
+
+* `wait()` releases the object's monitor, and waits to be notified. You can also
+  give a timeout. It doesn't release any other monitors that the thread holds.
+  It throws an `InterruptedException` if the thread is interrupted.
+
+* `notify()` wakes up one of the threads that are waiting on the object. You
+  can't choose which one.
+
+* `notifyAll()` wakes up all of them.
+
+A thread that has been woken up can't continue immediately. It must first
+reacquire the monitor. This can't happen until the thread that called `notify()`
+or `notifyAll()` releases it.
+
+Always call `wait()` in a loop that checks the condition. When the thread
+continues, the condition might not be true. Another thread might have changed it
+first, or the thread might have woken up without being notified. This is called
+a *spurious wakeup*. The code that changes the condition MUST use the same
+monitor.
+
+In most cases, use `notifyAll()`. With `notify()`, the thread that wakes up
+might be waiting for a different condition. The thread that could have continued
+would keep waiting.
+
+[source,java]
+----
+import java.util.ArrayDeque;
+import java.util.Queue;
+
+class Buffer {
+  private static final int CAPACITY = 2;
+
+  private final Queue<Integer> queue = new ArrayDeque<>();
+
+  synchronized void put(int value) throws InterruptedException {
+    while (queue.size() == CAPACITY) {
+      wait();
+    }
+    queue.add(value);
+    notifyAll();
+  }
+
+  synchronized int take() throws InterruptedException {
+    while (queue.isEmpty()) {
+      wait();
+    }
+    int value = queue.remove();
+    notifyAll();
+    return value;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Buffer buffer = new Buffer();
+
+    Thread producer = new Thread(() -> {
+      try {
+        for (int i = 1; i <= 5; i++) {
+          buffer.put(i);
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    producer.start();
+
+    int sum = 0;
+    for (int i = 1; i <= 5; i++) {
+      sum += buffer.take();
+    }
+    System.out.println(sum); // 15
+  }
+}
+----
+
+These methods are easy to get wrong, so use a higher-level class where possible.
+For example, a xref:../structs/queues.adoc#blocking-queues[BlockingQueue] could
+replace `Buffer`. See also xref:./synchronizers.adoc[Synchronizers] and
+xref:./locks.adoc#conditions[Conditions].
+
+[#deadlock]
+== Deadlock
+
+A *deadlock* is when two or more threads wait for each other forever. For
+example, thread A holds lock 1 and is waiting for lock 2, while thread B holds
+lock 2 and is waiting for lock 1.
+
+To prevent deadlocks, do the following.
+
+* Always acquire locks in the same order. If there's no natural order, use
+  something unique, such as an ID.
+
+* Avoid holding more than one lock at a time.
+
+* Don't call code that you don't control while you're holding a lock. It might
+  try to acquire another lock.
+
+* Use `tryLock()` with a timeout, so that you can release the locks and try
+  again. See xref:./locks.adoc[Locks].
+
+In the following example, two threads transfer money in opposite directions. If
+each thread locked its `from` account first, there could be a deadlock. Instead,
+they both lock the account with the lower ID first.
+
+[source,java]
+----
+class Account {
+  final int id;
+  private int balance;
+
+  Account(int id, int balance) {
+    this.id = id;
+    this.balance = balance;
+  }
+
+  synchronized int getBalance() {
+    return balance;
+  }
+
+  /* Each account MUST have a unique ID. */
+  static void transfer(Account from, Account to, int amount) {
+    Account first = from.id < to.id ? from : to;
+    Account second = from.id < to.id ? to : from;
+
+    synchronized (first) {
+      synchronized (second) {
+        from.balance -= amount;
+        to.balance += amount;
+      }
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Account a = new Account(1, 1000);
+    Account b = new Account(2, 1000);
+
+    Thread t1 = new Thread(() -> {
+      for (int i = 0; i < 100; i++) {
+        Account.transfer(a, b, 2);
+      }
+    });
+    Thread t2 = new Thread(() -> {
+      for (int i = 0; i < 100; i++) {
+        Account.transfer(b, a, 1);
+      }
+    });
+    t1.start();
+    t2.start();
+    t1.join();
+    t2.join();
+
+    System.out.println(a.getBalance() + ", " + b.getBalance()); // "900, 1100"
+  }
+}
+----
+
+To find a deadlock between platform threads, create a *thread dump*. It shows
+what each thread is doing, and reports any deadlocks that Java finds.
+
+[source,sh]
+----
+# Lists the running Java programs and their process IDs.
+jcmd
+
+jcmd <pid> Thread.print
+----
+
+There are two similar problems.
+
+* *Livelock.* The threads are still running, but they keep reacting to each
+  other and never make progress. For example, two threads might keep releasing
+  their locks and trying again at the same time. Waiting for a random length of
+  time before trying again can help.
+
+* *Starvation.* A thread can't make progress, because other threads keep using a
+  resource that it needs.

@@ -1,0 +1,137 @@
+= Java: Character encodings
+
+A *character encoding* defines how text is converted to and from bytes. In Java,
+it's represented by the `Charset` class. If you read text using a different
+encoding from the one that was used to write it, some of the characters might be
+wrong.
+
+Use UTF-8 unless you need to support something else. It can represent every
+Unicode character. The `StandardCharsets` class (7) has constants for UTF-8,
+UTF-16, ASCII, and ISO-8859-1. All Java platforms support them. For other
+encodings, use `Charset.forName()`. If the encoding isn't available, it throws
+an `UnsupportedCharsetException`.
+
+[source,java]
+----
+import java.nio.charset.StandardCharsets;
+
+class Demo {
+  public static void main(String[] args) {
+    String text = "café"; // "café"
+    byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+    byte[] latin1 = text.getBytes(StandardCharsets.ISO_8859_1);
+    System.out.println(text.length()); // 4
+    System.out.println(utf8.length); // 5
+    System.out.println(latin1.length); // 4
+
+    String correct = new String(utf8, StandardCharsets.UTF_8);
+    System.out.println(correct.equals(text)); // true
+
+    /* Using the wrong encoding doesn't cause an exception here. */
+    String wrong = new String(utf8, StandardCharsets.ISO_8859_1);
+    System.out.println(wrong.equals("cafÃ©")); // true ("cafÃ©")
+
+    /* Characters that can't be encoded are replaced, usually with "?". */
+    byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
+    System.out.println(new String(ascii, StandardCharsets.US_ASCII)); // "caf?"
+  }
+}
+----
+
+== Default encoding
+
+Since Java 18, the default encoding is UTF-8 on all platforms. Many APIs use it
+if you don't choose an encoding, including `new String(bytes)`, `getBytes()`,
+`FileReader`, `FileWriter`, `InputStreamReader`, and `Scanner`. Use
+`Charset.defaultCharset()` to find out what it is.
+
+In earlier versions, the default depended on the operating system and its
+settings. For example, it was often Windows-1252 on Windows. If your code also
+needs to run on these versions, always choose an encoding. For example, use
+`new FileReader(file, StandardCharsets.UTF_8)` (11).
+
+The text methods in the xref:./files.adoc[Files] class, such as
+`readAllLines()`, have always used UTF-8 by default.
+
+If an older program needs the previous default, use the following option.
+
+[source,sh]
+----
+java -Dfile.encoding=COMPAT <ClassName>
+----
+
+Don't set `file.encoding` to anything except `UTF-8` or `COMPAT`. Other values
+aren't supported.
+
+== Console
+
+`System.out` and `System.err` don't always use the default encoding. If they're
+connected to a terminal, they normally use the terminal's encoding. Otherwise,
+they normally use the operating system's encoding. You can change this using the
+`stdout.encoding` and `stderr.encoding` options (19). For example, use
+`-Dstdout.encoding=UTF-8`. This doesn't change the encoding that the terminal
+uses to show the text.
+
+`System.in` is a stream of bytes, so the encoding depends on the class that
+reads it. For example, a `Scanner` uses the default encoding. This might be
+different from the terminal's encoding, particularly on Windows. A `Console`
+uses its own encoding, which you can get using `System.console().charset()`
+(17).
+
+== Source code
+
+Since Java 18, `javac` also reads source files as UTF-8 by default. For earlier
+versions, add the encoding.
+
+[source,sh]
+----
+javac -encoding UTF-8 Demo.java
+----
+
+== Invalid data
+
+Bytes that aren't valid in the chosen encoding are handled differently by each
+API.
+
+* `new String()` and `InputStreamReader` replace them, usually with `�`. This
+  means that some of the data is lost.
+
+* `Files` methods that read text, such as `readString()`, throw a
+  `CharacterCodingException`. `Files.lines()` wraps it in an
+  `UncheckedIOException`.
+
+To detect invalid data in other cases, create a `CharsetDecoder`. By default,
+its `decode(ByteBuffer)` method throws an exception.
+
+[source,java]
+----
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+
+class Demo {
+  public static void main(String[] args) {
+    byte[] invalid = {'a', (byte) 0xFF};
+
+    String text = new String(invalid, StandardCharsets.UTF_8);
+    System.out.println(text.equals("a�")); // true
+
+    try {
+      StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(invalid));
+    } catch (CharacterCodingException e) {
+      System.out.println("Invalid UTF-8");
+    }
+  }
+}
+----
+
+Some programs add a *byte order mark (BOM)* to the start of UTF-8 files. Java
+doesn't remove it, so the text starts with `﻿`. `strip()` doesn't remove it
+either, so you need to check for it yourself.
+
+If you read text in chunks of bytes, don't convert each chunk to a string
+separately. A character could be split between two chunks. Use an
+`InputStreamReader` instead.
+
+For more on characters in strings, see
+xref:../../language/types/strings.adoc#code-points[Code points].

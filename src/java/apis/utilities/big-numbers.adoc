@@ -1,0 +1,176 @@
+= Java: BigInteger and BigDecimal
+
+These classes are in the `java.math` package. Use them when primitive types
+don't have enough range or precision.
+
+* `BigInteger` stores whole numbers of almost any size.
+
+* `BigDecimal` stores decimal numbers exactly. Use it for money, and in other
+  cases where `double` isn't precise enough.
+
+Both are immutable, so methods such as `add()` return a new object. They don't
+change the original. You can't use operators such as `+` with them. They're
+slower than primitives, and use more memory.
+
+== BigInteger
+
+[source,java]
+----
+import java.math.BigInteger;
+
+class Demo {
+  public static void main(String[] args) {
+    BigInteger a = new BigInteger("12345678901234567890");
+    BigInteger b = BigInteger.valueOf(2);
+
+    System.out.println(a.add(b)); // 12345678901234567892
+    System.out.println(a.multiply(b)); // 24691357802469135780
+    System.out.println(a.remainder(BigInteger.TEN)); // 0
+    System.out.println(b.pow(100)); // 1267650600228229401496703205376
+    System.out.println(b.gcd(BigInteger.valueOf(6))); // 2
+    System.out.println(a.compareTo(b) > 0); // true
+
+    /* The result isn't used, so `b` doesn't change. */
+    b.add(BigInteger.ONE);
+    System.out.println(b); // 2
+
+    /* `intValue()` and `longValue()` lose data if the number is too large.
+    The `Exact` versions (8) throw an exception. */
+    System.out.println(a.longValue()); // -6101065172474983726
+    try {
+      a.longValueExact();
+    } catch (ArithmeticException e) {
+      System.out.println("Too large for a long");
+    }
+  }
+}
+----
+
+== BigDecimal
+
+A `BigDecimal` is made up of an integer, called the *unscaled value*, and a
+*scale*. If the scale isn't negative, it's the number of decimal places. For
+example, 1.50 has an unscaled value of 150 and a scale of 2.
+
+Create them from strings, or use `valueOf()`. Don't pass a `double` to the
+constructor. It would store the exact value of the `double`, which is often
+slightly different from the number in your code. `valueOf()` uses the same
+digits as `Double.toString()` instead. But it can't fix rounding errors from
+earlier calculations.
+
+[source,java]
+----
+import java.math.BigDecimal;
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(0.1 + 0.2); // 0.30000000000000004
+
+    BigDecimal a = new BigDecimal("0.1");
+    BigDecimal b = BigDecimal.valueOf(0.2);
+    System.out.println(a.add(b)); // 0.3
+
+    System.out.println(new BigDecimal(0.1));
+    // 0.1000000000000000055511151231257827021181583404541015625
+  }
+}
+----
+
+[#rounding]
+=== Division and rounding
+
+If a division has no exact decimal result, such as 1 ÷ 3, `divide()` throws an
+`ArithmeticException`. To prevent this, choose how to round the result. There
+are two ways to do this.
+
+* Pass a scale and a `RoundingMode`. This sets the number of decimal places.
+
+* Pass a `MathContext`. This sets the number of significant digits, and how to
+  round the result. You can use a constant, such as `MathContext.DECIMAL128`, or
+  create your own.
+
+Use `setScale()` to round an existing number. If it needs to be rounded but you
+don't pass a rounding mode, it throws an `ArithmeticException`.
+
+[cols="1,3"]
+|===
+| Rounding mode | Meaning
+
+| `HALF_UP`
+| Rounds to the nearest value. Halves are rounded away from zero. This is often taught in schools.
+
+| `HALF_EVEN`
+| Rounds to the nearest value. Halves are rounded to the nearest even digit. This is also called *banker's rounding*. It reduces the total error when you round many numbers.
+
+| `DOWN`, `UP`
+| Rounds toward zero, or away from zero.
+
+| `FLOOR`, `CEILING`
+| Rounds toward negative infinity, or positive infinity.
+
+| `UNNECESSARY`
+| Throws an `ArithmeticException` if rounding is needed.
+|===
+
+[source,java]
+----
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+
+class Demo {
+  public static void main(String[] args) {
+    BigDecimal one = BigDecimal.ONE;
+    BigDecimal three = new BigDecimal("3");
+
+    try {
+      one.divide(three);
+    } catch (ArithmeticException e) {
+      System.out.println("The result isn't exact");
+    }
+
+    System.out.println(one.divide(three, 4, RoundingMode.HALF_UP)); // 0.3333
+    System.out.println(one.divide(three, new MathContext(2))); // 0.33
+
+    BigDecimal price = new BigDecimal("2.345");
+    System.out.println(price.setScale(2, RoundingMode.HALF_UP)); // 2.35
+    System.out.println(price.setScale(2, RoundingMode.HALF_EVEN)); // 2.34
+
+    /* When you share money, make sure that the parts add up to the total. */
+    BigDecimal total = new BigDecimal("10.00");
+    BigDecimal share = total.divide(three, 2, RoundingMode.DOWN);
+    BigDecimal last = total.subtract(share).subtract(share);
+    System.out.println(share + ", " + share + ", " + last); // "3.33, 3.33, 3.34"
+  }
+}
+----
+
+=== Comparing and printing
+
+`equals()` also compares the scale, so 2.0 and 2.00 aren't equal. Use
+`compareTo()` to compare only the values. To check for zero, use
+`signum() == 0`. See
+xref:../../language/oop/object-equality.adoc[Object equality].
+
+`toString()` sometimes uses scientific notation. Use `toPlainString()` to
+prevent this.
+
+[source,java]
+----
+import java.math.BigDecimal;
+
+class Demo {
+  public static void main(String[] args) {
+    BigDecimal a = new BigDecimal("2.0");
+    BigDecimal b = new BigDecimal("2.00");
+    System.out.println(a.equals(b)); // false
+    System.out.println(a.compareTo(b) == 0); // true
+    System.out.println(new BigDecimal("0.00").signum() == 0); // true
+
+    BigDecimal hundred = new BigDecimal("100").stripTrailingZeros();
+    System.out.println(hundred); // 1E+2
+    System.out.println(hundred.toPlainString()); // 100
+    System.out.println(hundred.scale()); // -2
+  }
+}
+----

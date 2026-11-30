@@ -1,0 +1,208 @@
+= Java: HttpClient
+
+`HttpClient` (11) sends HTTP requests. It's in the `java.net.http` package, and
+supports HTTP/1.1, HTTP/2, and WebSocket. By default, it tries to use HTTP/2,
+and uses HTTP/1.1 if the server doesn't support it. If your code is in a named
+module, add `requires java.net.http` to its `module-info.java` file.
+
+There are three main classes.
+
+* `HttpClient` sends requests. Its settings can't be changed once it has been
+  created. Reuse the same client where possible, so that it can reuse its
+  connections.
+
+* `HttpRequest` contains the URI, method, headers, and body. It's immutable and
+  can be reused.
+
+* `HttpResponse` contains the status code, headers, and body.
+
+== Sending requests
+
+`send()` waits for the response. It throws an `IOException` if there's a network
+error, and an `InterruptedException` if the thread is interrupted. It works well
+with xref:../concurrency/virtual-threads.adoc[virtual threads].
+
+Status codes such as 404 and 500 don't cause an exception, so check
+`statusCode()`.
+
+The following example starts a local server, so that it works without an
+internet connection.
+
+[source,java]
+----
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+
+class Demo {
+  static HttpServer startServer() throws IOException {
+    HttpServer server = HttpServer.create(
+      new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0
+    );
+    server.createContext("/", exchange -> {
+      try (exchange) {
+        byte[] body = exchange.getRequestBody().readAllBytes();
+        if (exchange.getRequestURI().getPath().equals("/echo")) {
+          exchange.getResponseHeaders().set("Content-Type", "application/json");
+          exchange.sendResponseHeaders(200, 0);
+          exchange.getResponseBody().write(body);
+        } else {
+          exchange.sendResponseHeaders(404, -1);
+        }
+      }
+    });
+    server.start();
+    return server;
+  }
+
+  public static void main(String[] args)
+      throws IOException, InterruptedException {
+    HttpServer server = startServer();
+    URI base = URI.create("http://localhost:" + server.getAddress().getPort());
+
+    try (HttpClient client = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(5))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build()) {
+
+      HttpRequest post = HttpRequest.newBuilder(base.resolve("/echo"))
+        .timeout(Duration.ofSeconds(10))
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString("{\"id\": 1}"))
+        .build();
+      HttpResponse<String> response =
+        client.send(post, HttpResponse.BodyHandlers.ofString());
+      System.out.println(response.statusCode()); // 200
+      System.out.println(response.body()); // {"id": 1}
+      System.out.println(response.headers().firstValue("Content-Type").orElse(""));
+      // "application/json"
+
+      /* GET is the default method. */
+      HttpRequest get = HttpRequest.newBuilder(base.resolve("/missing"))
+        .timeout(Duration.ofSeconds(10))
+        .build();
+      HttpResponse<Void> missing =
+        client.send(get, HttpResponse.BodyHandlers.discarding());
+      System.out.println(missing.statusCode()); // 404
+    } finally {
+      server.stop(0);
+    }
+  }
+}
+----
+
+The builders also have the methods `GET()`, `PUT()`, `DELETE()`, and `HEAD()`
+(18). For other methods, such as PATCH, use `method("PATCH", bodyPublisher)`.
+
+Since Java 21, `HttpClient` is `AutoCloseable`. `close()` waits for existing
+requests to finish. If you get the response body as a stream, read or close it
+first. Otherwise, `close()` could wait forever. Use `shutdownNow()` (21) to stop
+existing requests.
+
+== Bodies
+
+`BodyPublishers` creates the body of a request, and `BodyHandlers` converts the
+body of a response.
+
+[cols="3,3"]
+|===
+| Method | Body
+
+| `BodyPublishers.ofString()`
+| A string. By default, it's sent as UTF-8.
+
+| `BodyPublishers.ofFile()`, `ofByteArray()`, `ofInputStream()`
+| A file, byte array, or input stream.
+
+| `BodyPublishers.noBody()`
+| No body.
+
+| `BodyHandlers.ofString()`
+| A string. By default, it uses the encoding in the `Content-Type` header, or UTF-8 if there isn't one.
+
+| `BodyHandlers.ofFile()`
+| Saves the body to a file, and returns its `Path`. Check the status code, because the body could be an error message.
+
+| `BodyHandlers.ofByteArray()`
+| A byte array.
+
+| `BodyHandlers.ofLines()`, `ofInputStream()`
+| A stream of lines, or an input stream. These don't need to load the whole body into memory. You MUST close the stream, or read all of it.
+
+| `BodyHandlers.discarding()`
+| Ignores the body.
+|===
+
+There's no built-in support for JSON, so use a library such as Jackson. To
+encode form data or query parameters, use
+`URLEncoder.encode(value, StandardCharsets.UTF_8)`. It uses `+` for spaces.
+Don't use it for other parts of a URI, such as the path.
+
+== Timeouts and redirects
+
+By default, there are no timeouts. Always set them, so that your code doesn't
+wait forever.
+
+* `connectTimeout()` on the client limits the time to create a new connection.
+  If the time runs out, it throws an `HttpConnectTimeoutException`.
+
+* `timeout()` on the request limits the time to receive the response headers. In
+  Java 21, it doesn't normally include the time to receive the body. If the time
+  runs out, it throws an `HttpTimeoutException`.
+
+By default, redirects aren't followed. `Redirect.NORMAL` follows them, except
+from HTTPS to HTTP. `Redirect.ALWAYS` follows all of them, so avoid using it.
+
+The client doesn't retry failed requests for you in most cases. If you retry
+requests yourself, make sure that it's safe to send the same request twice.
+Also, limit the number of attempts, and wait for longer each time.
+
+== Asynchronous requests
+
+`sendAsync()` returns a
+xref:../concurrency/completable-future.adoc[CompletableFuture], and doesn't wait
+for the response. Unlike other methods of `CompletableFuture`, canceling the
+future that `sendAsync()` returns directly tries to cancel the request (16).
+
+[source,java]
+----
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.concurrent.CompletableFuture;
+
+class Api {
+  private final HttpClient client = HttpClient.newHttpClient();
+
+  CompletableFuture<String> fetch(URI uri) {
+    HttpRequest request = HttpRequest.newBuilder(uri).build();
+    return client
+      .sendAsync(request, HttpResponse.BodyHandlers.ofString())
+      .thenApply(HttpResponse::body);
+  }
+}
+----
+
+== URIs
+
+Create addresses using `URI`. The `URL` constructors are deprecated since Java
+20, because they don't check the address properly. If you need a `URL`, use
+`URI.create(text).toURL()`.
+
+`URI.create()` throws an `IllegalArgumentException` if the text isn't valid. For
+text from users, use `new URI(text)`. It throws a `URISyntaxException`, which is
+a checked exception, so you have to handle it.
+
+If a user can choose the address, check that it's one that you want to allow.
+Otherwise, an attacker could use your server to send requests to internal
+services. This is called *server-side request forgery (SSRF)*. Redirects need to
+be checked, too.
+
+`HttpURLConnection` is an older API. Use `HttpClient` for new code.

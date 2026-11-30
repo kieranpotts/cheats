@@ -8,7 +8,7 @@ executed by a *Java Virtual Machine (JVM)* on the host machine.
 JVMs can run bytecode in different ways. HotSpot, the JVM in OpenJDK, starts by
 interpreting the bytecode. As the program runs, its *just-in-time (JIT)*
 compilers compile frequently used code to native machine code, which runs
-faster.
+faster. See <<jit,JIT compilation>>.
 
 == Java Virtual Machine (JVM)
 
@@ -67,3 +67,277 @@ with `jlink` contains a JVM and only the modules it needs.
 │  └────────────────────────────────────────┘  │
 └──────────────────────────────────────────────┘
 ----
+
+[#jit]
+== JIT compilation
+
+HotSpot looks for frequently used methods and loops, known as *hot* code, and
+compiles them while the program is running. By default, it uses *tiered
+compilation*, with two compilers.
+
+* *C1* compiles code quickly, with fewer optimizations. The compiled code can
+  also collect information about how the program runs.
+
+* *C2* takes longer, but uses that information to create faster code for the
+  hottest parts of the program.
+
+C2 makes assumptions based on what has happened so far, such as which class an
+object usually has. If an assumption turns out to be wrong, HotSpot goes back to
+interpreting that code, and might compile it again later. This is called
+*deoptimization*.
+
+One of the most useful optimizations is *inlining*, which replaces a call to a
+method with the method's code. Another is *escape analysis*. If an object is
+used only within the compiled code, HotSpot might not need to create it on the
+heap.
+
+Programs are often slower when they start, because the code hasn't been compiled
+yet. This is called *warm-up*. It also makes it hard to measure the performance
+of small pieces of code. The JIT compiler might even remove code if its result
+isn't used. Use the Java Microbenchmark Harness (JMH) instead of timing the code
+yourself.
+
+[source,sh]
+----
+# Shows which methods are compiled.
+java -XX:+PrintCompilation <ClassName>
+
+# Creates an archive of the program's loaded classes when it exits (13).
+java -XX:ArchiveClassesAtExit=app.jsa -cp app.jar <ClassName>
+
+# Uses the archive to start the program faster.
+java -XX:SharedArchiveFile=app.jsa -cp app.jar <ClassName>
+----
+
+The last two commands use *class data sharing (CDS)*. It makes classes faster to
+load, but in Java 21 it doesn't store JIT-compiled code.
+
+[#class-loading]
+== Class loading
+
+The JVM normally loads each class when it's first needed. There are three main
+steps.
+
+1. *Loading.* A class loader finds the bytecode, and the JVM creates the class
+   from it.
+
+2. *Linking.* The JVM checks that the bytecode is valid, and creates the static
+   fields with their default values. References to other classes, methods, and
+   fields can be found now or when they're first used.
+
+3. *Initialization.* The JVM runs the static initializers. See
+   xref:../oop/initialization.adoc[Initialization].
+
+There are three built-in class loaders.
+
+* The *bootstrap* class loader loads the most important JDK classes, such as
+  those in `java.base`. In Java code, it's usually represented by null.
+
+* The *platform* class loader (9) loads some of the other JDK modules, such as
+  `java.sql`.
+
+* The *application* class loader, also known as the *system* class loader, loads
+  classes from the classpath and module path. It also loads some of the JDK's
+  tools.
+
+A class loader usually asks its parent to load a class before it tries to load
+the class itself. This is called *delegation*. It helps to stop other code from
+replacing the JDK's classes. The built-in class loaders also use modules to
+decide which loader to use.
+
+Frameworks and servers can create their own class loaders, eg. to load plugins.
+The same class file loaded by two class loaders creates two different classes.
+Casting an object from one to the other throws a `ClassCastException`, even
+though the classes have the same name.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(String.class.getClassLoader()); // null
+
+    ClassLoader loader = Demo.class.getClassLoader();
+    System.out.println(loader.getName()); // "app"
+    System.out.println(loader.getParent().getName()); // "platform"
+    System.out.println(loader.getParent().getParent()); // null
+  }
+}
+----
+
+[source,sh]
+----
+# Shows each class that's loaded, and where it's loaded from.
+java -Xlog:class+load <ClassName>
+----
+
+[#memory]
+== Memory
+
+The JVM divides its memory into several areas. The following are the main ones
+in HotSpot.
+
+[cols="1,3"]
+|===
+| Area | Contents
+
+| Heap
+| Objects and arrays. It's shared by all threads, and managed by the garbage collector.
+
+| Stacks
+| Each thread has its own stack. Each method call adds a *frame*, which contains its local variables. The frame is removed when the method ends. Local variables contain primitives or references. The objects themselves are normally on the heap.
+
+| Metaspace
+| Information about classes. It isn't part of the heap. By default, there's no limit on its size, apart from the memory available.
+
+| Code cache
+| Code that has been compiled by the JIT compilers.
+|===
+
+The stack of a platform thread is in native memory. While a virtual thread is
+unmounted, its stack is stored on the heap.
+
+The program also uses other native memory, eg. for the garbage collector and
+direct buffers. So, the total is always higher than the size of the heap. This
+is important if you set a memory limit for a container.
+
+If a stack is too deep, usually because of endless recursion, Java throws a
+`StackOverflowError`. If there isn't enough memory, it usually throws an
+`OutOfMemoryError`. The message says what the problem was, eg. "Java heap space"
+or "Metaspace".
+
+[cols="1,3"]
+|===
+| Option | Use
+
+| `-Xms512m`
+| Sets the starting size of the heap.
+
+| `-Xmx2g`
+| Sets the maximum size of the heap. The default is usually 25% of the available memory. In a Linux container, this is based on the container's memory limit if there is one.
+
+| `-XX:MaxRAMPercentage=75`
+| Sets the maximum size of the heap, as a percentage of the available memory. It has no effect if you also use `-Xmx`.
+
+| `-Xss1m`
+| Sets the stack size of new platform threads.
+
+| `-XX:+HeapDumpOnOutOfMemoryError`
+| Saves the contents of the heap to a file if the JVM runs out of heap memory or metaspace. The file can contain sensitive data, such as passwords.
+|===
+
+[#garbage-collection]
+== Garbage collection
+
+The *garbage collector (GC)* frees the memory of objects that can no longer be
+reached. An object is reachable if there's a chain of references to it from a
+*GC root*, such as a local variable in an active method, or a static field of a
+loaded class. Two objects that only refer to each other can be collected.
+
+Most objects are needed for only a short time. *Generational* collectors use
+this to reduce their work. They put most new objects in the *young generation*,
+and collect them often. Objects that are still reachable after several
+collections are moved to the *old generation*, which is collected less often.
+
+Some work needs to pause all the program's threads. This is called a
+*stop-the-world* pause. Collectors have to balance the length of the pauses, the
+*throughput*, and the amount of memory used. Throughput is the proportion of
+time that isn't spent on garbage collection.
+
+[cols="1,2,3"]
+|===
+| Collector | Option | Use
+
+| Serial
+| `-XX:+UseSerialGC`
+| Uses a single thread for collections. It suits small heaps and single processors. In Java 21, it's the default if the JVM finds fewer than two processors or less than about 2 GB of memory.
+
+| Parallel
+| `-XX:+UseParallelGC`
+| Uses several threads during pauses. It suits programs where throughput is more important than short pauses, such as batch jobs.
+
+| G1
+| `-XX:+UseG1GC`
+| Balances throughput and pause times. It's the default in other cases (9). Use `-XX:MaxGCPauseMillis` to set a target for pause times. The default is 200 ms, but this isn't guaranteed.
+
+| ZGC
+| `-XX:+UseZGC` (15)
+| Does almost all its work while the program is running. Pauses are usually less than 1 ms, even for very large heaps. It can use more memory and processor time.
+
+| Shenandoah
+| `-XX:+UseShenandoahGC` (15)
+| Also has short pauses. It isn't available in all JDKs. For example, Oracle's JDK doesn't include it.
+|===
+
+Generational ZGC (21) usually needs less memory and processor time than the
+original version, which doesn't use generations. In Java 21, you need to enable
+it.
+
+[source,sh]
+----
+# Java 21 and 22.
+java -XX:+UseZGC -XX:+ZGenerational <ClassName>
+----
+
+[NOTE]
+====
+In Java 23, ZGC became generational by default. Java 24 removed the original
+version, so only `-XX:+UseZGC` is needed. Java 25 ignores `-XX:+ZGenerational`,
+and shows a warning.
+====
+
+Start with the default collector and change only the heap size, if necessary.
+Measure the results before you change anything else. The following commands help
+you to understand how memory is used.
+
+[source,sh]
+----
+# Logs each collection. Use "-Xlog:gc*" for more detail.
+java -Xlog:gc <ClassName>
+
+# Shows which classes use the most heap memory. This causes a full collection.
+jcmd <pid> GC.class_histogram
+
+# Saves the reachable objects to a file, after a full collection. This pauses
+# the program. The file can contain sensitive data, such as passwords.
+jcmd <pid> GC.heap_dump /path/to/heap.hprof
+----
+
+`System.gc()` asks the JVM to run the garbage collector, but there's no
+guarantee that it will. Avoid using it.
+
+=== Memory leaks
+
+A *memory leak* is when objects that aren't needed are still reachable, so they
+can't be collected. The following are common causes.
+
+* Static collections and caches that never remove anything
+* Listeners and callbacks that are never unregistered
+* Values in `ThreadLocal` variables that are never removed, particularly in
+  thread pools
+* Inner class objects that keep their outer object reachable
+
+The garbage collector only manages memory. To close resources such as files and
+network connections, use xref:../errors/try-finally.adoc[try-with-resources].
+Don't use `finalize()`. There's no guarantee of when it will be called, or
+whether it will be called at all. Finalization is deprecated for removal since
+Java 18. As a backup, in case the caller forgets to close a resource, a class
+can use a `Cleaner` (9).
+
+=== Reference types
+
+A normal reference is called a *strong* reference. The `java.lang.ref` package
+has other types, which don't keep an object reachable in the same way.
+
+* *`SoftReference`.* The object can be collected if memory is low. All soft
+  references to objects that are only softly reachable are cleared before Java
+  throws an `OutOfMemoryError`. For caches, it's usually better to set a maximum
+  size.
+
+* *`WeakReference`.* This doesn't stop the object from being collected. A
+  `WeakHashMap` uses weak references for its keys, but not its values. If a
+  value has a strong reference to its own key, the entry can't be removed
+  automatically.
+
+* *`PhantomReference`.* This is used to clean up after an object can no longer
+  be reached. You can't use it to get the object. A `Cleaner` uses phantom
+  references, and is easier to use.

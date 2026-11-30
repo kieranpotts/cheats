@@ -1,0 +1,239 @@
+= Java: CompletableFuture
+
+A `CompletableFuture` (8) is a `Future` that you can use to build a series of
+asynchronous steps. Each step runs when the previous one finishes, so you don't
+need to wait for each result yourself. Each method that adds a step returns a
+new `CompletableFuture`.
+
+If you use virtual threads, simple blocking code is often easier to read and
+debug. See xref:./virtual-threads.adoc[Virtual threads].
+
+== Starting a task
+
+* `supplyAsync()` runs a task that returns a value.
+
+* `runAsync()` runs a task that doesn't return a value.
+
+* `completedFuture()` creates a future that already has a result.
+  `failedFuture()` (9) creates one that has failed.
+
+* `new CompletableFuture<>()` creates a future that isn't complete. Complete it
+  yourself, using `complete()` or `completeExceptionally()`. This is useful for
+  converting code that uses callbacks. Only the first call has any effect.
+
+By default, the `Async` methods normally use the common pool, which is shared by
+the whole program. If a task might wait, eg. for a network response, pass in
+your own xref:./executors.adoc[executor] as the last argument. The common pool
+uses daemon threads, so the program can exit before its tasks have finished.
+
+== Adding steps
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `thenApply(function)`
+| Converts the result.
+
+| `thenAccept(consumer)`
+| Uses the result, but doesn't return a value.
+
+| `thenRun(runnable)`
+| Runs some code, without using the result.
+
+| `thenCompose(function)`
+| Starts another asynchronous task, using the result. The function returns a `CompletableFuture`. This is like `flatMap()` for streams.
+
+| `thenCombine(other, function)`
+| Combines the results of two futures.
+
+| `CompletableFuture.allOf(futures)`
+| Creates a future that completes when all of the given futures have completed. If any of them fail, it also fails. It doesn't return the results, so get them from the original futures.
+
+| `CompletableFuture.anyOf(futures)`
+| Creates a future that completes when the first of the given futures completes, with the same result or exception. Its result is an `Object`.
+|===
+
+[source,java]
+----
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+class Demo {
+  static CompletableFuture<Integer> findPrice(String item, ExecutorService e) {
+    return CompletableFuture.supplyAsync(() -> item.length() * 10, e);
+  }
+
+  public static void main(String[] args) {
+    try (ExecutorService executor =
+        Executors.newVirtualThreadPerTaskExecutor()) {
+      String message = CompletableFuture
+        .supplyAsync(() -> "book", executor)
+        .thenCompose(item -> findPrice(item, executor))
+        .thenApply(price -> "Price: " + price)
+        .join();
+      System.out.println(message); // "Price: 40"
+
+      /* These two tasks can run at the same time. */
+      CompletableFuture<Integer> pen = findPrice("pen", executor);
+      CompletableFuture<Integer> bag = findPrice("backpack", executor);
+      System.out.println(pen.thenCombine(bag, Integer::sum).join()); // 110
+
+      /* Wait for all of them, then collect the results. */
+      List<CompletableFuture<Integer>> futures = List.of(pen, bag);
+      List<Integer> prices = CompletableFuture
+        .allOf(futures.toArray(CompletableFuture[]::new))
+        .thenApply(v -> futures.stream().map(CompletableFuture::join).toList())
+        .join();
+      System.out.println(prices); // [30, 80]
+    }
+  }
+}
+----
+
+Most methods that add a step have three versions. For example, `thenApply()` has
+the following versions.
+
+* `thenApply(function)` runs the function either in the thread that completes
+  the previous step, or in the thread that calls a method on the future, eg. the
+  one that adds the step. So, the function SHOULD be quick, and SHOULD NOT wait
+  for anything.
+
+* `thenApplyAsync(function)` uses the default executor, which is normally the
+  common pool. This is the case even if the previous step used a different
+  executor.
+
+* `thenApplyAsync(function, executor)` uses the given executor.
+
+== Getting the result
+
+* `join()` waits for the result. If the future fails, it throws a
+  `CompletionException`, which is unchecked. The wait can't be interrupted.
+
+* `get()` does the same, but throws an `ExecutionException`, which is checked.
+  The wait can be interrupted, and can have a timeout.
+
+* `getNow(value)` returns the given value if the future hasn't completed yet. It
+  doesn't wait.
+
+Use `getCause()` to get the original exception. If the future was canceled, all
+three methods throw a `CancellationException`.
+
+[#errors]
+== Handling errors
+
+If a step fails, the steps that depend on it are skipped, until one that handles
+errors.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `exceptionally(function)`
+| If there's an exception, uses it to create a result.
+
+| `exceptionallyCompose(function)` (12)
+| The same, but the function returns another future.
+
+| `handle(function)`
+| Uses the result and the exception to create a new result. It's called whether or not there was an exception. If there wasn't, the exception is null.
+
+| `whenComplete(consumer)`
+| Runs some code with the result and the exception, eg. for logging. It doesn't change the result or handle the exception.
+|===
+
+The exception is often wrapped in a `CompletionException`. This usually happens
+if it was thrown by a function in this step or an earlier one, or by a task
+started using `supplyAsync()` or `runAsync()`. But it isn't wrapped if you call
+`exceptionally()` directly on a future that was failed using
+`completeExceptionally()`. So, check for both.
+
+[source,java]
+----
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+class Demo {
+  static Throwable unwrap(Throwable e) {
+    return e instanceof CompletionException && e.getCause() != null
+      ? e.getCause()
+      : e;
+  }
+
+  static CompletableFuture<Integer> parse(String text) {
+    return CompletableFuture.supplyAsync(() -> Integer.parseInt(text));
+  }
+
+  public static void main(String[] args) {
+    int result = parse("abc")
+      .thenApply(n -> n * 2) // This step is skipped.
+      .exceptionally(e -> {
+        System.out.println(unwrap(e).getClass().getSimpleName());
+        // "NumberFormatException"
+        return -1;
+      })
+      .join();
+    System.out.println(result); // -1
+
+    String message = parse("42")
+      .handle((n, e) -> e == null ? "Result: " + n : "Failed")
+      .join();
+    System.out.println(message); // "Result: 42"
+
+    try {
+      parse("abc").join();
+    } catch (CompletionException e) {
+      System.out.println(e.getCause() instanceof NumberFormatException); // true
+    }
+  }
+}
+----
+
+If nothing handles the exception, and nothing gets the result, the error isn't
+reported. Always handle errors at the end of a series of steps.
+
+== Timeouts and canceling
+
+* `orTimeout()` (9) makes the future fail with a `TimeoutException` if it
+  doesn't complete in time.
+
+* `completeOnTimeout()` (9) uses a default value instead.
+
+* `cancel()` makes the future fail with a `CancellationException`. Its boolean
+  argument has no effect.
+
+None of these methods stop the task itself. It keeps running, but its result is
+ignored. If you need to interrupt a task, use a `Future` from an
+xref:./executors.adoc#futures[executor].
+
+[source,java]
+----
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+class Demo {
+  public static void main(String[] args) {
+    /* These futures are never completed by anything else. */
+    CompletableFuture<String> a = new CompletableFuture<>();
+    CompletableFuture<String> b = new CompletableFuture<>();
+
+    String result =
+      a.completeOnTimeout("default", 10, TimeUnit.MILLISECONDS).join();
+    System.out.println(result); // "default"
+
+    try {
+      b.orTimeout(10, TimeUnit.MILLISECONDS).join();
+    } catch (CompletionException e) {
+      System.out.println(e.getCause() instanceof TimeoutException); // true
+    }
+  }
+}
+----
+
+Structured concurrency is a newer way to manage groups of related tasks. It's a
+preview feature in Java 21. See
+xref:../../preview/preview-features.adoc#structured-concurrency[Preview and newer features].

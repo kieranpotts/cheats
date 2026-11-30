@@ -1,0 +1,274 @@
+= Java: Regular expressions
+
+A *regular expression* (regex) describes a pattern to find in text. The main
+classes are in the `java.util.regex` package.
+
+* `Pattern` is a compiled regex. It's immutable and thread-safe, so you can
+  store it in a `static final` field and reuse it.
+
+* `Matcher` applies a pattern to some text. It isn't thread-safe.
+
+Some `String` methods also use a regex, including `matches()`, `replaceAll()`,
+and `split()`. These are convenient, but usually compile the regex each time. If
+you use the same regex often, use a `Pattern`.
+
+In Java code, backslashes in strings need to be escaped. For example, the regex
+`\d+` is written as `"\\d+"`. Text blocks need this, too. If the regex isn't
+valid, Java throws a `PatternSyntaxException`.
+
+== Matching text
+
+[cols="1,3"]
+|===
+| Method | Use
+
+| `matches()`
+| Checks whether all the text matches.
+
+| `find()`
+| Finds the next match anywhere in the text. Call it again to find the one after that.
+
+| `lookingAt()`
+| Checks whether the start of the text matches.
+
+| `results()` (9)
+| Returns a stream of all the remaining matches.
+|===
+
+[source,java]
+----
+import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+class Demo {
+  private static final Pattern NUMBER = Pattern.compile("\\d+");
+
+  public static void main(String[] args) {
+    String text = "10 apples and 25 pears";
+
+    System.out.println(NUMBER.matcher(text).matches()); // false
+    System.out.println(NUMBER.matcher("10").matches()); // true
+    System.out.println("10".matches("\\d+")); // true
+
+    Matcher matcher = NUMBER.matcher(text);
+    while (matcher.find()) {
+      System.out.println(matcher.group() + " at index " + matcher.start());
+      // "10 at index 0", then "25 at index 14"
+    }
+
+    List<String> numbers =
+      NUMBER.matcher(text).results().map(MatchResult::group).toList();
+    System.out.println(numbers); // [10, 25]
+
+    /* `asPredicate()` (8) uses `find()`. `asMatchPredicate()` (11) uses
+    `matches()`. */
+    List<String> words = List.of("a1", "2", "b");
+    System.out.println(words.stream().filter(NUMBER.asPredicate()).toList());
+    // [a1, 2]
+    System.out.println(words.stream().filter(NUMBER.asMatchPredicate()).toList());
+    // [2]
+  }
+}
+----
+
+Call `matches()`, `find()`, or `lookingAt()` before you get the details of a
+match. If the last attempt didn't find a match, methods such as `group()` and
+`start()` throw an `IllegalStateException`.
+
+== Common syntax
+
+[cols="1,3"]
+|===
+| Syntax | Matches
+
+| `.`
+| Any character, except line breaks by default
+
+| `\d`, `\w`, `\s`
+| A digit, a word character (a letter, digit, or underscore), or whitespace. By default, only ASCII characters are included. Use `\D`, `\W`, and `\S` for the opposite.
+
+| `[abc]`, `[^abc]`, `[a-z]`
+| One of the characters, any other character, or a character in a range
+
+| `^`, `$`
+| The start or end of the text. By default, `$` also matches just before a line break at the end.
+
+| `\b`
+| A word boundary
+
+| `x?`, `x*`, `x+`
+| Zero or one, zero or more, or one or more
+
+| `x{2}`, `x{2,}`, `x{2,4}`
+| Exactly 2, at least 2, or from 2 to 4
+
+| `x*?`
+| As few as possible (*reluctant*). By default, quantifiers match as many as possible (*greedy*).
+
+| `x*+`
+| As many as possible, without trying fewer if the rest of the pattern doesn't match (*possessive*)
+
+| `x\|y`
+| Either `x` or `y`
+
+| `(x)`, `(?:x)`, `(?<name>x)`
+| A capturing group, a non-capturing group, or a named group
+
+| `x(?=y)`, `x(?!y)`
+| `x` only if it's followed by `y`, or only if it isn't. `y` isn't part of the match.
+
+| `\p{L}`, `\p{Lu}`, `\p{IsGreek}`
+| A Unicode letter, an uppercase letter, or a Greek character
+
+| `\R`, `\X`
+| Any line break (8), or a character as seen by a user, which can contain several code points (9)
+|===
+
+Use `Pattern.quote()` to match text exactly, without treating any characters as
+regex syntax. Use this for any text that comes from a user.
+
+== Groups
+
+Use groups to get parts of a match. Groups are numbered from 1, in the order of
+their opening parentheses. Group 0 is the whole match. Named groups also have a
+number. If a group wasn't part of the match, `group()` returns null.
+
+[source,java]
+----
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+class Demo {
+  private static final Pattern DATE =
+    Pattern.compile("(?<year>\\d{4})-(?<month>\\d{2})(-(?<day>\\d{2}))?");
+
+  public static void main(String[] args) {
+    Matcher matcher = DATE.matcher("2026-11");
+
+    if (matcher.matches()) {
+      System.out.println(matcher.group()); // "2026-11"
+      System.out.println(matcher.group(1)); // "2026"
+      System.out.println(matcher.group("month")); // "11"
+      System.out.println(matcher.group("day")); // null
+    }
+  }
+}
+----
+
+To match the same text as an earlier group, use its number or name, eg. `\1` or
+`\k<name>`.
+
+== Replacing and splitting text
+
+`replaceAll()` and `replaceFirst()` can insert groups into the new text, using
+`$1` or `${name}`. For more complex changes, pass a function (9).
+
+In the new text, `$` and `\` have special meanings. This is also true if it's
+returned by a function. If it could contain either of these characters, use
+`Matcher.quoteReplacement()`. If you don't need a regex, use `String.replace()`,
+which replaces the exact text.
+
+[source,java]
+----
+import java.util.Arrays;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println("2026-11-30".replaceAll("(\\d+)-(\\d+)-(\\d+)", "$3/$2/$1"));
+    // "30/11/2026"
+
+    Pattern word = Pattern.compile("\\w+");
+    System.out.println(
+      word.matcher("red blue").replaceAll(match -> match.group().length() + "")
+    ); // "3 4"
+
+    System.out.println(
+      "PRICE".replaceAll("PRICE", Matcher.quoteReplacement("$10"))
+    ); // "$10"
+    System.out.println("a.b.c".replace(".", "-")); // "a-b-c"
+
+    System.out.println(Arrays.toString("a, b;c".split("[,;]\\s*"))); // [a, b, c]
+
+    /* Keep the delimiters. (21) A limit of 0 means no limit. */
+    System.out.println(Arrays.toString("a,b;c".splitWithDelimiters("[,;]", 0)));
+    // [a, ,, b, ;, c]
+  }
+}
+----
+
+== Flags
+
+Pass flags to `Pattern.compile()`, and use `|` to combine them. You can also put
+them in the regex, eg. `(?i)`.
+
+[cols="2,1,3"]
+|===
+| Flag | In the regex | Use
+
+| `CASE_INSENSITIVE`
+| `(?i)`
+| Ignores case, but only for ASCII letters. Add `UNICODE_CASE` for other letters.
+
+| `MULTILINE`
+| `(?m)`
+| Makes `^` and `$` also match at the start and end of each line.
+
+| `DOTALL`
+| `(?s)`
+| Makes `.` also match line breaks.
+
+| `COMMENTS`
+| `(?x)`
+| Ignores whitespace in the regex, and comments that start with `#`.
+
+| `UNICODE_CHARACTER_CLASS` (7)
+| `(?U)`
+| Makes `\d`, `\w`, and similar syntax use Unicode instead of ASCII.
+|===
+
+[source,java]
+----
+import java.util.regex.Pattern;
+
+class Demo {
+  public static void main(String[] args) {
+    Pattern pattern = Pattern.compile(
+      "^error", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE
+    );
+    System.out.println(pattern.matcher("OK\nERROR\nError").results().count()); // 2
+
+    System.out.println("é".matches("\\w")); // false
+    System.out.println("é".matches("(?U)\\w")); // true
+    System.out.println("é".matches("\\p{L}")); // true
+  }
+}
+----
+
+== Performance
+
+When part of a match fails, Java goes back and tries other ways to match the
+text. This is called *backtracking*. Some patterns, such as `(a+)+b`, can have a
+huge number of possible ways to match. An attacker could use this to make your
+program very slow. This is called a *regular expression denial of service
+(ReDoS)* attack.
+
+Follow these rules.
+
+* Avoid nested quantifiers, such as `(a+)+`, and repeated alternatives that can
+  match the same text, such as `(a|a)*`.
+
+* Use possessive quantifiers where possible, such as `a++`.
+
+* Limit the length of untrusted text before you match it.
+
+* Don't use regular expressions from untrusted sources.
+
+Java's regex engine has no built-in timeout. Some patterns, such as repeated
+groups, can also cause a `StackOverflowError` if the text is long.
+
+Regular expressions aren't suitable for parsing nested formats such as HTML and
+JSON. Use a parser instead.

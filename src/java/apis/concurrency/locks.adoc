@@ -1,0 +1,291 @@
+= Java: Locks
+
+The `java.util.concurrent.locks` package (5) contains locks with more features
+than `synchronized`. They have the same effect on the visibility of changes. See
+xref:./memory-model.adoc[Java Memory Model].
+
+Use `synchronized` if it does what you need. It's simpler, and the lock is
+always released automatically. Use a `Lock` if you need one of the following
+features.
+
+* Try to acquire the lock without waiting, or with a timeout.
+
+* Allow a thread to be interrupted while it's waiting for the lock.
+
+* Acquire the lock in one method, and release it in another.
+
+* Use more than one condition with the same lock.
+
+* Allow several threads to read data at the same time.
+
+* Avoid xref:./virtual-threads.adoc#pinning[pinning] virtual threads in Java 21.
+
+== ReentrantLock
+
+Always release the lock in a `finally` block. Call `lock()` directly before
+`try`, not inside it. Otherwise, if `lock()` fails, `unlock()` is still called
+and throws an `IllegalMonitorStateException`.
+
+Like `synchronized`, a `ReentrantLock` can be acquired more than once by the
+same thread. It MUST be released the same number of times.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `lock()`
+| Waits for the lock. The wait can't be interrupted.
+
+| `lockInterruptibly()`
+| Waits for the lock. If the thread is interrupted, it throws an `InterruptedException`.
+
+| `tryLock()`
+| Acquires the lock if it's available. Returns whether it was acquired, without waiting.
+
+| `tryLock(time, unit)`
+| The same, but waits for up to the given time. It can also be interrupted.
+
+| `unlock()`
+| Releases the lock. If the current thread doesn't hold it, this throws an `IllegalMonitorStateException`.
+|===
+
+[source,java]
+----
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+
+class Counter {
+  private final Lock lock = new ReentrantLock();
+  private int count = 0;
+
+  void increment() {
+    lock.lock();
+    try {
+      count++;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  boolean tryIncrement() throws InterruptedException {
+    if (!lock.tryLock(1, TimeUnit.SECONDS)) {
+      return false;
+    }
+    try {
+      count++;
+      return true;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  int getCount() {
+    lock.lock();
+    try {
+      return count;
+    } finally {
+      lock.unlock();
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Counter counter = new Counter();
+    counter.increment();
+    System.out.println(counter.tryIncrement()); // true
+    System.out.println(counter.getCount()); // 2
+  }
+}
+----
+
+By default, locks aren't *fair*, so a thread can acquire the lock before others
+that have been waiting longer. `new ReentrantLock(true)` usually gives the lock
+to the thread that has been waiting the longest. This helps to prevent
+starvation, but it's slower. `tryLock()` without a timeout ignores fairness.
+
+[#conditions]
+== Conditions
+
+A `Condition` is like `wait()` and `notify()`, but for a `Lock`. Call
+`newCondition()` on the lock to create one. The methods are `await()`,
+`signal()`, and `signalAll()`. A thread MUST hold the lock to call them. Don't
+confuse `await()` with `wait()`, which every object has.
+
+A lock can have several conditions. Each one has its own set of waiting threads,
+so you can wake up only those that are waiting for a particular reason. Always
+call `await()` in a loop that checks the condition. See
+xref:./synchronization.adoc#wait-notify[wait() and notify()].
+
+[source,java]
+----
+import java.util.ArrayDeque;
+import java.util.Queue;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+
+class Buffer {
+  private static final int CAPACITY = 2;
+
+  private final Queue<Integer> queue = new ArrayDeque<>();
+  private final Lock lock = new ReentrantLock();
+  private final Condition notFull = lock.newCondition();
+  private final Condition notEmpty = lock.newCondition();
+
+  void put(int value) throws InterruptedException {
+    lock.lock();
+    try {
+      while (queue.size() == CAPACITY) {
+        notFull.await();
+      }
+      queue.add(value);
+      notEmpty.signal();
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  int take() throws InterruptedException {
+    lock.lock();
+    try {
+      while (queue.isEmpty()) {
+        notEmpty.await();
+      }
+      int value = queue.remove();
+      notFull.signal();
+      return value;
+    } finally {
+      lock.unlock();
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Buffer buffer = new Buffer();
+    buffer.put(1);
+    buffer.put(2);
+    System.out.println(buffer.take() + buffer.take()); // 3
+  }
+}
+----
+
+In the previous example, `signal()` is safe. All the threads that wait for a
+condition are waiting for the same reason, and each signal allows only one of
+them to continue.
+
+== Read-write locks
+
+A `ReentrantReadWriteLock` has two locks. Any number of threads can hold the
+*read lock* at the same time, as long as no other thread holds the *write lock*.
+Only one thread can hold the write lock. This can be faster if the data is read
+much more often than it's changed, and each read takes some time. Otherwise, a
+`ReentrantLock` is often faster.
+
+A thread that holds the write lock can also acquire the read lock. The opposite
+isn't possible. If a thread that holds only the read lock tries to acquire the
+write lock with `lock()`, it waits forever. Release the read lock first. Then,
+after acquiring the write lock, check the data again in case it has changed.
+
+[source,java]
+----
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+class Settings {
+  private final ReadWriteLock lock = new ReentrantReadWriteLock();
+  private final Map<String, String> values = new HashMap<>();
+
+  String get(String key) {
+    lock.readLock().lock();
+    try {
+      return values.get(key);
+    } finally {
+      lock.readLock().unlock();
+    }
+  }
+
+  void set(String key, String value) {
+    lock.writeLock().lock();
+    try {
+      values.put(key, value);
+    } finally {
+      lock.writeLock().unlock();
+    }
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Settings settings = new Settings();
+    settings.set("theme", "dark");
+    System.out.println(settings.get("theme")); // "dark"
+  }
+}
+----
+
+For a simple map like this, `ConcurrentHashMap` is usually a better choice.
+
+== StampedLock
+
+`StampedLock` (8) also has read and write locks, but it adds *optimistic reads*.
+An optimistic read doesn't acquire a lock. You read the data, then check whether
+another thread has acquired the write lock since you started. If so, the data
+might not be consistent, so you need to read it again, usually with a read lock.
+
+Copy the fields to local variables, and don't use those values until
+`validate()` has returned `true`.
+
+[source,java]
+----
+import java.util.concurrent.locks.StampedLock;
+
+class Point {
+  private final StampedLock lock = new StampedLock();
+  private double x;
+  private double y;
+
+  void move(double dx, double dy) {
+    long stamp = lock.writeLock();
+    try {
+      x += dx;
+      y += dy;
+    } finally {
+      lock.unlockWrite(stamp);
+    }
+  }
+
+  double distanceFromOrigin() {
+    long stamp = lock.tryOptimisticRead();
+    double currentX = x;
+    double currentY = y;
+
+    if (!lock.validate(stamp)) {
+      stamp = lock.readLock();
+      try {
+        currentX = x;
+        currentY = y;
+      } finally {
+        lock.unlockRead(stamp);
+      }
+    }
+    return Math.hypot(currentX, currentY);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Point point = new Point();
+    point.move(3, 4);
+    System.out.println(point.distanceFromOrigin()); // 5.0
+  }
+}
+----
+
+A `StampedLock` isn't reentrant. If a thread tries to acquire the write lock
+twice, it waits forever. It also doesn't support conditions. It's easy to use
+incorrectly, so use it only if you have measured that it's faster.

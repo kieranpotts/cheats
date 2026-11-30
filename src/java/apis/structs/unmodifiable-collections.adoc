@@ -1,0 +1,160 @@
+= Java: Unmodifiable collections
+
+An *unmodifiable* collection can't be changed. Methods such as `add()`,
+`remove()`, and `put()` throw an `UnsupportedOperationException`. Sharing one is
+safer, because other code can't change it.
+
+This applies only to the collection, not to its elements. If the elements are
+mutable, they can still be changed. If all the elements are immutable too, an
+unmodifiable collection that isn't a view is also immutable, and so is safe to
+share between threads.
+
+== Creating collections
+
+`List.of()`, `Set.of()`, and `Map.of()` (9) create unmodifiable collections.
+`Map.of()` accepts up to 10 pairs of keys and values. If you have more, use
+`Map.ofEntries()` (9).
+
+[source,java]
+----
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> names = List.of("Alice", "Bob");
+    Set<Integer> numbers = Set.of(1, 2, 3);
+    Map<String, Integer> ages = Map.of("Alice", 30, "Bob", 25);
+    Map<String, Integer> sameAges = Map.ofEntries(
+      Map.entry("Alice", 30),
+      Map.entry("Bob", 25)
+    );
+
+    System.out.println(names.get(0)); // "Alice"
+    System.out.println(numbers.contains(2)); // true
+    System.out.println(ages.equals(sameAges)); // true
+
+    try {
+      names.add("Charlie");
+    } catch (UnsupportedOperationException e) {
+      System.out.println("Can't be changed");
+    }
+
+    try {
+      Set.of(1, 1);
+    } catch (IllegalArgumentException e) {
+      System.out.println(e.getMessage()); // "duplicate element: 1"
+    }
+
+    try {
+      names.contains(null);
+    } catch (NullPointerException e) {
+      System.out.println("Null isn't allowed");
+    }
+  }
+}
+----
+
+These collections follow these rules.
+
+* They can't contain null. This includes the keys and values of maps. Methods
+  that look for an element or key, such as `contains()` and `containsKey()`,
+  also throw a `NullPointerException` if you pass null.
+
+* `Set.of()` and `Map.of()` throw an `IllegalArgumentException` if there are
+  duplicate elements or keys.
+
+* The order of sets and maps isn't specified. It can be different each time that
+  the program runs. Lists keep their order.
+
+* Don't compare them using `==`, or use them as locks. Java can reuse the same
+  object, or create a new one.
+
+To create a collection that can be changed, pass the result to a constructor,
+eg. `new ArrayList<>(List.of(1, 2))`.
+
+== Copies and views
+
+There are two ways to make an unmodifiable version of an existing collection.
+
+* *Copies.* `List.copyOf()`, `Set.copyOf()`, and `Map.copyOf()` (10) aren't
+  affected by later changes to the original collection. They follow the same
+  rules as `List.of()`, except that `Set.copyOf()` ignores duplicates. If the
+  original is already an unmodifiable collection of the same kind, such as one
+  made by `List.of()`, these methods usually return it without copying it.
+
+* *Views.* Methods such as `Collections.unmodifiableList()` return a view of the
+  original collection. You can't change the collection through the view, but
+  changes to the original also appear in the view. Views can contain null if the
+  original can. They keep the order of the original.
+
+Both are *shallow*, so the elements themselves aren't copied.
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<String> original = new ArrayList<>(List.of("Alice"));
+    List<String> copy = List.copyOf(original);
+    List<String> view = Collections.unmodifiableList(original);
+
+    original.add("Bob");
+    System.out.println(copy); // [Alice]
+    System.out.println(view); // [Alice, Bob]
+
+    /* There's no need to copy a list that's already unmodifiable. */
+    System.out.println(List.copyOf(copy) == copy); // true
+
+    /* Shallow, so mutable elements can still be changed. */
+    List<StringBuilder> builders = List.of(new StringBuilder("Hello"));
+    builders.get(0).append(", world");
+    System.out.println(builders); // [Hello, world]
+  }
+}
+----
+
+Use a copy to store a collection that was passed to a constructor. Otherwise,
+the caller could still change it. This is called a *defensive copy*. If you
+return a collection from a class's private field, return an unmodifiable copy or
+view of it.
+
+`Set.copyOf()` and `Map.copyOf()` don't keep the order of the original. If the
+order matters, copy the original, then make a view of the copy, eg.
+`Collections.unmodifiableMap(new LinkedHashMap<>(original))`.
+
+== Comparison
+
+[cols="3,1,1,2"]
+|===
+| Method | Add or remove | Replace | Allows null
+
+| `+new ArrayList<>(...)+`
+| Yes
+| Yes
+| Yes
+
+| `Arrays.asList()`
+| No
+| Yes
+| Yes
+
+| `List.of()`, `List.copyOf()`
+| No
+| No
+| No
+
+| `Collections.unmodifiableList()`
+| No
+| No
+| Yes, if the original does
+
+| `stream.toList()` (16)
+| No
+| No
+| Yes
+|===

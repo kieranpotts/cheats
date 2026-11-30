@@ -1,280 +1,177 @@
 = Java: Threads
 
 Modern operating systems support *multi-tasking*, which means that multiple
-processes (each running a discrete program) can run concurrently. In practice,
-multi-tasking is implemented by the operating system switching between processes
-so quickly that it appears as if they are running simultaneously. This is known
-as time-sharing or time-slicing.
+processes (each running a discrete program) can make progress during the same
+period. If there are more tasks than processor cores, the operating system
+switches between them so quickly that they appear to run simultaneously. This is
+known as time-sharing or time-slicing.
 
-NOTE: Multi-tasking is different from *multi-processing*, which means that
-multiple processes can run on multiple processors. Multi-core CPUs, which have
-multiple processing units on a single chip, enable multi-processing on a single
-device.
+[NOTE]
+====
+*Multi-processing* means that tasks can run on multiple processors or processor
+cores at the same time. A multi-core CPU has multiple processing units on a
+single chip.
+====
 
-Each process can have multiple threads. A thread is the smallest unit of
-execution within a process. Threads withing a process share the same memory
-space and resources, but each thread has its own call stack and local variables.
+Each process can have multiple threads. A thread is a sequence of code that can
+be scheduled to run. Threads within a process share the same memory space and
+resources, but each thread has its own call stack and local variables.
 
-Threads are a lightweight way to achieve parallelism within a process. Threads
-can be used by a single program to perform multiple tasks simultaneously, such
-as downloading files while displaying a progress bar, or processing data while
-updating a user interface.
+Java supports *multi-threading*, so a program can do several things at once. For
+example, it can download files while displaying a progress bar, or process data
+while updating a user interface.
 
-Java supports *multi-threading*, which means that a Java program can have
-multiple threads running concurrently.
+Java has two kinds of thread.
 
-To design a class to execute in a separate thread, it's a simple matter of
-extending the `Thread` class.
+* *Platform threads* are the traditional kind. Each one uses an operating system
+  thread while it runs, so they're relatively expensive.
+
+* *xref:./virtual-threads.adoc[Virtual threads]* (21) are managed by Java. They
+  use few resources, so a program can have a large number of them.
+
+You usually don't need to create platform threads yourself. Use an
+xref:./executors.adoc[executor] to run tasks.
+
+== Creating threads
+
+Pass a `Runnable` to a `Thread`. It contains the code that the thread runs.
+`Runnable` is a functional interface, so you can use a lambda expression or a
+method reference. You can also implement it in a named or anonymous class.
+
+`start()` creates the new thread, which then calls `run()`. Don't call `run()`
+yourself, because it would run in the current thread. A thread can be started
+only once. After that, `start()` throws an `IllegalThreadStateException`.
+
+`join()` waits for a thread to finish. With a timeout, it waits for up to that
+length of time.
 
 [source,java]
 ----
-class A extends Thread {
+class Greeter implements Runnable {
+  @Override
   public void run() {
-      // …
+    System.out.println("Hello from " + Thread.currentThread().getName());
+  }
+}
+
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Thread a = new Thread(new Greeter(), "thread-a");
+    a.start();
+    a.join(); // Waits for the thread to finish.
+    // "Hello from thread-a"
+
+    Thread b = new Thread(() -> System.out.println("Hello from a lambda"));
+    b.start();
+    b.join();
+
+    /* This runs in the main thread, so it's usually a mistake. */
+    new Thread(new Greeter()).run(); // "Hello from main"
+
+    /* Using a builder. (21) */
+    Thread c = Thread.ofPlatform().name("thread-c").start(new Greeter());
+    c.join(); // "Hello from thread-c"
   }
 }
 ----
 
-However, this is NOT the recommended way to create a thread in Java. The
-RECOMMENDED way is to implement the `Runnable` interface. This is because Java
-does not support multiple inheritance, and so if you extend the `Thread` class,
-you cannot extend any other class.
+You can also extend `Thread` and override `run()`, but this is NOT RECOMMENDED.
+Java doesn't support multiple inheritance of classes, so your class wouldn't be
+able to extend anything else. It also ties the task to one way of running it. A
+`Runnable` can be used with any kind of thread or executor.
 
-The built-in `Thread` class also implements the `Runnable` interface. So, when
-you extend the `Thread` class, you're actually implementing the `Runnable`
-interface, anyway.
+If threads run at the same time, the order of their output isn't predictable. If
+they share data that can change, you need to coordinate them. See
+xref:./synchronization.adoc[Synchronization].
 
-[source,java]
-----
-class A implements Runnable {
-  public void run() {
-    for(int i=1;i<50;i++) {
-        System.out.println("hi");
+== Sleeping
 
-      /*
-      The `sleep()` method is used to pause the execution of the current
-      thread for a specified period of time. This gives the scheduler
-      a chance to run other threads. It's included here only to
-      demonstrate the interleaving of the two threads in the output.
-      */
+`Thread.sleep()` pauses the current thread for at least the given time, unless
+it's interrupted. You can pass in a number of milliseconds or a `Duration` (19).
+The thread keeps any locks that it holds. Don't use `sleep()` to wait for
+another thread to do something, because you can't be sure how long it will take.
+Use `join()` or a xref:./synchronizers.adoc[synchronizer].
 
-      try {
-        Thread.sleep(10);
-      } catch(InterruptedException e) {
-        e.printStackTrace();
-      }
-    }
-  }
-}
+`sleep()` and `join()` throw an `InterruptedException` if the thread is
+interrupted. See xref:./interruption.adoc[Interruption].
 
-class B implements Runnable {
-  public void run() {
-    for(int i=1;i<50;i++) {
-      System.out.println("hello");
+== Daemon threads
 
-      try {
-        Thread.sleep(10);
-      } catch(InterruptedException e) {
-        e.printStackTrace();
-      }
-    }
-  }
-}
-----
+The JVM normally exits when all the *non-daemon* threads have finished. It
+doesn't wait for *daemon* threads. They're stopped suddenly, and their `finally`
+blocks might not run. So, don't use them for work that needs to be completed,
+such as saving data.
 
-To use a class that extends the `Thread` class, do this:
+A new platform thread is a daemon only if the thread that created it is, but you
+can change this by calling `setDaemon()` before you start it. Virtual threads
+are always daemon threads.
 
 [source,java]
 ----
-Thread a = new A();
-Thread b = new B();
-----
-
-If the classes implement the `Runnable` interface, the code would be:
-
-[source,java]
-----
-Runnable a = new A();
-Runnable b = new B();
-----
-
-Threadable classes can also be implemented using anonymous classes
-
-
-[source,java]
-----
-Runnable runnable = new Runnable() {
-  public void run() {
-    for(int i=1;i<50;i++) {
-      System.out.println("hello");
-
-      try {
-        Thread.sleep(10);
-      } catch(InterruptedException e) {
-        e.printStackTrace();
-      }
-    }
-  }
-};
-----
-
-`Runnable` is also a functional interface, so you can alternatively use a lambda
-expression to implement it.
-
-[source,java]
-----
-Runnable runnable = () -> {
-  for(int i=1;i<50;i++) {
-    System.out.println("hello");
-    try {
-      Thread.sleep(10);
-    } catch(InterruptedException e) {
-      e.printStackTrace();
-    }
-  }
-};
-----
-
-You can signal to the operating system the priority order of threads. This is
-done by setting the priority of a thread using the `setPriority()` method. The
-priority of a thread is a suggestion to the operating system's scheduler about
-how the thread should be scheduled relative to other threads. However, it does
-not guarantee that threads with the highest priorities will always run ahead of
-other threads.
-
-[source,java]
-----
-Thread ta = new Thread(a);
-Thread tb = new Thread(b);
-
-System.out.println(ta.getPriority()); // 5
-System.out.println(tb.getPriority()); // 5
-
-ta.setPriority(10);
-tb.setPriority(Thread.MIN_PRIORITY); // or use built-in constants
-
-System.out.println(ta.getPriority()); // 10
-System.out.println(tb.getPriority()); // 1
-----
-
-To start a thread, we call the `start()` method. Internally, `start()` calls the
-`run()` method of the `Runnable` interface.
-
-[source,java]
-----
-ta.start();
-tb.start();
-----
-
-== Race conditions
-
-Be wary of doing mutations on the same data in multiple threads. If two threads
-try to modify the same data at the same time, they can interfere with each
-other, leading to unpredictable results.
-
-This is known as a *race condition*.
-
-To prevent race conditions, do one of the following:
-
-* Work only with immutable data.
-* Make methods thread-safe.
-
-A thread-safe method works correctly when multiple threads call it at the same
-time. This doesn't have to mean that only one thread can run it at a time. For
-example, a method that uses only immutable data is thread-safe without any
-locking. Mutual exclusion, which lets only one thread run a section of code at a
-time, is one way to achieve thread safety.
-
-In Java, you can use the `synchronized` keyword to "synchronize" a method or
-block of code. A thread must acquire an object's lock, known as its *monitor*,
-before it can run the code. Only one thread can hold the same monitor at a time.
-A synchronized instance method uses the monitor of the object it is called on.
-So, if Thread A is running `increment()` on an object, Thread B must wait before
-it can run `increment()`, or any other synchronized instance method, on the same
-object.
-
-This prevents race conditions only if all the code that accesses the shared data
-uses the same monitor, or is otherwise coordinated. In the following program,
-the main thread can safely read the count without synchronization, because it
-first waits for the other threads to finish.
-
-Consider the following program:
-
-[source,java]
-----
-class Counter {
-  private int count = 0;
-
-  public synchronized void increment() {
-    count++;
-  }
-
-  public int getCount() {
-    return count;
-  }
-}
-
-public class TheadDemo {
+class Demo {
   public static void main(String[] args) {
-
-    Counter counter = new Counter();
-
-    Thread t1 = new Thread(() -> {
-      for (int i = 0; i < 1000; i++) {
-        counter.increment();
+    Thread thread = new Thread(() -> {
+      while (true) {
+        try {
+          Thread.sleep(1000);
+        } catch (InterruptedException e) {
+          return;
+        }
       }
     });
 
-    Thread t2 = new Thread(() -> {
-      for (int i = 0; i < 1000; i++) {
-        counter.increment();
-      }
-    });
-
-    t1.start();
-    t2.start();
-
-    try {
-      t1.join();
-      t2.join();
-    } catch (InterruptedException e) {
-      e.printStackTrace();
-    }
-
-    // Expected output: 2000
-    System.out.println(counter.getCount());
-
+    /* Without this, the program would never exit. */
+    thread.setDaemon(true);
+    thread.start();
+    System.out.println(thread.isDaemon()); // true
   }
 }
 ----
 
-This is thread-safe.
+== Priorities
 
-The `count++` operation is actually three operations rolled into one:
+A platform thread's priority is from 1 (`Thread.MIN_PRIORITY`) to 10
+(`Thread.MAX_PRIORITY`). By default, it's the same as the priority of the thread
+that created it. This is normally 5. Use `setPriority()` to change it. The
+priority is only a suggestion to the scheduler, and its effect depends on the
+operating system. Don't rely on it to control the order in which threads run.
+Virtual threads always have a priority of 5.
 
-* Read the value.
-* Add one.
-* Write the new value back to the `count` variable.
+== Uncaught exceptions
 
-Therefore, if two threads tried to increment the count at the same time, they
-could override each other's changes, resulting in the final count being less
-than expected (2000, in this case).
+An uncaught exception ends its thread, but not other threads. You can't catch it
+in the thread that called `start()`. By default, Java prints a stack trace. To
+handle it differently, set an `UncaughtExceptionHandler` for one thread, or use
+`Thread.setDefaultUncaughtExceptionHandler()` to set one for all threads that
+don't have their own.
 
-So, adding the `synchronized` keyword to the signature of the method that
-executes `count++` prevents two threads from running this method concurrently,
-ensuring that only one thread can increment the count at a time.
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) throws InterruptedException {
+    Thread thread = new Thread(() -> {
+      throw new IllegalStateException("Oops");
+    });
+    thread.setUncaughtExceptionHandler(
+      (t, e) -> System.out.println("Failed: " + e.getMessage())
+    );
+    thread.start();
+    thread.join(); // "Failed: Oops"
 
-Another thing that we need to do is to wait for the two threads to finish their
-work and then have them rejoin the main thread before we print the final count.
-This is done using the `join()` method on both threads. If we did not do this,
-the threads would continue to run in parallel after the
-`System.out.println(counter.getCount())` statement is executed, meaning the
-final count would be any number up to 2000.
+    System.out.println("The main thread is still running");
+  }
+}
+----
 
+With an executor, exceptions are often stored in a `Future` instead. See
+xref:./executors.adoc#futures[Futures].
+
+[#thread-states]
 == Thread states
 
 The `getState()` method returns a thread's current state, which is one of the
-values of the `Thread.State` enum:
+values of the `Thread.State` enum. Use it only for monitoring and debugging, not
+to coordinate threads.
 
 * `NEW`: The thread has been created but has not yet started.
 * `RUNNABLE`: The thread is running in the JVM, or is ready to run but waiting
@@ -298,23 +195,20 @@ thread's state stays as `RUNNABLE`.
 
 The `sleep()` method transitions the current thread to `TIMED_WAITING`. When the
 sleep time has elapsed, the thread becomes `RUNNABLE` again, but it might not
-run immediately. It keeps any monitors it holds while it sleeps.
+run immediately.
 
 The `wait()` method transitions the current thread to `WAITING`, or to
-`TIMED_WAITING` if it is called with a timeout. The thread must hold the
-object's monitor to call `wait()`, which then releases that monitor. When
-another thread calls `notify()` or `notifyAll()` on the same object, a notified
-thread can't continue immediately. It must first reacquire the monitor, and it
-is `BLOCKED` while another thread holds it. Always call `wait()` in a loop that
-checks the condition being waited for, because a thread can also wake up without
-being notified.
+`TIMED_WAITING` if it is called with a timeout. Once it has been notified, the
+thread must reacquire the monitor, and it is `BLOCKED` while another thread
+holds it. See xref:./synchronization.adoc#wait-notify[wait() and notify()].
 
-The `run()` method contains the code that the thread will execute. When the
-`run()` method finishes, whether normally or because of an uncaught exception,
-the thread transitions to `TERMINATED`.
+When the `run()` method finishes, whether normally or because of an uncaught
+exception, the thread transitions to `TERMINATED`.
+
+== Stopping threads
 
 Don't use `stop()` to stop a thread. It was unsafe because it could leave shared
 data in an inconsistent state. It is deprecated for removal, and since Java 20
 it always throws an `UnsupportedOperationException`. Instead, ask the thread to
 stop, eg. by calling `interrupt()`. The thread's code must respond to the
-request by returning from `run()`.
+request by returning from `run()`. See xref:./interruption.adoc[Interruption].

@@ -35,6 +35,8 @@ System.out.println(name.length()); // 6
 System.out.println(name.charAt(0)); // 'K'
 ----
 
+For more of them, see <<methods,Common methods>>.
+
 In the following example, `n1` and `n2` exist on the stack, but they both point
 to the same `String` object that is stored in the heap memory. Java keeps a pool
 of unique strings, known as the string pool. String literals, and other constant
@@ -98,3 +100,207 @@ System.out.println(str); // "sttoP nareiK"
 `StringBuilder` works the same way as `StringBuffer`. The only difference
 between the two is that `StringBuffer` is thread-safe, whereas `StringBuilder`
 is not.
+
+So, `StringBuilder` is usually the best choice. It's faster, and strings are
+rarely built by more than one thread. Both classes have a `repeat()` method
+(21), which appends a character or string a given number of times.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    StringBuilder sb = new StringBuilder("Title\n");
+    sb.repeat('=', 5).append("\n").repeat("ab", 2);
+    System.out.println(sb);
+    // Title
+    // =====
+    // abab
+  }
+}
+----
+
+[#methods]
+== Common methods
+
+Strings are immutable, so methods such as `replace()` return a new string. They
+don't change the original. Make sure that you use the result.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `isEmpty()` (6), `isBlank()` (11)
+| Checks whether the length is 0, or whether there's nothing except whitespace.
+
+| `strip()`, `stripLeading()`, `stripTrailing()` (11)
+| Removes whitespace from both ends, the start, or the end.
+
+| `contains()`, `startsWith()`, `endsWith()`
+| Checks whether the string contains some text, or starts or ends with it.
+
+| `indexOf()`, `lastIndexOf()`
+| Finds the index of some text. If it isn't found, the result is -1.
+
+| `substring()`
+| Returns part of the string. The start index is included, but the end index isn't.
+
+| `replace()`
+| Replaces all occurrences of some text.
+
+| `replaceAll()`, `replaceFirst()`
+| Replaces text that matches a regular expression.
+
+| `split()`
+| Uses a regular expression to split the string into an array. By default, empty strings at the end are removed. To keep them, pass -1 as the second argument.
+
+| `String.join()` (8)
+| Joins strings together, with a delimiter between them.
+
+| `lines()` (11)
+| Returns a stream of the lines, without their line breaks.
+
+| `repeat()` (11)
+| Repeats the string a given number of times.
+
+| `toUpperCase()`, `toLowerCase()`
+| Converts the string to uppercase or lowercase.
+
+| `equalsIgnoreCase()`, `compareTo()`, `compareToIgnoreCase()`
+| Compares two strings. `compareTo()` uses the numeric values of the characters, so "Z" comes before "a". For the correct order in a human language, use a `Collator`.
+
+| `formatted()` (15), `String.format()`
+| Inserts values into a string. See xref:../../apis/text/formatting.adoc[Formatting text].
+
+| `indent()`, `transform()` (12)
+| Changes the indentation of each line, or passes the string to a function.
+
+| `chars()`, `codePoints()` (9)
+| Returns a stream of `char` values or code points. See <<code-points,Code points>>.
+|===
+
+[source,java]
+----
+import java.util.Arrays;
+import java.util.Locale;
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println("  ".isEmpty()); // false
+    System.out.println("  ".isBlank()); // true
+    System.out.println("[" + "  Hello ".strip() + "]"); // "[Hello]"
+
+    System.out.println("Hello".contains("ell")); // true
+    System.out.println("Hello".indexOf("l")); // 2
+    System.out.println("Hello".substring(1, 3)); // "el"
+    System.out.println("Hello".replace('l', 'L')); // "HeLLo"
+
+    System.out.println(String.join(", ", "a", "b")); // "a, b"
+    System.out.println("ab".repeat(3)); // "ababab"
+    System.out.println("one\ntwo\n".lines().toList()); // [one, two]
+
+    /* `split()` uses a regular expression, so some characters need to be
+    escaped. */
+    System.out.println(Arrays.toString("a.b".split("."))); // []
+    System.out.println(Arrays.toString("a.b".split("\\."))); // [a, b]
+
+    System.out.println("a,,".split(",").length); // 1
+    System.out.println("a,,".split(",", -1).length); // 3
+
+    System.out.println("Z".compareTo("a") < 0); // true
+    System.out.println("TITLE".toLowerCase(Locale.ROOT)); // "title"
+  }
+}
+----
+
+`trim()` is older than `strip()`. It removes spaces and all characters with a
+lower numeric value, so it doesn't recognize all Unicode whitespace. `strip()`
+and `isBlank()` use `Character.isWhitespace()`, which doesn't include
+non-breaking spaces.
+
+By default, `toUpperCase()` and `toLowerCase()` use the rules of the default
+locale. For example, in Turkish, the lowercase of "I" is "ı", without a dot. For
+text that isn't shown to users, such as keys and file extensions, pass in
+`Locale.ROOT`.
+
+To use regular expressions for other tasks, see
+xref:../../apis/text/regex.adoc[Regular expressions]. To convert strings to and
+from bytes, see
+xref:../../apis/io/character-encodings.adoc[Character encodings].
+
+[#code-points]
+== Code points
+
+In Unicode, each character has a number, called a *code point*. A `char` is a
+UTF-16 *code unit*. Some code points, including most emoji, need two code units,
+called a *surrogate pair*.
+
+Methods such as `length()`, `charAt()`, and `substring()` use code units. So,
+they can split a surrogate pair. To work with code points, use the following
+methods.
+
+* `codePoints()` (9) returns an `IntStream` of the code points.
+
+* `codePointAt()` returns the code point at an index. The index still counts
+  code units.
+
+* `codePointCount()` counts the code points between two indexes.
+
+* `Character.toString(int)` (11) converts a code point to a string.
+
+* `Character.isEmoji()` (21) checks whether a code point is an emoji. Some other
+  characters also count, including the digits 0 to 9.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    String text = "Hi \uD83D\uDE00"; // "Hi 😀"
+
+    System.out.println(text.length()); // 5
+    System.out.println(text.codePointCount(0, text.length())); // 4
+    System.out.println(Character.isSurrogate(text.charAt(3))); // true
+    System.out.println(Integer.toHexString(text.codePointAt(3))); // 1f600
+    System.out.println(Character.toString(0x1F600).equals("\uD83D\uDE00")); // true
+    System.out.println(Character.isEmoji(0x1F600)); // true
+
+    text.codePoints()
+      .mapToObj(Character::getName)
+      .forEach(System.out::println);
+    // LATIN CAPITAL LETTER H
+    // LATIN SMALL LETTER I
+    // SPACE
+    // GRINNING FACE
+
+    /* `reverse()` keeps surrogate pairs together. */
+    String reversed = new StringBuilder(text).reverse().toString();
+    System.out.println(reversed.codePointAt(0) == 0x1F600); // true
+  }
+}
+----
+
+What a user sees as a single character can be made up of several code points.
+For example, "é" can be a single code point, or an "e" followed by an accent.
+Many flags and emoji also combine several code points.
+
+Two strings can look the same but not be equal. To compare them, first convert
+them both to the same form, using `java.text.Normalizer`. To split text into the
+characters that a user sees, use the `\X` regular expression (9) or a
+`BreakIterator`. Since Java 20, `BreakIterator` keeps combined emoji together.
+
+[source,java]
+----
+import java.text.Normalizer;
+
+class Demo {
+  public static void main(String[] args) {
+    String a = "\u00E9"; // "é" as one code point
+    String b = "e\u0301"; // "e" followed by an accent
+    System.out.println(a.equals(b)); // false
+
+    String normalized = Normalizer.normalize(b, Normalizer.Form.NFC);
+    System.out.println(a.equals(normalized)); // true
+
+    System.out.println(b.split("\\b{g}").length); // 1
+  }
+}
+----

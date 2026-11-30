@@ -1,0 +1,102 @@
+= Java: Math
+
+The `Math` class has static methods for common calculations. It's in the
+`java.lang` package, so you don't need to import it.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `abs()`, `min()`, `max()`
+| Returns the absolute value, or the smaller or larger of two values.
+
+| `clamp(value, min, max)` (21)
+| Returns the nearest value that's within the given range.
+
+| `pow()`, `sqrt()`, `cbrt()`, `hypot()`
+| Calculates powers and roots. `hypot(a, b)` is the square root of `a² + b²`. They return a `double`.
+
+| `floor()`, `ceil()`
+| Rounds down or up to a whole number. They return a `double`.
+
+| `round()`
+| Rounds to the nearest whole number. Halves are rounded up, so -2.5 becomes -2. For a `double`, it returns a `long`. For a `float`, it returns an `int`.
+
+| `rint()`
+| Rounds to the nearest whole number, as a `double`. Halves are rounded to the nearest even number.
+
+| `floorDiv()`, `floorMod()` (8), `ceilDiv()` (18)
+| Divides integers and rounds down or up, instead of toward zero. `floorMod()` returns the remainder for `floorDiv()`. See xref:../../language/operators/arithmetic.adoc[Arithmetic operators].
+
+| `addExact()`, `multiplyExact()`, `toIntExact()` (8)
+| Throws an `ArithmeticException` if the result overflows. There are similar methods for other operations, such as `subtractExact()`.
+
+| `sin()`, `cos()`, `tan()`, `toRadians()`
+| Calculates trigonometric functions. Angles are in radians.
+
+| `log()`, `log10()`, `exp()`
+| Calculates natural and base 10 logarithms, and powers of `Math.E`.
+
+| `random()`
+| Returns a random `double` from 0.0 (inclusive) to 1.0 (exclusive). See xref:./random-numbers.adoc[Random numbers].
+|===
+
+The constants are `Math.PI`, `Math.E`, and `Math.TAU` (19), which is twice pi.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(Math.max(3, 7)); // 7
+    System.out.println(Math.clamp(150, 0, 100)); // 100
+    System.out.println(Math.pow(2, 10)); // 1024.0
+    System.out.println(Math.hypot(3, 4)); // 5.0
+
+    System.out.println(Math.floor(-2.5)); // -3.0
+    System.out.println(Math.ceil(-2.5)); // -2.0
+    System.out.println(Math.round(2.5)); // 3
+    System.out.println(Math.round(-2.5)); // -2
+    System.out.println(Math.rint(2.5)); // 2.0
+
+    System.out.println(-7 / 2); // -3
+    System.out.println(Math.floorDiv(-7, 2)); // -4
+    System.out.println(Math.ceilDiv(7, 2)); // 4
+
+    System.out.println(Math.toDegrees(Math.PI)); // 180.0
+    System.out.println(Math.sqrt(-1)); // NaN
+  }
+}
+----
+
+== Overflow
+
+Normal integer arithmetic overflows without an error. Use the `Exact` methods if
+this could happen. For larger numbers, use a `long` or
+xref:./big-numbers.adoc[BigInteger].
+
+`Math.abs()` can return a negative number. The smallest `int` and `long` values
+have no positive equivalent, so it returns the same value. Use `Math.absExact()`
+(15) to throw an exception instead. To convert a hash code to an array index,
+use `Math.floorMod(hash, length)`, not `Math.abs(hash) % length`.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int max = Integer.MAX_VALUE;
+    System.out.println(max + 1); // -2147483648
+
+    try {
+      Math.addExact(max, 1);
+    } catch (ArithmeticException e) {
+      System.out.println(e.getMessage()); // "integer overflow"
+    }
+
+    System.out.println(Math.abs(Integer.MIN_VALUE)); // -2147483648
+    System.out.println(Math.floorMod(Integer.MIN_VALUE, 10)); // 2
+  }
+}
+----
+
+Results of methods such as `sin()` and `pow()` can differ slightly between
+platforms. `StrictMath` has similar methods that always give the same results.

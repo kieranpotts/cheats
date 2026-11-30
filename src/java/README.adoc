@@ -109,25 +109,87 @@ This section covers the standard APIs that come with the JDK, such as those for
 collections, streams, concurrency, and input and output. They can be used
 without installing any third-party libraries.
 
-=== Data structures
+=== Collections
 
-* link:./apis/structs/maps.adoc[Maps]
 * link:./apis/structs/collection.adoc[Collection API]
+* link:./apis/structs/lists.adoc[Lists]
+* link:./apis/structs/sets.adoc[Sets]
+* link:./apis/structs/queues.adoc[Queues]
+* link:./apis/structs/maps.adoc[Maps]
+* link:./apis/structs/unmodifiable-collections.adoc[Unmodifiable collections]
+* link:./apis/structs/sequenced-collections.adoc[Sequenced collections] (21)
+* link:./apis/structs/sorting.adoc[Sorting]
+
+=== Functional APIs and streams
+
+* link:./apis/functional/function-interfaces.adoc[Built-in functional interfaces] (8)
+* link:./apis/functional/optional.adoc[Optional] (8)
 * link:./apis/structs/stream.adoc[Stream API] (8)
+* link:./apis/structs/collectors.adoc[Collectors] (8)
 
 === Concurrency
 
 * link:./apis/concurrency/threads.adoc[Threads]
+* link:./apis/concurrency/virtual-threads.adoc[Virtual threads] (21)
+* link:./apis/concurrency/executors.adoc[Executors] (5)
+* link:./apis/concurrency/completable-future.adoc[CompletableFuture] (8)
+* link:./apis/concurrency/interruption.adoc[Interruption]
+* link:./apis/concurrency/synchronization.adoc[Synchronization]
+* link:./apis/concurrency/memory-model.adoc[Java Memory Model]
+* link:./apis/concurrency/atomics.adoc[Atomic classes] (5)
+* link:./apis/concurrency/locks.adoc[Locks] (5)
+* link:./apis/concurrency/synchronizers.adoc[Synchronizers]
+* link:./apis/concurrency/thread-locals.adoc[ThreadLocal]
 
-=== User input and output
+=== Text
+
+* link:./apis/text/formatting.adoc[Formatting text]
+* link:./apis/text/regex.adoc[Regular expressions]
+
+=== Math and utilities
+
+* link:./apis/utilities/math.adoc[Math]
+* link:./apis/utilities/big-numbers.adoc[BigInteger and BigDecimal]
+* link:./apis/utilities/random-numbers.adoc[Random numbers]
+* link:./apis/utilities/objects.adoc[Objects class] (7)
+
+=== Dates and times
+
+* link:./apis/time/dates-times.adoc[Dates and times] (8)
+
+=== Input and output
 
 * link:./apis/io/console-input.adoc[Console input]
+* link:./apis/io/files.adoc[Files] (7)
+* link:./apis/io/character-encodings.adoc[Character encodings]
+* link:./apis/io/serialization.adoc[Serialization]
+
+=== Networking
+
+* link:./apis/net/http-client.adoc[HttpClient] (11)
+
+=== Reflection
+
+* link:./apis/reflection/reflection.adoc[Reflection]
+
+=== Logging
+
+* link:./apis/logging/system-logger.adoc[System.Logger] (9)
 
 == Tools
 
-This section will cover tools for building, packaging, and running Java
-applications. These include tools that come with the JDK, such as `jar` and
-`jlink`, and third-party build tools, such as Maven.
+This section covers tools for building, packaging, and running Java
+applications. It includes the tools that come with the JDK, such as `jar` and
+`jlink`. It will also cover third-party build tools, such as Maven.
+
+* link:./tools/jdk-tools.adoc[JDK tools]
+
+== Preview and newer features
+
+This section covers features that are in preview or incubating in Java 21, and
+what happened to them in later versions.
+
+* link:./preview/preview-features.adoc[Preview and newer features]
 
 == Frameworks and libraries
 

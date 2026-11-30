@@ -1,7 +1,8 @@
 = Java: Other keywords
 
-This page covers some of the less common keywords. For a list of all the
-keywords, see xref:./scope-names.adoc[Scope and names].
+This page covers some of the less common keywords.
+
+`synchronized`, `final`, `instanceof`, `this`, and `super` are covered elsewhere.
 
 == assert
 
@@ -46,9 +47,8 @@ Follow these rules.
 * Don't use them to check the arguments of public methods. Those checks MUST
   always run, so throw an exception instead, eg. `IllegalArgumentException`.
 
-* Don't use conditions that have side effects, such as
-  `assert list.remove(item)`. The program would then behave differently when
-  assertions are disabled.
+* Don't use conditions that have side effects, such as `assert list.remove(item)`.
+  The program would then behave differently when assertions are disabled.
 
 * Don't catch `AssertionError`. Fix the bug instead.
 
@@ -104,7 +104,6 @@ Never use Java's built-in serialization to deserialize untrusted data. It can
 allow an attacker to run code on your system.
 ====
 
-[#volatile]
 == volatile
 
 When one thread writes to a `volatile` field, other threads that then read the
@@ -148,8 +147,7 @@ class Demo {
 Each read or write of a `volatile` field is atomic, including for `long` and
 `double`. But `count++` is a read followed by a write, so it isn't atomic. Two
 threads could read the same value, and one of the updates would be lost. Use a
-class such as `AtomicInteger`, or a lock. See
-xref:../../apis/concurrency/threads.adoc[Threads].
+class such as `AtomicInteger`, or a lock.
 
 `volatile` applies to the field, not to the object or array that it refers to.
 For example, the elements of a `volatile` array aren't volatile.
@@ -182,19 +180,9 @@ The Foreign Function and Memory API is a newer way to call native code, and it
 doesn't use `native` methods. It became final in Java 22, and is a preview
 feature in Java 21.
 
-[#strictfp]
 == strictfp
 
 `strictfp` made floating-point calculations give the same results on all
 platforms. Since Java 17, all floating-point calculations work this way, so
 `strictfp` has no effect. Don't use it in new code. By default, the compiler
 gives a warning if you do.
-
-== Keywords covered elsewhere
-
-* `synchronized`: see xref:../../apis/concurrency/threads.adoc[Threads]
-* `final`: see xref:../oop/final.adoc[Final]
-* `instanceof`: see
-  xref:../pattern-matching/instanceof.adoc[Pattern matching for instanceof]
-* `this`: see xref:../oop/methods.adoc#this[Methods]
-* `super`: see xref:../oop/super.adoc[super()]

@@ -1,0 +1,214 @@
+= Java: Sorting
+
+To sort objects, Java needs to know how to compare them. There are two ways to
+define this.
+
+* *`Comparable`.* The class implements this interface to define its own *natural
+  order*. Many built-in classes do this, including `String`, `LocalDate`, enums,
+  and the numeric wrapper classes.
+
+* *`Comparator`.* This is a separate object that compares two other objects. Use
+  it if you need a different order, or if you can't change the class.
+
+Both return a negative integer, zero, or a positive integer. This means that the
+first object is less than, equal to, or greater than the second.
+
+== Sorting collections
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+class Demo {
+  public static void main(String[] args) {
+    List<Integer> numbers = new ArrayList<>(List.of(51, 15, 80, 23));
+
+    /* Changes the list. */
+    Collections.sort(numbers);
+    System.out.println(numbers); // [15, 23, 51, 80]
+
+    /* Also changes the list. (8) Pass null to use the natural order. */
+    numbers.sort(Comparator.reverseOrder());
+    System.out.println(numbers); // [80, 51, 23, 15]
+
+    /* Creates a new list. `sorted()` can also take a comparator. */
+    System.out.println(numbers.stream().sorted().toList());
+    // [15, 23, 51, 80]
+    System.out.println(numbers); // [80, 51, 23, 15]
+  }
+}
+----
+
+These sorts are *stable*, so equal elements stay in the same order. For streams,
+this is guaranteed only if the stream is ordered, eg. if it comes from a list.
+
+To sort arrays, use `Arrays.sort()`. See
+xref:../../language/types/arrays.adoc[Arrays]. To keep elements sorted as you
+add them, use a xref:./sets.adoc[TreeSet] or a xref:./maps.adoc[TreeMap].
+
+== Comparable
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+record Version(int major, int minor) implements Comparable<Version> {
+  @Override
+  public int compareTo(Version other) {
+    int result = Integer.compare(major, other.major);
+    return result != 0 ? result : Integer.compare(minor, other.minor);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    List<Version> versions = new ArrayList<>(List.of(
+      new Version(2, 1), new Version(1, 5), new Version(2, 0)
+    ));
+
+    Collections.sort(versions);
+    System.out.println(versions.get(0)); // "Version[major=1, minor=5]"
+    System.out.println(Collections.max(versions));
+    // "Version[major=2, minor=1]"
+  }
+}
+----
+
+== Comparator
+
+`Comparator` is a functional interface, so you can use a lambda expression. But
+it's usually better to use its static and default methods (8). They're easier to
+read, and they help you to avoid mistakes.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `comparing()`
+| Compares the values returned by a function. You can also pass a comparator for those values.
+
+| `comparingInt()`, `comparingLong()`, `comparingDouble()`
+| The same, for primitive values. This avoids boxing.
+
+| `thenComparing()`
+| Compares something else if the first comparison gives 0. There are also versions for primitives, such as `thenComparingInt()`.
+
+| `reversed()`
+| Reverses the whole comparator, including any comparisons before it in the chain.
+
+| `naturalOrder()`, `reverseOrder()`
+| Uses the natural order, or its reverse.
+
+| `nullsFirst()`, `nullsLast()`
+| Puts null before or after all the other values. Any other values are compared using the given comparator.
+|===
+
+[source,java]
+----
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+class Demo {
+  record Student(String name, int age, String email) {}
+
+  static void print(List<Student> students) {
+    System.out.println(students.stream().map(Student::name).toList());
+  }
+
+  public static void main(String[] args) {
+    List<Student> students = new ArrayList<>(List.of(
+      new Student("Charlie", 19, "c@example.com"),
+      new Student("Alice", 21, null),
+      new Student("Bob", 19, "b@example.com")
+    ));
+
+    students.sort((a, b) -> Integer.compare(a.age(), b.age()));
+    print(students); // [Charlie, Bob, Alice]
+
+    /* Does the same thing. */
+    students.sort(Comparator.comparingInt(Student::age));
+
+    /* Sorts by age, then by name. */
+    students.sort(
+      Comparator.comparingInt(Student::age).thenComparing(Student::name)
+    );
+    print(students); // [Bob, Charlie, Alice]
+
+    /* Sorts by age, with the oldest first, then by name. */
+    students.sort(
+      Comparator.comparing(Student::age, Comparator.reverseOrder())
+        .thenComparing(Student::name)
+    );
+    print(students); // [Alice, Bob, Charlie]
+
+    /* Sorts by email address, with null last. */
+    students.sort(Comparator.comparing(
+      Student::email,
+      Comparator.nullsLast(Comparator.naturalOrder())
+    ));
+    print(students); // [Bob, Charlie, Alice]
+
+    /* Compile-time error: `s` is inferred to be an Object, because `reversed()`
+    is called on the result. Use a method reference or `(Student s)`. */
+    // students.sort(Comparator.comparing(s -> s.name()).reversed());
+
+    students.sort(Comparator.comparing((Student s) -> s.name()).reversed());
+    print(students); // [Charlie, Bob, Alice]
+  }
+}
+----
+
+`nullsFirst()` and `nullsLast()` only handle null values that are passed to
+them. In the previous example, the email address can be null, but the students
+can't.
+
+== Rules
+
+Comparisons MUST follow these rules. Otherwise, sorting might give the wrong
+result, or throw an `IllegalArgumentException` with the message "Comparison
+method violates its general contract!".
+
+* If you swap the objects, the sign of the result is reversed. So, if two
+  objects are equally ordered, the result MUST be 0. Don't use code such as
+  `a > b ? 1 : -1`, which never returns 0.
+
+* If `a` is greater than `b`, and `b` is greater than `c`, `a` is greater than
+  `c`.
+
+* If comparing `a` and `b` gives 0, comparing each of them with `c` gives
+  results with the same sign.
+
+Don't subtract numbers to compare them, eg. `a - b`. If the result is too large
+for an `int`, it overflows and has the wrong sign. Use methods such as
+`Integer.compare()` and `Double.compare()`.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int a = Integer.MAX_VALUE;
+    int b = -1;
+    System.out.println(a - b > 0); // false
+    System.out.println(Integer.compare(a, b) > 0); // true
+  }
+}
+----
+
+[#consistent-with-equals]
+== Consistency with equals
+
+An order is *consistent with equals* if comparing two objects gives 0 only when
+`equals()` is true. This is RECOMMENDED, but not required. For example,
+`BigDecimal` isn't consistent. `2.0` and `2.00` aren't equal, but comparing them
+gives 0.
+
+This matters if you use a sorted set or map. They use comparisons, not
+`equals()`, to find duplicates. If your comparator can give 0 for objects that
+aren't equal, add another comparison to separate them, such as
+`thenComparing(Student::id)`.
