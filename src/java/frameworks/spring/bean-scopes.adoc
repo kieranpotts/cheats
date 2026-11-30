@@ -1,0 +1,266 @@
+= Spring: Bean scopes and lifecycle
+
+A bean's *scope* decides how many instances the container creates, and how long
+they last.
+
+== Object creation
+
+By default, beans are singletons. An `ApplicationContext` creates all its
+singleton beans at startup, unless they're lazy. This happens even if nothing
+uses them. So, many configuration mistakes stop the application from starting,
+rather than causing errors later. Calling `getBean()` returns the existing
+instance.
+
+The container usually sets up each bean in the following order.
+
+1. It calls the constructor, and passes in any dependencies.
+
+2. It injects any other dependencies, using fields and setters.
+
+3. It calls any initialization methods, such as those with `@PostConstruct`.
+
+When the container is closed, it calls any destruction methods, such as those
+with `@PreDestroy`. It doesn't do this for prototype beans. Don't use injected
+fields in a constructor, because they haven't been set yet. Use a constructor
+parameter or a `@PostConstruct` method instead.
+
+`@PostConstruct` and `@PreDestroy` are in the `jakarta.annotation` package. They
+need the `jakarta.annotation-api` library, which is included in Spring Boot's
+starters.
+
+[source,java]
+----
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.stereotype.Component;
+
+@Component
+class Cache {
+  Cache() {
+    System.out.println("1. Constructor");
+  }
+
+  @PostConstruct
+  void load() {
+    System.out.println("2. Initialization");
+  }
+
+  @PreDestroy
+  void clear() {
+    System.out.println("5. Destruction");
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (var context = new AnnotationConfigApplicationContext(Cache.class)) {
+      System.out.println("3. Container ready");
+      context.getBean(Cache.class);
+      System.out.println("4. Got the bean");
+    }
+  }
+}
+----
+
+The example prints the lines in order, from 1 to 5. The examples on this page
+pass classes to the container directly, so they don't need component scanning.
+
+== Scopes
+
+[cols="1,3"]
+|===
+| Scope | Instances
+
+| `singleton`
+| One for each bean definition in each container. This is the default.
+
+| `prototype`
+| A new one each time that the bean is injected, or requested from the container.
+
+| `request`
+| One for each HTTP request.
+
+| `session`
+| One for each HTTP session.
+
+| `application`
+| One for each `ServletContext`, which usually means one for each web application.
+
+| `websocket`
+| One for each WebSocket session. It's for applications that use STOMP.
+|===
+
+The last four scopes are available only in web applications. You can also create
+your own scopes.
+
+Use `@Scope` to change the scope. The web scopes also have their own
+annotations: `@RequestScope`, `@SessionScope`, and `@ApplicationScope`.
+
+[source,java]
+----
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+@Component
+class Settings {}
+
+@Component
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE) // Or "prototype".
+class Report {}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      var context = new AnnotationConfigApplicationContext(
+        Settings.class, Report.class
+      )
+    ) {
+      Settings settings1 = context.getBean(Settings.class);
+      Settings settings2 = context.getBean(Settings.class);
+      System.out.println(settings1 == settings2); // true
+
+      Report report1 = context.getBean(Report.class);
+      Report report2 = context.getBean(Report.class);
+      System.out.println(report1 == report2); // false
+    }
+  }
+}
+----
+
+A Spring singleton isn't the same as the singleton design pattern. The pattern
+usually allows only one instance of a class for each class loader. In Spring,
+you can define more than one bean of the same class, and each one has its own
+instance.
+
+Singletons are often used by several threads at once, eg. to handle web
+requests. Spring doesn't make them thread-safe. Avoid storing data in their
+fields that changes, such as the current user. Use method parameters and local
+variables instead.
+
+The container doesn't keep track of prototype beans after it creates them. It
+calls their initialization methods, but not their destruction methods. If a
+prototype bean uses resources that need to be closed, your code MUST close them.
+
+== Shorter scopes inside singletons
+
+A singleton's dependencies are normally injected only once, when it's created.
+So, if you inject a prototype bean, the singleton keeps using the same instance.
+To get a new instance each time, inject an `ObjectProvider` and call
+`getObject()`.
+
+[source,java]
+----
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+@Component
+@Scope("prototype")
+class Task {}
+
+@Component
+class Worker {
+  private final Task task;
+  private final ObjectProvider<Task> tasks;
+
+  Worker(Task task, ObjectProvider<Task> tasks) {
+    this.task = task;
+    this.tasks = tasks;
+  }
+
+  Task getSameTask() {
+    return task;
+  }
+
+  Task getNewTask() {
+    return tasks.getObject();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      var context = new AnnotationConfigApplicationContext(
+        Task.class, Worker.class
+      )
+    ) {
+      Worker worker = context.getBean(Worker.class);
+      System.out.println(worker.getSameTask() == worker.getSameTask()); // true
+      System.out.println(worker.getNewTask() == worker.getNewTask()); // false
+    }
+  }
+}
+----
+
+Web scopes have a similar problem, because there might be no request or session
+when the singleton is created. `@RequestScope`, `@SessionScope`, and
+`@ApplicationScope` solve this using a *scoped proxy*. Spring injects the proxy,
+which passes each method call to the correct instance. If you use `@Scope` for a
+web scope instead, you need to set its `proxyMode`.
+
+== Lazy beans
+
+A lazy singleton bean is created when it's first needed, instead of at startup.
+Add `@Lazy` to the class, or to its `@Bean` method. Adding it to a
+`@Configuration` class makes all its `@Bean` methods lazy by default.
+
+[source,java]
+----
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Component;
+
+@Component
+class EagerBean {
+  EagerBean() {
+    System.out.println("Eager bean created");
+  }
+}
+
+@Component
+@Lazy
+class LazyBean {
+  LazyBean() {
+    System.out.println("Lazy bean created");
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      var context = new AnnotationConfigApplicationContext(
+        EagerBean.class, LazyBean.class
+      )
+    ) {
+      // "Eager bean created"
+      System.out.println("Container ready"); // "Container ready"
+      context.getBean(LazyBean.class); // "Lazy bean created"
+      context.getBean(LazyBean.class); // Uses the same instance.
+    }
+  }
+}
+----
+
+* If a bean that isn't lazy depends on a lazy singleton, the lazy bean is
+  normally created at startup too. To delay it, also add `@Lazy` to the
+  constructor parameter, field, or setter. Spring then injects a proxy, and gets
+  the real bean when you first use the proxy.
+
+* `@Lazy` on a prototype bean's class or `@Bean` method makes no difference.
+  Prototype beans are never created in advance. They're created only when
+  they're injected or requested.
+
+* In Spring Boot, you can set `spring.main.lazy-initialization=true` to make
+  beans lazy by default. Use `@Lazy(false)` for any that you still want to
+  create at startup.
+
+Lazy beans can make an application start faster. But some configuration mistakes
+won't be found until a bean is first used, and that first use can be slow. So,
+use them only where they solve a problem.
+
+For the XML versions of these settings, see
+link:./xml-configuration.adoc[XML configuration].

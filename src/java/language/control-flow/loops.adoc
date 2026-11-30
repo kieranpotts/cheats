@@ -1,5 +1,27 @@
 = Java: Loops
 
+Loops run the same code more than once. Without them, you would need to copy the
+code for each repetition. This wouldn't work if you don't know how many
+repetitions you need until the program runs, eg. when you process the lines of a
+file.
+
+[cols="1,2"]
+|===
+| Loop | When to use it
+
+| `for`
+| You know how many times to repeat the code, or you need a counter or an index.
+
+| Enhanced `for`
+| You need each element of an array or collection, but not its index.
+
+| `while`
+| You want to repeat the code while a condition is true. It's checked first, so the code might never run.
+
+| `do`-`while`
+| The same as `while`, but the code MUST run at least once. The condition is checked afterward.
+|===
+
 The following is an endless loop. Any code placed directly after it would be
 unreachable, which is a compile error.
 

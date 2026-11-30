@@ -74,7 +74,50 @@ a2.show(); // "Hello from the anonymous class"
 ----
 
 You can use anonymous inner classes to implement abstract classes and then
-immediately instantiate them. This is a common pattern.
+immediately instantiate them. This is a common pattern. It doesn't create an
+instance of the abstract class itself. It creates an instance of an unnamed
+subclass, which MUST implement all the abstract methods.
+
+Any arguments are passed to the superclass's constructor. Anonymous classes
+can't declare their own constructors.
+
+[source,java]
+----
+abstract class Shape {
+  private final String name;
+
+  Shape(String name) {
+    this.name = name;
+  }
+
+  abstract double getArea();
+
+  String describe() {
+    return name + ": " + getArea();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    /* Compile-time error: Shape is abstract. */
+    // Shape shape = new Shape("Square");
+
+    Shape square = new Shape("Square") {
+      @Override
+      double getArea() {
+        return 2.0 * 2.0;
+      }
+    };
+
+    System.out.println(square.describe()); // "Square: 4.0"
+  }
+}
+----
+
+Anonymous classes can implement interfaces in the same way. For a functional
+interface, a lambda expression is usually shorter. You can't use a lambda
+expression to implement an abstract class, even if it has only one abstract
+method.
 
 == Accessing the outer object
 

@@ -1,0 +1,413 @@
+= Spring: XML configuration
+
+XML is the original way to configure Spring beans. Spring still supports it, and
+it's common in older applications. For new applications, prefer annotations and
+Java configuration. They're shorter, and the compiler can check more of the
+code.
+
+XML keeps the configuration separate from your classes. So, you can use it for
+classes that you can't annotate. `@Bean` methods can do this too.
+
+The examples on this page use the following classes.
+
+[source,java]
+----
+package com.example;
+
+interface Computer {
+  String compile();
+}
+
+class Laptop implements Computer {
+  Laptop() {
+    System.out.println("Laptop created");
+  }
+
+  @Override
+  public String compile() {
+    return "Compiling on a laptop";
+  }
+}
+
+class Desktop implements Computer {
+  Desktop() {
+    System.out.println("Desktop created");
+  }
+
+  @Override
+  public String compile() {
+    return "Compiling on a desktop";
+  }
+}
+
+/* Uses setter injection. */
+class Developer {
+  private int age;
+  private Computer computer;
+
+  public int getAge() {
+    return age;
+  }
+
+  public void setAge(int age) {
+    this.age = age;
+  }
+
+  public Computer getComputer() {
+    return computer;
+  }
+
+  public void setComputer(Computer computer) {
+    this.computer = computer;
+  }
+}
+
+/* Uses constructor injection. */
+class Office {
+  private final String city;
+  private final Computer computer;
+
+  Office(String city, Computer computer) {
+    this.city = city;
+    this.computer = computer;
+  }
+
+  String describe() {
+    return city + ": " + computer.compile();
+  }
+}
+----
+
+== Defining beans
+
+Put the configuration file in `src/main/resources`. You can choose its name.
+Each `<bean>` element defines a bean. `id` is its name, and `class` is its
+class, including the package.
+
+.beans.xml
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.springframework.org/schema/beans
+      https://www.springframework.org/schema/beans/spring-beans.xsd">
+
+  <bean id="laptop" class="com.example.Laptop"/>
+
+  <bean id="developer" class="com.example.Developer">
+    <property name="age" value="30"/>
+    <property name="computer" ref="laptop"/>
+  </bean>
+
+</beans>
+----
+
+`ClassPathXmlApplicationContext` loads the file from the classpath, and creates
+the container. You can pass in more than one file. It's in the `spring-context`
+module.
+
+[source,java]
+----
+package com.example;
+
+import org.springframework.context.support.ClassPathXmlApplicationContext;
+
+class Demo {
+  public static void main(String[] args) {
+    try (var context = new ClassPathXmlApplicationContext("beans.xml")) {
+      // "Laptop created"
+      System.out.println("Container ready"); // "Container ready"
+
+      Developer developer = context.getBean("developer", Developer.class);
+      System.out.println(developer.getAge()); // 30
+      System.out.println(developer.getComputer().compile());
+      // "Compiling on a laptop"
+
+      /* The container returns the same instance each time. */
+      System.out.println(developer == context.getBean("developer")); // true
+    }
+  }
+}
+----
+
+The laptop is created before "Container ready" is printed. By default, the
+container creates all its singleton beans at startup, even if you never call
+`getBean()`. If a bean is defined in XML with no constructor arguments, and
+doesn't use autowiring, its class normally needs a no-argument constructor.
+
+The other XML examples on this page show only the `<bean>` elements. Put them
+inside `<beans>`.
+
+== Getting beans
+
+[cols="2,3"]
+|===
+| Method | Result
+
+| `getBean("laptop")`
+| The bean with that name. It returns an `Object`, so you usually need to cast it.
+
+| `getBean("laptop", Laptop.class)`
+| The bean with that name. If it has the wrong type, it throws a `BeanNotOfRequiredTypeException`.
+
+| `getBean(Laptop.class)`
+| The bean of that type. You can also use a superclass or an interface.
+
+| `getBeansOfType(Computer.class)`
+| A `Map` of all the beans of that type. The keys are their names.
+|===
+
+If there's no matching bean, the `getBean()` methods throw a
+`NoSuchBeanDefinitionException`. If you get a bean by its type, and Spring can't
+choose between several matches, it throws a `NoUniqueBeanDefinitionException`.
+To fix this, use the bean's name, or make one of the beans primary.
+
+== Setter injection
+
+Use `<property>` to call a setter after the object has been created. The name is
+based on the setter. So, `name="age"` calls `setAge()`, whatever the field is
+called. Without a matching setter, the container won't start.
+
+* Use `value` for simple values, such as numbers and strings. Spring converts
+  the text to the setter's type.
+
+* Use `ref` for other beans.
+
+[source,xml]
+----
+<bean id="laptop" class="com.example.Laptop"/>
+
+<bean id="developer" class="com.example.Developer">
+  <property name="age" value="30"/>
+  <property name="computer" ref="laptop"/>
+</bean>
+----
+
+== The ref attribute
+
+`ref` refers to another bean by its name. Spring creates that bean first, if
+necessary, and then injects it. The order of the beans in the file doesn't
+matter. If there's no bean with that name, and the bean that refers to it is
+created at startup, the container won't start.
+
+Don't confuse `ref` with `value`. `value="laptop"` is the text "laptop", but
+`ref="laptop"` is the bean named `laptop`. In this example, using `value` would
+cause an error, because Spring can't convert the text to a `Computer`.
+
+The setter's type can be an interface. To use a different implementation, change
+the `ref`. There's no need to change `Developer`.
+
+[source,xml]
+----
+<bean id="laptop" class="com.example.Laptop"/>
+<bean id="desktop" class="com.example.Desktop"/>
+
+<bean id="developer" class="com.example.Developer">
+  <property name="computer" ref="desktop"/>
+</bean>
+----
+
+Both computers are created, because they're both singleton beans. But only the
+desktop is injected.
+
+== Constructor injection
+
+Use `<constructor-arg>` to pass an argument to the constructor. As with
+`<property>`, use `value` for simple values, and `ref` for other beans.
+
+[source,xml]
+----
+<bean id="laptop" class="com.example.Laptop"/>
+
+<bean id="office" class="com.example.Office">
+  <constructor-arg index="0" value="London"/>
+  <constructor-arg index="1" ref="laptop"/>
+</bean>
+----
+
+`index` starts from 0. Without `index`, `name`, or `type`, Spring matches
+arguments to parameters by their types. This can be ambiguous, eg. if there are
+several simple values. Use the following attributes to be more specific.
+
+[cols="1,3"]
+|===
+| Attribute | Matches
+
+| `index`
+| The parameter's position. This also works if several parameters have the same type.
+
+| `name`
+| The parameter's name. This is the easiest to read, but you usually need to compile the code with the `-parameters` option.
+
+| `type`
+| The parameter's type, eg. `int` or `java.lang.String`. This doesn't help if several parameters have the same type.
+|===
+
+Be careful with `name`. If the parameter names aren't available, Spring ignores
+the names in the XML. It uses the arguments in the order in which they're
+written. So, values of the same type could be swapped without causing an error.
+Spring Boot's Maven parent and Gradle plugin set the `-parameters` option for
+you. Otherwise, set it yourself, or use `index`.
+
+Use constructor injection for required dependencies, and setter injection for
+optional ones.
+
+== Autowiring
+
+By default, you need to set each dependency in XML. With the `autowire`
+attribute, Spring finds matching beans for you.
+
+[cols="1,3"]
+|===
+| Mode | How it works
+
+| `no`
+| Doesn't use autowiring. This is normally the default.
+
+| `byName`
+| For each setter, injects the bean with the same name as the property. For example, `setComputer()` needs a bean named `computer`. If there isn't one, the setter isn't called.
+
+| `byType`
+| For each setter, injects a bean of the same type. If there isn't one, the setter isn't called. If Spring can't choose between several matches, the bean can't be created.
+
+| `constructor`
+| Like `byType`, but for constructor parameters. If a required argument can't be found, the bean can't be created.
+|===
+
+In this example, the bean's name matches the `computer` property. The name of
+its class doesn't matter.
+
+[source,xml]
+----
+<bean id="computer" class="com.example.Desktop"/>
+
+<bean id="developer" class="com.example.Developer" autowire="byName">
+  <property name="age" value="30"/>
+</bean>
+----
+
+In the next example, the desktop is injected because it's the only `Computer`.
+
+[source,xml]
+----
+<bean id="desktop" class="com.example.Desktop"/>
+
+<bean id="developer" class="com.example.Developer" autowire="byType"/>
+----
+
+With `constructor`, you can still set some of the arguments yourself. Autowiring
+can't provide simple values, such as the name of the city.
+
+[source,xml]
+----
+<bean id="desktop" class="com.example.Desktop"/>
+
+<bean id="office" class="com.example.Office" autowire="constructor">
+  <constructor-arg index="0" value="Paris"/>
+</bean>
+----
+
+`<property>` and `<constructor-arg>` take priority over autowiring. To set the
+default mode for a whole file, add `default-autowire` to `<beans>`.
+
+The `autowire` attribute is separate from the `@Autowired` annotation. On its
+own, an XML file doesn't turn on support for `@Autowired`. See
+<<xml-and-annotations,XML and annotations>>.
+
+== Primary beans
+
+If several beans match a type, set `primary="true"` on the one that Spring
+should prefer. This is the XML version of `@Primary`. It's used for `byType` and
+`constructor` autowiring, `@Autowired`, and `getBean()` with a type.
+
+[source,xml]
+----
+<bean id="laptop" class="com.example.Laptop" primary="true"/>
+<bean id="desktop" class="com.example.Desktop"/>
+
+<bean id="developer" class="com.example.Developer" autowire="byType"/>
+----
+
+Here, the laptop is injected. Without a primary bean, Spring would throw an
+exception, because both computers match. `primary` doesn't affect `ref` or
+`byName`, because they use the bean's name.
+
+Alternatively, set `autowire-candidate="false"` on a bean to stop it from being
+autowired by type. You can still use its name.
+
+== Scopes
+
+Use `scope` to change how many instances are created. The default is
+`singleton`. With `prototype`, the container creates a new instance each time
+that the bean is injected or requested. It doesn't create any in advance.
+
+[source,xml]
+----
+<bean id="laptop" class="com.example.Laptop" scope="singleton"/>
+<bean id="desktop" class="com.example.Desktop" scope="prototype"/>
+----
+
+For the other scopes, see link:./bean-scopes.adoc[Bean scopes and lifecycle].
+
+== Lazy beans
+
+Set `lazy-init="true"` to create a singleton bean when it's first needed,
+instead of at startup. This is the XML version of `@Lazy` on a class. To change
+the default for a whole file, set `default-lazy-init="true"` on `<beans>`.
+
+[source,xml]
+----
+<bean id="laptop" class="com.example.Laptop"/>
+<bean id="desktop" class="com.example.Desktop" lazy-init="true"/>
+----
+
+Here, only the laptop is created at startup. But if a singleton that isn't lazy
+depends on the desktop, the desktop is created at startup too.
+
+[#xml-and-annotations]
+== XML and annotations
+
+You can use XML and annotations together, eg. to move an older application to
+annotations in stages.
+
+To use annotations in an application that's configured with XML, add
+`<context:component-scan>`. It finds classes with annotations such as
+`@Component`, and turns on support for `@Autowired`. If you only need support
+for annotations in the beans that you've already defined, use
+`<context:annotation-config/>` instead. Both need the `context` namespace.
+
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:context="http://www.springframework.org/schema/context"
+    xsi:schemaLocation="http://www.springframework.org/schema/beans
+      https://www.springframework.org/schema/beans/spring-beans.xsd
+      http://www.springframework.org/schema/context
+      https://www.springframework.org/schema/context/spring-context.xsd">
+
+  <context:component-scan base-package="com.example"/>
+
+</beans>
+----
+
+To use an XML file in an application that's configured with Java, including one
+that uses Spring Boot, add `@ImportResource` to a configuration class.
+
+[source,java]
+----
+package com.example;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ImportResource;
+
+@Configuration
+@ImportResource("classpath:beans.xml")
+class XmlConfig {}
+----
+
+See also the
+https://docs.spring.io/spring-framework/reference/core/beans/basics.html[container
+overview] in the Spring documentation.

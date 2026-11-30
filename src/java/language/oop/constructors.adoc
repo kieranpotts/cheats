@@ -56,3 +56,84 @@ human.setAge(44);
 System.out.println(human.getName()); // "Kieran"
 System.out.println(human.getAge()); // 44
 ----
+
+== Default constructors
+
+If a class doesn't declare any constructors, the compiler adds a *default
+constructor*. It has no parameters, and it calls `super()`. It has the same
+access level as the class. As with any constructor, fields without an
+initializer keep their default values, eg. `0` or `null`.
+
+If you declare any constructor, the compiler doesn't add a default one. If you
+still need a constructor with no parameters, declare it yourself.
+
+[cols="1,2,2"]
+|===
+| Constructor | Who writes it | Use
+
+| Default
+| The compiler, but only if the class doesn't declare any constructors.
+| Creates objects that don't need any arguments or setup code.
+
+| No-argument
+| You. It's often called a default constructor too, but that isn't strictly correct.
+| Runs your own setup code, or chooses default values.
+
+| Parameterized
+| You.
+| Lets the calling code choose the initial values.
+|===
+
+[source,java]
+----
+class Point {
+  int x;
+  int y = 5;
+
+  /* The compiler adds a default constructor: `Point() { super(); }` */
+}
+
+class Size {
+  int width;
+
+  Size(int width) {
+    this.width = width;
+  }
+}
+
+class Box {
+  int width;
+
+  /* No-argument constructor. */
+  Box() {
+    this(10); // Calls the parameterized constructor.
+  }
+
+  /* Parameterized constructor. */
+  Box(int width) {
+    this.width = width;
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Point point = new Point();
+    System.out.println(point.x + ", " + point.y); // "0, 5"
+
+    /* Compile-time error: Size doesn't have a default constructor. */
+    // new Size();
+    System.out.println(new Size(3).width); // 3
+
+    System.out.println(new Box().width); // 10
+    System.out.println(new Box(20).width); // 20
+  }
+}
+----
+
+The default constructor calls `super()`, so the superclass MUST have an
+accessible constructor that can be called with no arguments. Otherwise, the
+class won't compile.
+
+The default constructor of an enum is private. Records don't get a default
+constructor. They have a canonical constructor instead, with a parameter for
+each component.

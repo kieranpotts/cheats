@@ -228,9 +228,12 @@ usually added to a project as dependencies.
 
 === Spring Framework and Spring Boot
 
+* link:./frameworks/spring/overview.adoc[Overview]
+* link:./frameworks/spring/dependency-injection.adoc[Dependency injection]
+* link:./frameworks/spring/bean-scopes.adoc[Bean scopes and lifecycle]
 * link:./frameworks/spring/annotations.adoc[Annotations]
 * link:./frameworks/spring/application-configuration.adoc[Application configuration]
-* link:./frameworks/spring/dependency-injection.adoc[Dependency injection]
+* link:./frameworks/spring/xml-configuration.adoc[XML configuration]
 
 See also the https://spring.io/projects/spring-boot#learn[Spring Boot
 documentation].

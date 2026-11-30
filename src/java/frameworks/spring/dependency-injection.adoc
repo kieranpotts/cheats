@@ -6,7 +6,10 @@ Beans are the fundamental building blocks of a Spring application, and form the
 basis of the dependency injection system.
 
 A bean is an object that is instantiated, assembled, and managed throughout its
-lifecycle by the Spring IoC (Inversion of Control) container.
+lifecycle by the Spring IoC (Inversion of Control) container. For more about IoC
+and dependency injection, see link:./overview.adoc[Overview]. To learn when
+beans are created, and how long they last, see
+link:./bean-scopes.adoc[Bean scopes and lifecycle].
 
 A bean can be defined using Java annotations:
 
@@ -60,8 +63,8 @@ public class MyClass {
 }
 ----
 
-Alternatively, the dependency can be passed in via a constructor – no annotation
-required:
+Alternatively, the dependency can be passed in via a constructor. If the class
+has only one constructor, no annotation is required:
 
 [source,java]
 ----
@@ -94,10 +97,134 @@ public class MyClass {
 }
 ----
 
-So, constructor injection is the default way to wire beans together in Spring,
-and no annotations are required to make this work. Field injection and setter
-injection are offered as alternative patterns, but require the `@Autowired`
-annotation to work.
+So, constructor injection is the default way to wire beans together in Spring.
+If a class has more than one constructor, add `@Autowired` to the one that
+Spring should use. Otherwise, Spring uses the no-argument constructor. If there
+isn't one, the bean can't be created. Field injection and setter injection are
+offered as alternative patterns, but require the `@Autowired` annotation to
+work.
 
 Constructor injection SHOULD be preferred, and field injection SHOULD be
-avoided.
+avoided. With constructor injection, fields can be `final`, and an object can't
+be created without its required dependencies. It's also easy to pass in fake
+dependencies in tests, without using Spring. Setter injection is useful for
+optional dependencies.
+
+In XML, use `<constructor-arg>` and `<property>` instead. See
+link:./xml-configuration.adoc[XML configuration].
+
+== Injecting interfaces
+
+A dependency's type can be an interface. Spring looks for a bean that implements
+it. This means that your class doesn't depend on a particular implementation.
+
+If there's only one matching bean, Spring injects it. If there are several, and
+Spring can't choose between them, the application won't start. The error
+includes a `NoUniqueBeanDefinitionException`. If there are no matching beans,
+the error includes a `NoSuchBeanDefinitionException` instead.
+
+For a single dependency, Spring mainly uses the following rules, in this order.
+
+1. It finds the beans that have the right type. If the dependency has a
+   `@Qualifier`, it keeps only the beans that match it.
+
+2. If there's still more than one, it chooses the `@Primary` bean.
+
+3. If there's no primary bean, it chooses the bean with the same name as the
+   field or parameter. For parameters, you usually need to compile the code with
+   the `-parameters` option. Spring Boot's Maven parent and Gradle plugin set
+   this option for you.
+
+Prefer `@Primary` or `@Qualifier` to matching by name. Otherwise, renaming a
+field or parameter could stop the application from starting, or change which
+bean is injected.
+
+To inject all the matching beans, use a `List<Computer>`. You can also use a
+`Map<String, Computer>`, where the keys are the beans' names.
+
+=== Primary beans and qualifiers
+
+Add `@Primary` to the bean that Spring should use by default. You can add it to
+a class or a `@Bean` method. If more than one of the matching beans is primary,
+Spring throws an exception.
+
+Use `@Qualifier` to choose a specific bean by its name. It takes priority over
+`@Primary`. By default, the name of a `@Component` is its class name, but
+starting with a lowercase letter. For example, the name of `Desktop` is
+`desktop`. The name of a `@Bean` is its method name.
+
+[source,java]
+----
+import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Primary;
+import org.springframework.stereotype.Component;
+
+interface Computer {
+  String compile();
+}
+
+@Component
+@Primary
+class Laptop implements Computer {
+  @Override
+  public String compile() {
+    return "Compiling on a laptop";
+  }
+}
+
+@Component
+class Desktop implements Computer {
+  @Override
+  public String compile() {
+    return "Compiling on a desktop";
+  }
+}
+
+@Component
+class Developer {
+  private final Computer main;
+  private final Computer backup;
+  private final List<Computer> all;
+
+  Developer(
+    Computer main, // Injects the primary bean.
+    @Qualifier("desktop") Computer backup,
+    List<Computer> all
+  ) {
+    this.main = main;
+    this.backup = backup;
+    this.all = all;
+  }
+
+  void work() {
+    System.out.println(main.compile()); // "Compiling on a laptop"
+    System.out.println(backup.compile()); // "Compiling on a desktop"
+    System.out.println(all.size()); // 2
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      var context = new AnnotationConfigApplicationContext(
+        Laptop.class, Desktop.class, Developer.class
+      )
+    ) {
+      context.getBean(Developer.class).work();
+
+      /* Getting a bean by its type also uses the primary bean. */
+      System.out.println(context.getBean(Computer.class).compile());
+      // "Compiling on a laptop"
+    }
+  }
+}
+----
+
+This example passes the classes to the container directly, so it doesn't need
+component scanning.
+
+Alternatively, add `@Fallback` (Spring Framework 6.2) to the beans that Spring
+should use only if there are no others. If only one other bean matches, Spring
+chooses it.

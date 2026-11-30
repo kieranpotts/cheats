@@ -73,6 +73,120 @@ use them directly. It can use inherited methods that read or change them.
 `final` classes can't be extended. Sealed classes can be extended only by the
 classes that they permit.
 
+== Types of inheritance
+
+* *Single inheritance.* A class extends one superclass.
+
+* *Multilevel inheritance.* A class extends a class that extends another class.
+  It inherits members from every level of the chain.
+
+* *Hierarchical inheritance.* Several classes extend the same superclass.
+
+* *Multiple inheritance.* A class has more than one direct superclass. Java
+  doesn't support this for classes.
+
+Every class except `Object` has a superclass, so even single inheritance is part
+of a longer chain. These terms usually ignore `Object`.
+
+[source,java]
+----
+class Animal {
+  String eat() {
+    return "Eating";
+  }
+}
+
+/* Single inheritance: Dog > Animal */
+class Dog extends Animal {
+  String bark() {
+    return "Woof";
+  }
+}
+
+/* Multilevel inheritance: Puppy > Dog > Animal */
+class Puppy extends Dog {
+  String play() {
+    return "Playing";
+  }
+}
+
+/* Hierarchical inheritance: Dog and Cat both extend Animal. */
+class Cat extends Animal {}
+
+/* Compile-time error: a class can't extend more than one class. */
+// class CatDog extends Cat, Dog {}
+
+class Demo {
+  public static void main(String[] args) {
+    Puppy puppy = new Puppy();
+    System.out.println(puppy.eat()); // "Eating" (from Animal)
+    System.out.println(puppy.bark()); // "Woof" (from Dog)
+    System.out.println(puppy.play()); // "Playing"
+
+    System.out.println(new Cat().eat()); // "Eating"
+  }
+}
+----
+
+=== Multiple inheritance
+
+Multiple inheritance of classes can be ambiguous. Suppose that `B` and `C` both
+extend `A`, and override the same method. If `D` could extend both `B` and `C`,
+which version of the method would it inherit? It's also unclear whether `D`
+would have one copy of the fields in `A`, or two. This is called the *diamond
+problem*, because of the shape of the class diagram.
+
+----
+    A
+   / \
+  B   C
+   \ /
+    D
+----
+
+Java avoids this by allowing only one direct superclass. But a class can
+implement any number of interfaces. Interfaces can't have instance fields, so
+there's no state to duplicate. If a class inherits conflicting default methods
+from its interfaces, and doesn't inherit the method from a superclass, it MUST
+override the method.
+
+[source,java]
+----
+interface Device {
+  default String start() {
+    return "Device";
+  }
+}
+
+interface Printer extends Device {
+  @Override
+  default String start() {
+    return "Printer";
+  }
+}
+
+interface Copier extends Device {
+  @Override
+  default String start() {
+    return "Copier";
+  }
+}
+
+class OfficeMachine implements Printer, Copier {
+  /* Without this method, the class wouldn't compile. */
+  @Override
+  public String start() {
+    return Printer.super.start() + " and " + Copier.super.start();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new OfficeMachine().start()); // "Printer and Copier"
+  }
+}
+----
+
 == Calling superclass methods
 
 Use `super.method()` to call the superclass's version of a method. This is

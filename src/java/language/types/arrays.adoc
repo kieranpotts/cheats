@@ -4,6 +4,32 @@ In Java, an array is a data structure that stores a fixed-size sequential
 collection of elements of the same type. Arrays are built into the language, so
 they do not need to be imported.
 
+Without arrays, you would need a separate variable for each value. You couldn't
+use a loop to process them, and you would need to know how many there are when
+you write the code. An array stores all the values under one name. Each element
+has an index, starting from 0. The length can be chosen when the program runs.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    /* Without an array, each new mark needs changes to the code. */
+    int mark1 = 70;
+    int mark2 = 85;
+    int mark3 = 90;
+    System.out.println(mark1 + mark2 + mark3); // 245
+
+    /* With an array, the loop works for any number of marks. */
+    int[] marks = {70, 85, 90};
+    int total = 0;
+    for (int mark : marks) {
+      total += mark;
+    }
+    System.out.println(total); // 245
+  }
+}
+----
+
 Arrays are objects, so array types are reference types. An array variable holds
 a reference to an array. What the array itself holds depends on its type. An
 array of primitives, such as `int[]`, holds the values themselves. An array of a

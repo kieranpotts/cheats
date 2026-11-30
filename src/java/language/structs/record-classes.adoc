@@ -6,7 +6,7 @@ utility classes fall into this category. But there will be times when you need
 to create pure *data classes*, which exist only to store data. These types of
 classes are often called *data carriers* or *data transfer objects* (DTOs).
 
-The following code is an example of a simple, immutable data entity type:
+The following code is an example of a simple, immutable data entity type.
 
 [source,java]
 ----
@@ -69,8 +69,8 @@ System.out.println(p1.equals(p2)); // true
 ----
 
 Likewise, implementation of the `toString()` method is necessary for a full
-implementation (it is called by methods such as `System.out.println()` and
-`String.valueOf()`).
+implementation — because it is called by methods such as `System.out.println()` and
+`String.valueOf()`.
 
 Since Java 16, it is much, _much_ easier to create this kind of class using the
 `record` keyword. All you need to do is:
@@ -109,9 +109,9 @@ but the chain of calls always ends there.
 
 You might also want to build in some validation to the constructor. For example,
 you could check that `age` is not negative, which still allows the default value
-of `0` used above. If it is negative, you could throw an
-`IllegalArgumentException`. This is a good use case for a
-*compact canonical constructor*. Instead of the following…
+of `0` used above. If it is negative, you could throw an `IllegalArgumentException`.
+This is a good use case for a *compact canonical constructor*. Instead of the
+following…
 
 [source,java]
 ----

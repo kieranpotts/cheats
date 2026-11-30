@@ -89,6 +89,73 @@ class Laptop implements Computer, Y {
 }
 ----
 
+== Loose coupling
+
+An interface separates what an object can do from how it does it. If your code
+depends only on the interface, it works with any class that implements it. This
+is called *loose coupling*, or "programming to an interface".
+
+In the following example, `LaptopDeveloper` is *tightly coupled* to `Laptop`. To
+use a different computer, you would need to change the class. `Developer` works
+with any `Computer`, including ones that are added later. You can also pass in a
+fake implementation for testing.
+
+[source,java]
+----
+interface Computer {
+  String compile();
+}
+
+class Laptop implements Computer {
+  @Override
+  public String compile() {
+    return "Compiling on a laptop";
+  }
+}
+
+class Desktop implements Computer {
+  @Override
+  public String compile() {
+    return "Compiling on a desktop";
+  }
+}
+
+/* Tightly coupled: this works only with a Laptop. */
+class LaptopDeveloper {
+  String work(Laptop laptop) {
+    return laptop.compile();
+  }
+}
+
+/* Loosely coupled: this works with any Computer. */
+class Developer {
+  String work(Computer computer) {
+    return computer.compile();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    Developer developer = new Developer();
+    System.out.println(developer.work(new Laptop())); // "Compiling on a laptop"
+    System.out.println(developer.work(new Desktop())); // "Compiling on a desktop"
+
+    /* A fake for testing. Computer has only one abstract method. */
+    System.out.println(developer.work(() -> "Fake")); // "Fake"
+
+    /* Compile-time error: a Desktop isn't a Laptop. */
+    // new LaptopDeveloper().work(new Desktop());
+  }
+}
+----
+
+An abstract class could also be used here. But a class can extend only one
+class, so an interface is more flexible. It also lets unrelated classes share
+the same type.
+
+You don't need an interface for every class. Add one if there's more than one
+implementation, or if you need to keep parts of the code separate.
+
 == Default, static, and private methods
 
 * *Default methods* (8) are inherited by classes that implement the interface,

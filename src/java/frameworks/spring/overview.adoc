@@ -1,0 +1,228 @@
+= Spring: Overview
+
+Spring Framework is a framework for building Java applications. At its core is a
+container, which creates objects and connects them to each other. Other modules
+add support for web applications, databases, transactions, testing, and more.
+
+These notes are for Spring Framework 7.1 and Spring Boot 4.2, which need Java 17
+or later.
+
+== Inversion of control and dependency injection
+
+A *dependency* is an object that another object needs to do its work. Normally,
+a class creates its own dependencies, so it also chooses which implementations
+to use.
+
+*Inversion of control* (IoC) is a design principle. Your code gives up control
+of something, such as creating objects, to a framework or container.
+
+*Dependency injection* (DI) is one way to apply IoC. A class's dependencies are
+passed in from outside, eg. to its constructor. The class doesn't need to know
+how they're created, or which implementations are used. This makes it easier to
+replace them, eg. in tests.
+
+So, IoC is the principle, and DI is a technique that applies it. DI doesn't need
+a framework.
+
+[source,java]
+----
+interface PaymentGateway {
+  String pay(int amount);
+}
+
+class CardGateway implements PaymentGateway {
+  @Override
+  public String pay(int amount) {
+    return "Paid " + amount + " by card";
+  }
+}
+
+/* Without DI, the class creates its own dependency. */
+class FixedOrderService {
+  private final PaymentGateway gateway = new CardGateway();
+
+  String order(int amount) {
+    return gateway.pay(amount);
+  }
+}
+
+/* With DI, the dependency is passed in. */
+class OrderService {
+  private final PaymentGateway gateway;
+
+  OrderService(PaymentGateway gateway) {
+    this.gateway = gateway;
+  }
+
+  String order(int amount) {
+    return gateway.pay(amount);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    System.out.println(new FixedOrderService().order(5)); // "Paid 5 by card"
+
+    OrderService service = new OrderService(new CardGateway());
+    System.out.println(service.order(5)); // "Paid 5 by card"
+
+    /* Uses a fake gateway, eg. for a test. */
+    OrderService testService = new OrderService(amount -> "Fake payment");
+    System.out.println(testService.order(5)); // "Fake payment"
+  }
+}
+----
+
+In a large application, connecting all the objects yourself is a lot of work.
+Spring's *IoC container* does it for you. The objects that it manages are called
+*beans*. See link:./dependency-injection.adoc[Dependency injection].
+
+You can also ask the container for a bean by calling `getBean()`. This is
+*dependency lookup*, not dependency injection. Use it mainly in startup code and
+small examples. Elsewhere, prefer DI, so that your classes don't depend on the
+container.
+
+== The container
+
+`ApplicationContext` is the main interface for the container. It extends
+`BeanFactory`, which has the basic features for creating and getting beans.
+`ApplicationContext` adds more features, such as events, and creates singleton
+beans at startup. Use an `ApplicationContext` unless you have a good reason not
+to.
+
+There are several ways to tell the container which beans to create. You can use
+more than one of them in the same application.
+
+[cols="1,2,2"]
+|===
+| Configuration | How beans are defined | Without Spring Boot, create the container using
+
+| Annotations
+| Annotate your classes, eg. with `@Component` or `@Service`. Spring finds them using component scanning.
+| `AnnotationConfigApplicationContext`
+
+| Java
+| Write `@Bean` methods in a `@Configuration` class. This is useful for classes that you can't annotate, eg. from a library.
+| `AnnotationConfigApplicationContext`
+
+| XML
+| Write `<bean>` elements in a file. This is mostly used in older applications. See link:./xml-configuration.adoc[XML configuration].
+| `ClassPathXmlApplicationContext`
+|===
+
+Spring Boot creates the container for you when you call
+`SpringApplication.run()`.
+
+== Spring Framework and Spring Boot
+
+Spring Boot is built on Spring Framework, and doesn't replace it. It uses the
+same container, beans, and annotations, but you don't need to do as much setup.
+
+[cols="1,2,2"]
+|===
+| Feature | Spring Framework | Spring Boot
+
+| Purpose
+| Provides the container, and modules such as Spring MVC.
+| Makes it quicker to set up and run Spring applications.
+
+| Configuration
+| You configure the beans that your application needs, eg. a `DataSource`.
+| *Auto-configuration* creates common beans. It depends on your libraries, properties, and existing beans.
+
+| Dependencies
+| You choose each library. A bill of materials (BOM) is available for Spring Framework's own modules.
+| *Starters* group the libraries for a feature. Spring Boot also manages compatible versions of many libraries.
+
+| Web server
+| You usually deploy the application to a separate server, such as Tomcat. You can also set up an embedded server yourself.
+| Web starters can include an embedded server, such as Tomcat. You can run the application as an executable JAR file, or deploy it as a WAR file.
+
+| Settings
+| You choose which property files to load, eg. using `@PropertySource`.
+| Loads `application.properties` or `application.yml` automatically. You can override them, eg. using environment variables.
+
+| Monitoring
+| You set it up yourself.
+| Spring Boot Actuator adds features such as health checks and metrics.
+|===
+
+Auto-configuration usually *backs off* if you define your own bean. For example,
+if you define a `DataSource`, Spring Boot doesn't create one. To see which
+auto-configuration was used, and why, start the application with `--debug`.
+
+The following examples both create a container and get the same bean from it.
+With Spring Framework, you create the container yourself.
+
+[source,java]
+----
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+class Greeter {
+  String greet() {
+    return "Hello";
+  }
+}
+
+@Configuration
+class AppConfig {
+  @Bean
+  Greeter greeter() {
+    return new Greeter();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+      System.out.println(context.getBean(Greeter.class).greet()); // "Hello"
+    }
+  }
+}
+----
+
+With Spring Boot, `SpringApplication.run()` creates the container, loads the
+settings, and applies auto-configuration. In a web application, it also starts
+the embedded server. `@SpringBootApplication` includes component scanning, which
+needs the class to be in a named package.
+
+[source,java]
+----
+package com.example;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+class Greeter {
+  String greet() {
+    return "Hello";
+  }
+}
+
+@SpringBootApplication
+class Demo {
+  @Bean
+  Greeter greeter() {
+    return new Greeter();
+  }
+
+  public static void main(String[] args) {
+    try (var context = SpringApplication.run(Demo.class, args)) {
+      System.out.println(context.getBean(Greeter.class).greet()); // "Hello"
+    }
+  }
+}
+----
+
+Use Spring Boot for most new applications. Spring Framework on its own can be a
+better choice if you're writing a library, maintaining an application that
+doesn't use Spring Boot, or need full control of the configuration.
+
+See also the
+https://docs.spring.io/spring-framework/reference/core/beans.html[IoC container
+documentation] and the
+https://docs.spring.io/spring-boot/reference/using/auto-configuration.html[auto-configuration
+documentation].

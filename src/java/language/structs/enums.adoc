@@ -24,6 +24,7 @@ This is an example of an enum with a constructor that takes a parameter
 and sets an internal variable for each object in the enum. We can also
 define methods inside an enum. In this case, we've created a getter.
 
+TODO: Add this to TS-33.
 Enum constants are shared across the whole program, so avoid adding
 setters. Changing a constant's state would affect all the code that uses
 it. Making the fields `final` prevents them from being reassigned.
