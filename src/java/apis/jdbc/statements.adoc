@@ -1,0 +1,421 @@
+= Java: JDBC statements
+
+Statements send SQL to the database. There are three types.
+
+* `PreparedStatement` runs SQL that can have parameters. Use it for most SQL.
+
+* `Statement` runs SQL that doesn't have parameters. It's useful for fixed SQL,
+  such as `CREATE TABLE`.
+
+* `CallableStatement` calls stored procedures and functions.
+
+== Running statements
+
+The method to use depends on what the SQL returns. With a `PreparedStatement`,
+these methods don't have any arguments, because you've already provided the SQL.
+
+[cols="1,3"]
+|===
+| Method | Use
+
+| `executeQuery()`
+| Runs a query, and returns a `ResultSet`. Use it for `SELECT`.
+
+| `executeUpdate()`
+| Returns the number of rows that changed, as an `int`. Use it for `INSERT`, `UPDATE`, and `DELETE`. For SQL that doesn't return anything, such as `CREATE TABLE`, it returns 0.
+
+| `executeLargeUpdate()` (8)
+| Like `executeUpdate()`, but returns a `long`. Drivers don't have to support it.
+
+| `execute()`
+| Runs any SQL. It returns `true` if the first result is a `ResultSet`. Use it if you don't know what the SQL returns, or if there could be more than one result.
+
+| `executeBatch()`
+| Runs a batch of changes, and returns an array of results.
+|===
+
+Check the number of rows that changed. If you update a row by its ID and the
+result is 0, the row usually doesn't exist. By default, MySQL's driver returns
+the number of rows that matched, even if their values didn't change.
+
+`setQueryTimeout()` sets a time limit in seconds. By default, there isn't one.
+If the time runs out, it throws an `SQLTimeoutException`, although some drivers
+throw a different `SQLException`.
+
+== Parameters
+
+Each `?` in the SQL is a parameter. Set all of them before you run the
+statement. They're numbered from 1, not 0. Don't put quotes around a `?`,
+because that makes it ordinary text.
+
+Never add untrusted values to SQL by joining strings. An attacker could use them
+to change what the SQL does. This is called *SQL injection*. Parameters prevent
+this, because the database always treats them as values, and never as SQL. Using
+a `PreparedStatement` doesn't help if you've already added the values to its
+SQL.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+class Demo {
+  /* Don't do this. */
+  static int countUnsafe(Connection connection, String name)
+      throws SQLException {
+    String sql = "SELECT COUNT(*) FROM users WHERE name = '" + name + "'";
+    try (
+      Statement statement = connection.createStatement();
+      ResultSet results = statement.executeQuery(sql)
+    ) {
+      results.next();
+      return results.getInt(1);
+    }
+  }
+
+  static int count(Connection connection, String name) throws SQLException {
+    String sql = "SELECT COUNT(*) FROM users WHERE name = ?";
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setString(1, name);
+      try (ResultSet results = statement.executeQuery()) {
+        results.next();
+        return results.getInt(1);
+      }
+    }
+  }
+
+  public static void main(String[] args) throws SQLException {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("CREATE TABLE users (name VARCHAR(100))");
+        statement.execute("INSERT INTO users VALUES ('Alice'), ('Bob')");
+      }
+
+      String input = "' OR '1' = '1";
+      System.out.println(countUnsafe(connection, input)); // 2
+      System.out.println(count(connection, input)); // 0
+    }
+  }
+}
+----
+
+You can run a `PreparedStatement` more than once. Parameters keep their values
+until you change them, or call `clearParameters()`.
+
+To set a parameter to `NULL`, use `setNull()` with the SQL type, eg.
+`statement.setNull(1, Types.INTEGER)`. You can also pass `null` to methods that
+take an object, such as `setString()`. Not every driver supports
+`setObject(1, null)`, so include the type, eg.
+`setObject(1, null, JDBCType.INTEGER)` (8).
+
+In SQL, `column = NULL` is never true, even if you use a parameter. Use
+`IS NULL` instead.
+
+== Table and column names
+
+A parameter can only be a value. It can't be the name of a table or column, or a
+keyword such as `DESC`. If a user can choose one of these, use their choice to
+select from a fixed list of SQL.
+
+[source,java]
+----
+class Demo {
+  static String findAllSql(String sort) {
+    String orderBy = switch (sort) {
+      case "name" -> "name, id";
+      case "newest" -> "created DESC, id DESC";
+      default -> throw new IllegalArgumentException("Unknown sort order");
+    };
+    return "SELECT id, name FROM products ORDER BY " + orderBy;
+  }
+
+  public static void main(String[] args) {
+    System.out.println(findAllSql("name"));
+    // "SELECT id, name FROM products ORDER BY name, id"
+  }
+}
+----
+
+== Lists of values
+
+Each `?` is a single value. For an `IN` condition, add a `?` for each value.
+Most databases don't allow an empty list, so handle that first. They also limit
+the number of parameters, so split long lists into smaller ones.
+
+Some databases also support arrays, so the SQL is the same for any number of
+values. For example, in PostgreSQL you can use `id = ANY (?)` with `setArray()`.
+Create the array using `connection.createArrayOf("bigint", ids)`, where `ids` is
+a `Long[]`.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+class Demo {
+  static List<String> findNames(Connection connection, List<Long> ids)
+      throws SQLException {
+    if (ids.isEmpty()) {
+      return List.of();
+    }
+
+    /* If there are three IDs, this is "?, ?, ?". */
+    String placeholders =
+      String.join(", ", Collections.nCopies(ids.size(), "?"));
+    String sql =
+      "SELECT name FROM users WHERE id IN (" + placeholders + ") ORDER BY id";
+
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      for (int i = 0; i < ids.size(); i++) {
+        statement.setLong(i + 1, ids.get(i));
+      }
+      try (ResultSet results = statement.executeQuery()) {
+        List<String> names = new ArrayList<>();
+        while (results.next()) {
+          names.add(results.getString("name"));
+        }
+        return names;
+      }
+    }
+  }
+
+  public static void main(String[] args) throws SQLException {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute(
+          "CREATE TABLE users (id BIGINT PRIMARY KEY, name VARCHAR(100))"
+        );
+        statement.execute(
+          "INSERT INTO users VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol')"
+        );
+      }
+
+      System.out.println(findNames(connection, List.of(1L, 3L)));
+      // "[Alice, Carol]"
+      System.out.println(findNames(connection, List.of())); // "[]"
+    }
+  }
+}
+----
+
+== LIKE conditions
+
+Add wildcards to the value, not to the SQL. For example, use `name LIKE ?`, and
+set the parameter to `prefix + "%"`.
+
+Parameters prevent SQL injection, but `%` and `_` are still wildcards. If the
+text is from a user, escape them. Choose an escape character, and escape that
+character first. Then add `ESCAPE` to the SQL, eg. `name LIKE ? ESCAPE '!'`. SQL
+Server also treats `[` as a wildcard.
+
+[source,java]
+----
+class Demo {
+  static String escapeLike(String text) {
+    return text.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+  }
+
+  public static void main(String[] args) {
+    System.out.println(escapeLike("50%") + "%"); // "50!%%"
+  }
+}
+----
+
+== Generated keys
+
+Databases can create values for you, such as IDs. To get them after an `INSERT`,
+pass the names of the columns to `prepareStatement()`. Then, after running the
+statement, call `getGeneratedKeys()`.
+
+You can pass `Statement.RETURN_GENERATED_KEYS` instead of the names, but the
+columns that it returns depend on the driver. For example, PostgreSQL's driver
+returns every column, and Oracle's returns the `ROWID`. MySQL's driver returns
+only the auto-increment value, even if you pass the names of other columns.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+class Demo {
+  static long insert(Connection connection, String name) throws SQLException {
+    String sql = "INSERT INTO users (name) VALUES (?)";
+    String[] keys = {"id"};
+    try (PreparedStatement statement = connection.prepareStatement(sql, keys)) {
+      statement.setString(1, name);
+      statement.executeUpdate();
+      try (ResultSet results = statement.getGeneratedKeys()) {
+        if (!results.next()) {
+          throw new SQLException("No ID was returned");
+        }
+        return results.getLong(1);
+      }
+    }
+  }
+
+  public static void main(String[] args) throws SQLException {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("""
+          CREATE TABLE users (
+            id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            name VARCHAR(100) NOT NULL
+          )
+          """);
+      }
+
+      System.out.println(insert(connection, "Alice")); // 1
+      System.out.println(insert(connection, "Bob")); // 2
+    }
+  }
+}
+----
+
+== Batches
+
+To make lots of similar changes, use a batch. It can send several changes to the
+database at once, which is usually much faster than sending them one at a time.
+
+After setting the parameters for each change, call `addBatch()`. Then call
+`executeBatch()`, which also empties the batch. Split large batches into smaller
+ones, so that they don't use too much memory.
+
+Turn off auto-commit first. Otherwise, if there's an error, it depends on the
+driver whether any of the changes are saved.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+
+class Demo {
+  private static final int BATCH_SIZE = 500;
+
+  static void insertAll(Connection connection, List<String> names)
+      throws SQLException {
+    String sql = "INSERT INTO users (name) VALUES (?)";
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      int count = 0;
+      for (String name : names) {
+        statement.setString(1, name);
+        statement.addBatch();
+        count++;
+        if (count % BATCH_SIZE == 0) {
+          statement.executeBatch();
+        }
+      }
+      if (count % BATCH_SIZE != 0) {
+        statement.executeBatch(); // The last batch might be smaller.
+      }
+    }
+  }
+
+  public static void main(String[] args) throws SQLException {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("CREATE TABLE users (name VARCHAR(100))");
+      }
+
+      connection.setAutoCommit(false);
+      try {
+        insertAll(connection, List.of("Alice", "Bob", "Carol"));
+        connection.commit();
+      } catch (SQLException e) {
+        connection.rollback();
+        throw e;
+      }
+
+      try (
+        Statement statement = connection.createStatement();
+        ResultSet results =
+          statement.executeQuery("SELECT COUNT(*) FROM users")
+      ) {
+        results.next();
+        System.out.println(results.getInt(1)); // 3
+      }
+    }
+  }
+}
+----
+
+`executeBatch()` returns a result for each change. It's usually the number of
+rows that changed. It can also be `Statement.SUCCESS_NO_INFO`, which means that
+the change worked, but the number of rows isn't known.
+
+If a change fails, `executeBatch()` throws a `BatchUpdateException`. Its
+`getUpdateCounts()` method returns the results. Some drivers stop at the first
+failure, so there might not be a result for every change. Other drivers
+continue, and use `Statement.EXECUTE_FAILED` for each change that failed.
+
+Some drivers can make batches of `INSERT` statements faster by combining them.
+Add `reWriteBatchedInserts=true` to the URL for PostgreSQL, or
+`rewriteBatchedStatements=true` for MySQL. They might then return
+`SUCCESS_NO_INFO`. To load a lot of data, the database's own tools are often
+faster, such as `COPY` in PostgreSQL.
+
+== Stored procedures
+
+Use a `CallableStatement` to call a stored procedure or function. JDBC has a
+standard syntax for this, which the driver converts to the database's own
+syntax.
+
+* To call a procedure, use `{call name(?, ?)}`.
+
+* To call a function and get its result, use `{? = call name(?)}`. The result is
+  parameter 1.
+
+Before running the statement, call `registerOutParameter()` for each output
+parameter and function result. Afterwards, read their values using methods such
+as `getInt()`.
+
+[source,java]
+----
+import java.sql.CallableStatement;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Types;
+
+class Demo {
+  public static void main(String[] args) throws SQLException {
+    try (
+      Connection connection = DriverManager.getConnection("jdbc:h2:mem:");
+      CallableStatement statement =
+        connection.prepareCall("{? = call ABS(?)}")
+    ) {
+      statement.registerOutParameter(1, Types.INTEGER);
+      statement.setInt(2, -5);
+      statement.execute();
+      System.out.println(statement.getInt(1)); // 5
+    }
+  }
+}
+----
+
+Support for this depends on the driver. For example, by default, PostgreSQL's
+driver uses the `{call name(?)}` syntax for functions. To call a PostgreSQL
+procedure, use `CALL name(?, ?)` without the braces.

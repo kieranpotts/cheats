@@ -1,0 +1,318 @@
+= Java: JDBC transactions
+
+A *transaction* is a group of changes that are all saved, or all undone. In
+JDBC, a transaction belongs to a connection, so everything in it has to use the
+same connection.
+
+== Auto-commit
+
+By default, new connections use *auto-commit*, so each statement is its own
+transaction. If the second of two statements fails, the first has already been
+saved.
+
+To group statements, call `setAutoCommit(false)`. There's no method to start a
+transaction. The driver starts one when it's needed. Then, call one of these
+methods to end it.
+
+* `commit()` saves the changes.
+
+* `rollback()` undoes the changes.
+
+The next statement starts another transaction. Even if you only read data, end
+the transaction when you've finished. Open transactions can hold locks, and stop
+the database from cleaning up old data.
+
+== Example
+
+In this example, `inTransaction()` commits the changes if there are no errors.
+If anything is thrown, it rolls them back. This includes unchecked exceptions,
+so it catches `Throwable`, and then throws it again. The compiler knows that the
+only checked exception it could be is an `SQLException`, so the method doesn't
+need to declare `throws Throwable`.
+
+If the rollback also fails, that exception is added to the original one, so that
+the original isn't lost. Auto-commit stays off, because turning it on could
+commit the changes. Close the connection, and don't use it again.
+
+[source,java]
+----
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+class Demo {
+  @FunctionalInterface
+  interface Work {
+    void run(Connection connection) throws SQLException;
+  }
+
+  /* `connection` must be using auto-commit. */
+  static void inTransaction(Connection connection, Work work)
+      throws SQLException {
+    connection.setAutoCommit(false);
+    try {
+      work.run(connection);
+      connection.commit();
+    } catch (Throwable e) {
+      try {
+        connection.rollback();
+        connection.setAutoCommit(true); // Skipped if the rollback fails.
+      } catch (SQLException rollbackException) {
+        e.addSuppressed(rollbackException);
+      }
+      throw e;
+    }
+    connection.setAutoCommit(true);
+  }
+
+  static void transfer(
+      Connection connection, long from, long to, BigDecimal amount)
+      throws SQLException {
+    if (amount.signum() <= 0) {
+      throw new IllegalArgumentException("The amount must be positive");
+    }
+
+    String deposit = "UPDATE accounts SET balance = balance + ? WHERE id = ?";
+    try (PreparedStatement statement = connection.prepareStatement(deposit)) {
+      statement.setBigDecimal(1, amount);
+      statement.setLong(2, to);
+      if (statement.executeUpdate() != 1) {
+        throw new IllegalArgumentException("Unknown account");
+      }
+    }
+
+    /* Checks and changes the balance in the same statement. */
+    String withdraw = """
+      UPDATE accounts
+      SET balance = balance - ?
+      WHERE id = ? AND balance >= ?
+      """;
+    try (PreparedStatement statement = connection.prepareStatement(withdraw)) {
+      statement.setBigDecimal(1, amount);
+      statement.setLong(2, from);
+      statement.setBigDecimal(3, amount);
+      if (statement.executeUpdate() != 1) {
+        throw new IllegalStateException("Unknown account or not enough money");
+      }
+    }
+  }
+
+  static void printBalances(Connection connection) throws SQLException {
+    String sql = "SELECT id, balance FROM accounts ORDER BY id";
+    try (
+      Statement statement = connection.createStatement();
+      ResultSet results = statement.executeQuery(sql)
+    ) {
+      while (results.next()) {
+        System.out.println(
+          results.getLong("id") + ": " + results.getBigDecimal("balance")
+        );
+      }
+    }
+  }
+
+  public static void main(String[] args) throws SQLException {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("""
+          CREATE TABLE accounts (
+            id BIGINT PRIMARY KEY,
+            balance DECIMAL(10, 2) NOT NULL
+          )
+          """);
+        statement.execute("INSERT INTO accounts VALUES (1, 100), (2, 0)");
+      }
+
+      inTransaction(connection, c -> transfer(c, 1, 2, new BigDecimal("30")));
+      printBalances(connection);
+      // "1: 70.00"
+      // "2: 30.00"
+
+      /* The deposit works, but the withdrawal fails, so both are undone. */
+      try {
+        inTransaction(
+          connection, c -> transfer(c, 1, 2, new BigDecimal("500"))
+        );
+      } catch (IllegalStateException e) {
+        System.out.println(e.getMessage());
+        // "Unknown account or not enough money"
+      }
+      printBalances(connection);
+      // "1: 70.00"
+      // "2: 30.00"
+    }
+  }
+}
+----
+
+== Common mistakes
+
+* Don't call `setAutoCommit(true)` during a transaction, eg. in a `finally`
+  block after a rollback that might have failed. If it changes the setting, it
+  also commits the transaction.
+
+* Always commit or roll back before you close a connection. If you don't, what
+  happens depends on the driver. For example, Oracle's driver commits by
+  default. Some connection pools, such as HikariCP, roll back any unfinished
+  changes.
+
+* Some databases, such as MySQL and Oracle, automatically commit the transaction
+  before statements such as `CREATE TABLE`. In PostgreSQL, you can roll back
+  most of these statements.
+
+* In PostgreSQL, if a statement in a transaction fails, you can't run any more
+  statements until you roll back the transaction, or roll back to a savepoint.
+
+* If the connection is lost during `commit()`, you might not know whether the
+  changes were saved. Check before you try again.
+
+* A transaction only includes the database. It can't undo other actions, such as
+  sending an email.
+
+* Keep transactions short. Don't wait for users or other services during a
+  transaction.
+
+If a framework manages your transactions, eg. using Spring's `@Transactional`,
+don't call `setAutoCommit()`, `commit()`, or `rollback()` yourself.
+
+== Savepoints
+
+A *savepoint* lets you undo part of a transaction. Create one using
+`setSavepoint()`. To undo the changes that were made after it, pass it to
+`rollback()`. The transaction is still open, so you still need to commit it or
+roll it back.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import java.sql.Statement;
+
+class Demo {
+  public static void main(String[] args) throws SQLException {
+    try (
+      Connection connection = DriverManager.getConnection("jdbc:h2:mem:");
+      Statement statement = connection.createStatement()
+    ) {
+      statement.execute("CREATE TABLE users (name VARCHAR(100))");
+
+      connection.setAutoCommit(false);
+      try {
+        statement.executeUpdate("INSERT INTO users VALUES ('Alice')");
+        Savepoint savepoint = connection.setSavepoint();
+        statement.executeUpdate("INSERT INTO users VALUES ('Bob')");
+        connection.rollback(savepoint); // Only removes Bob.
+        connection.commit();
+      } catch (SQLException e) {
+        connection.rollback();
+        throw e;
+      }
+
+      try (ResultSet results =
+          statement.executeQuery("SELECT name FROM users")) {
+        while (results.next()) {
+          System.out.println(results.getString("name")); // "Alice"
+        }
+      }
+    }
+  }
+}
+----
+
+== Isolation levels
+
+The *isolation level* controls how much transactions can affect each other when
+they run at the same time. There are three standard problems.
+
+* *Dirty read.* A transaction reads changes that another transaction hasn't
+  committed.
+
+* *Non-repeatable read.* A transaction reads the same row twice, but gets
+  different values, because another transaction changed the row and committed.
+
+* *Phantom read.* A transaction runs the same query twice, but the second time
+  there are extra rows, because another transaction added them and committed.
+
+This table shows which problems are possible at each level in the SQL standard.
+Databases can prevent more problems than this. For example, PostgreSQL never
+allows dirty reads, and its repeatable read level also prevents phantom reads.
+
+[cols="3,1,1,1"]
+|===
+| Level | Dirty | Non-repeatable | Phantom
+
+| `TRANSACTION_READ_UNCOMMITTED`
+| Yes
+| Yes
+| Yes
+
+| `TRANSACTION_READ_COMMITTED`
+| No
+| Yes
+| Yes
+
+| `TRANSACTION_REPEATABLE_READ`
+| No
+| No
+| Yes
+
+| `TRANSACTION_SERIALIZABLE`
+| No
+| No
+| No
+|===
+
+The default depends on the database. For PostgreSQL, Oracle, and SQL Server,
+it's usually read committed. For MySQL's InnoDB, it's repeatable read. Not every
+database supports every level.
+
+To change the level, call `setTransactionIsolation()` before the transaction
+starts, eg.
+`connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE)`. What
+happens if you call it during a transaction depends on the driver.
+
+At higher levels, the database might stop a transaction because it conflicts
+with another one. Be ready to run the whole transaction again.
+
+You can also call `setReadOnly(true)` before a transaction that only reads data.
+It's a hint that can make the transaction faster. It doesn't always prevent
+changes, so don't rely on it for security.
+
+== Lost updates
+
+Suppose that two users load the same row, and then both save their changes. The
+second save could replace the first. This is called a *lost update*. There are
+several ways to prevent it.
+
+* *Single statement.* Calculate the new value in SQL, eg.
+  `SET stock = stock - 1`, instead of reading the value and then saving a new
+  one.
+
+* *Optimistic locking.* Add a version number to each row, and check it when you
+  save. If no rows changed, someone else changed or deleted the row first. Tell
+  the user, or load the row and try again. This works even if the row is loaded
+  and saved in different transactions.
+
+* *Pessimistic locking.* Lock the row when you read it. In many databases, you
+  can add `FOR UPDATE` to the end of a `SELECT` statement. Other transactions
+  have to wait before they can change or lock the row. Use this only within a
+  short transaction, with auto-commit off. To help prevent deadlocks, always
+  lock rows in the same order.
+
+The following SQL uses optimistic locking. Use the version from when the row was
+loaded.
+
+[source,sql]
+----
+UPDATE products
+SET name = ?, version = version + 1
+WHERE id = ? AND version = ?
+----

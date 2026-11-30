@@ -1,0 +1,284 @@
+= Java: JDBC result sets
+
+A `ResultSet` reads the rows that a query returns, one row at a time. It starts
+before the first row, so call `next()` before you read anything. `next()` moves
+to the next row, and returns `false` if there are no more rows.
+
+* If there could be several rows, use `while (results.next())`.
+
+* If there's no more than one row, use `if (results.next())`. To handle a
+  missing row, you could return an `Optional`.
+
+A `ResultSet` is closed if you close its statement, or run the same statement
+again. Copy the data to your own objects, such as records, instead of returning
+the `ResultSet` from a method.
+
+== Reading columns
+
+Use methods such as `getString()` and `getLong()` to read columns from the
+current row. Choose a column by its name or its number. Numbers start from 1.
+
+Names are usually easier to read, and they still work if the order of the
+columns changes. They aren't case-sensitive. If a column has an alias, use the
+alias, eg. `total` for `SUM(price) AS total`. If more than one column has the
+same name, you get the first one, so give them different aliases.
+
+List the columns that you need in the query, instead of using `SELECT *`. Then
+the query doesn't load data that you don't need, and adding a column to the
+table doesn't change the results.
+
+== NULL values
+
+Methods that return a primitive value can't return `null`. If the column is
+`NULL`, `getInt()` and `getLong()` return 0, and `getBoolean()` returns `false`.
+Methods that return an object, such as `getString()`, return `null`.
+
+If a number or Boolean value could be `NULL`, use `getObject()` with the wrapper
+class. You can also call `wasNull()` straight after reading the column.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+class Demo {
+  public static void main(String[] args) throws SQLException {
+    try (
+      Connection connection = DriverManager.getConnection("jdbc:h2:mem:");
+      Statement statement = connection.createStatement();
+      ResultSet results =
+        statement.executeQuery("SELECT CAST(NULL AS INTEGER) AS age")
+    ) {
+      results.next();
+
+      System.out.println(results.getInt("age")); // 0
+      System.out.println(results.wasNull()); // true
+
+      Integer age = results.getObject("age", Integer.class);
+      System.out.println(age); // null
+    }
+  }
+}
+----
+
+== Data types
+
+These are common ways to convert between SQL and Java types. To set a parameter,
+use the matching method, eg. `setString()`. For types that use `getObject()`,
+use `setObject()`.
+
+[cols="2,2,3"]
+|===
+| SQL type | Java type | Method
+
+| `VARCHAR`
+| `String`
+| `getString()`
+
+| `INTEGER`
+| `int`
+| `getInt()`
+
+| `BIGINT`
+| `long`
+| `getLong()`
+
+| `DECIMAL`, `NUMERIC`
+| `BigDecimal`
+| `getBigDecimal()`
+
+| `DOUBLE PRECISION`
+| `double`
+| `getDouble()`
+
+| `BOOLEAN`
+| `boolean`
+| `getBoolean()`
+
+| `DATE`
+| `LocalDate`
+| `getObject(column, LocalDate.class)`
+
+| `TIME`
+| `LocalTime`
+| `getObject(column, LocalTime.class)`
+
+| `TIMESTAMP`
+| `LocalDateTime`
+| `getObject(column, LocalDateTime.class)`
+
+| `TIMESTAMP WITH TIME ZONE`
+| `OffsetDateTime`
+| `getObject(column, OffsetDateTime.class)`
+
+| `VARBINARY`
+| `byte[]`
+| `getBytes()`
+|===
+
+* Use `BigDecimal` for money. A `double` can't store most decimal values
+  exactly.
+
+* Use the `java.time` classes, which need JDBC 4.2 (8). Avoid `java.sql.Date`,
+  `Time`, and `Timestamp` in new code. They can use the JVM's time zone, so the
+  results could be different on another computer.
+
+* For a point in time, use `OffsetDateTime`. JDBC doesn't require drivers to
+  support `Instant`, so convert it using `instant.atOffset(ZoneOffset.UTC)` and
+  `offsetDateTime.toInstant()`. Some databases, such as PostgreSQL, don't store
+  the original offset. Two values can be the same point in time but have
+  different offsets, so compare them using `isEqual()`, not `equals()`.
+
+* For enums, you can store `name()` as text, and use `valueOf()` to convert it
+  back. Don't store `ordinal()`, because it can change if you change the order
+  of the constants.
+
+* Some databases have their own types, such as `UUID`. With PostgreSQL and H2,
+  use `getObject(column, UUID.class)`.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
+class Demo {
+  public static void main(String[] args) throws SQLException {
+    LocalDate day = LocalDate.of(2026, 1, 31);
+    Instant created = Instant.parse("2026-01-31T12:00:00Z");
+
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("""
+          CREATE TABLE events (
+            event_day DATE NOT NULL,
+            created TIMESTAMP WITH TIME ZONE NOT NULL
+          )
+          """);
+      }
+
+      String insert = "INSERT INTO events (event_day, created) VALUES (?, ?)";
+      try (PreparedStatement statement = connection.prepareStatement(insert)) {
+        statement.setObject(1, day);
+        statement.setObject(2, created.atOffset(ZoneOffset.UTC));
+        statement.executeUpdate();
+      }
+
+      String select = "SELECT event_day, created FROM events";
+      try (
+        PreparedStatement statement = connection.prepareStatement(select);
+        ResultSet results = statement.executeQuery()
+      ) {
+        while (results.next()) {
+          System.out.println(results.getObject("event_day", LocalDate.class));
+          // "2026-01-31"
+          OffsetDateTime value =
+            results.getObject("created", OffsetDateTime.class);
+          System.out.println(value.toInstant()); // "2026-01-31T12:00:00Z"
+        }
+      }
+    }
+  }
+}
+----
+
+== Large results
+
+Some drivers load all the rows into memory by default. If there are a lot of
+rows, your program could run out of memory. `setFetchSize()` suggests how many
+rows the driver should load at a time. Call it on the statement before you run
+the query. It's only a hint, and each driver treats it differently.
+
+* *PostgreSQL.* By default, the driver loads all the rows. The fetch size works
+  only if auto-commit is off and the `ResultSet` is forward-only, which is the
+  default type.
+
+* *MySQL.* By default, the driver loads all the rows. Add `useCursorFetch=true`
+  to the URL, and set a fetch size greater than 0. To read one row at a time
+  instead, set the fetch size to `Integer.MIN_VALUE`. Then you have to read all
+  the rows, or close the `ResultSet`, before you use the connection for anything
+  else.
+
+* *Oracle.* By default, the driver loads 10 rows at a time. A larger fetch size
+  is often faster, because it needs fewer trips to the database.
+
+The fetch size doesn't limit the total number of rows. To do that, use SQL, such
+as `LIMIT` or `FETCH FIRST`. `setMaxRows()` also limits the number of rows, but
+the database might still do the work to find the others.
+
+To show results in pages, use *keyset pagination* if you can. It starts after
+the last row of the previous page, eg. `WHERE id > ? ORDER BY id`. With
+`OFFSET`, the database usually still has to read the rows that it skips, so
+later pages are slower.
+
+For large files and text, you can use streams, such as `getBinaryStream()` and
+`getCharacterStream()`. Read each stream before you read another column or call
+`next()`. Some drivers still load the whole value into memory.
+
+== Metadata
+
+`getMetaData()` returns information about the columns. It's useful if you don't
+know what they are, eg. in a tool that runs any query. Use `getColumnLabel()` to
+get the alias, if there is one. `getColumnName()` might return the original
+name.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+class Demo {
+  public static void main(String[] args) throws SQLException {
+    try (
+      Connection connection = DriverManager.getConnection("jdbc:h2:mem:");
+      Statement statement = connection.createStatement();
+      ResultSet results =
+        statement.executeQuery("SELECT 1 AS id, 'Alice' AS name")
+    ) {
+      ResultSetMetaData metaData = results.getMetaData();
+      while (results.next()) {
+        for (int i = 1; i <= metaData.getColumnCount(); i++) {
+          System.out.println(
+            metaData.getColumnLabel(i) + ": " + results.getObject(i)
+          );
+        }
+      }
+      // "ID: 1"
+      // "NAME: Alice"
+    }
+  }
+}
+----
+
+If a name isn't in quotes, H2 and Oracle convert it to uppercase, but PostgreSQL
+converts it to lowercase.
+
+== Scrolling and updating
+
+By default, a `ResultSet` only moves forward, and is read-only. You can ask for
+other types when you create the statement.
+
+* `ResultSet.TYPE_SCROLL_INSENSITIVE` lets you move in any direction, eg. using
+  `previous()`, `first()`, and `absolute(n)`. The driver might load all the rows
+  into memory.
+
+* `ResultSet.CONCUR_UPDATABLE` lets you change rows, eg. using `updateString()`
+  and then `updateRow()`.
+
+Not every driver supports these types, and it can depend on the query. It's
+usually simpler to copy rows to a list, and to make changes using SQL.

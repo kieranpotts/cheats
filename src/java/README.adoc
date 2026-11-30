@@ -169,6 +169,15 @@ without installing any third-party libraries.
 
 * link:./apis/net/http-client.adoc[HttpClient] (11)
 
+=== Databases
+
+* link:./apis/jdbc/overview.adoc[JDBC overview]
+* link:./apis/jdbc/connections.adoc[JDBC connections]
+* link:./apis/jdbc/statements.adoc[JDBC statements]
+* link:./apis/jdbc/result-sets.adoc[JDBC result sets]
+* link:./apis/jdbc/transactions.adoc[JDBC transactions]
+* link:./apis/jdbc/exceptions.adoc[JDBC exceptions]
+
 === Reflection
 
 * link:./apis/reflection/reflection.adoc[Reflection]

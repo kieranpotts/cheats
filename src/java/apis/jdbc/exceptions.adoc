@@ -1,0 +1,240 @@
+= Java: JDBC exceptions
+
+Most JDBC methods can throw an `SQLException`. It's a checked exception, so you
+have to catch it or declare it. As well as a message, it has these details.
+
+[cols="1,3"]
+|===
+| Method | Result
+
+| `getSQLState()`
+| A five-character code for the type of error. Many codes are standard, but databases can add their own. It can be `null`.
+
+| `getErrorCode()`
+| A number that depends on the database. Some drivers, such as PostgreSQL's, always return 0.
+
+| `getNextException()`
+| Another `SQLException` with more details, or `null`. This isn't the same as `getCause()`.
+|===
+
+An `SQLException` is also `Iterable`. A `for` loop includes the exception, any
+next exceptions, and all their causes. By default, stack traces don't include
+the next exceptions, so log them too. They're often useful when a batch fails.
+
+[source,java]
+----
+import java.sql.SQLException;
+
+class Demo {
+  public static void main(String[] args) {
+    SQLException exception = new SQLException("Batch failed", "23000");
+    exception.setNextException(new SQLException("Duplicate name", "23505"));
+
+    for (Throwable e : exception) {
+      System.out.println(e.getMessage());
+    }
+    // "Batch failed"
+    // "Duplicate name"
+  }
+}
+----
+
+Don't show database error messages to users. They can include private data, and
+the names of tables and columns. Log the error, and show a general message.
+
+== SQLState codes
+
+The first two characters are the *class*, which is the general type of error.
+These are some common classes.
+
+[cols="1,3"]
+|===
+| Class | Type of error
+
+| `08`
+| Connection problem
+
+| `22`
+| Invalid data, eg. text that's too long, or division by zero
+
+| `23`
+| Broken constraint, eg. a duplicate key or missing value
+
+| `28`
+| Invalid username or password
+
+| `40`
+| The database rolled back the transaction, eg. because of a deadlock
+
+| `42`
+| Invalid SQL or missing permissions
+|===
+
+The other three characters give more details. For example, PostgreSQL and H2 use
+`23505` for a duplicate key. MySQL and Oracle use `23000` for many different
+constraints, so check `getErrorCode()` too. For a duplicate key, it's 1062 in
+MySQL, and 1 in Oracle.
+
+== Types of SQLException
+
+JDBC 4.0 (6) added subclasses of `SQLException`. They're in three groups.
+
+* `SQLNonTransientException` means that trying again won't work, unless you fix
+  the cause. Its subclasses include `SQLSyntaxErrorException` and
+  `SQLIntegrityConstraintViolationException`.
+
+* `SQLTransientException` means that trying again might work. Its subclasses
+  include `SQLTimeoutException` and `SQLTransactionRollbackException`.
+
+* `SQLRecoverableException` means that trying again might work, but you need to
+  close the connection and get a new one first.
+
+Drivers don't have to use these subclasses. For example, PostgreSQL's driver
+usually throws a `PSQLException`, which extends `SQLException` directly. If your
+code needs to work with different drivers, check `getSQLState()` as well.
+
+== Handling errors
+
+Catch an `SQLException` if you can do something about it. Otherwise, let it be
+thrown, or convert it to an exception that makes sense to the calling code. If
+you convert it, include the original exception as the cause.
+
+For example, to keep names unique, add a unique constraint to the database, and
+handle the error. Don't only check whether the name exists before adding it,
+because another transaction could add the same name after your check.
+
+[source,java]
+----
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+class Demo {
+  static class DuplicateNameException extends RuntimeException {
+    DuplicateNameException(String message, Throwable cause) {
+      super(message, cause);
+    }
+  }
+
+  static void insert(Connection connection, String name) throws SQLException {
+    String sql = "INSERT INTO users (name) VALUES (?)";
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setString(1, name);
+      statement.executeUpdate();
+    } catch (SQLException e) {
+      /* PostgreSQL and H2 use this code for duplicate keys. */
+      if ("23505".equals(e.getSQLState())) {
+        throw new DuplicateNameException("The name is already used", e);
+      }
+      throw e;
+    }
+  }
+
+  public static void main(String[] args) throws SQLException {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("CREATE TABLE users (name VARCHAR(100) UNIQUE)");
+      }
+
+      insert(connection, "Alice");
+      try {
+        insert(connection, "Alice");
+      } catch (DuplicateNameException e) {
+        System.out.println(e.getMessage()); // "The name is already used"
+      }
+    }
+  }
+}
+----
+
+If there's more than one unique constraint, the code doesn't tell you which one
+was broken. Some drivers can tell you its name. For example, PostgreSQL's
+`PSQLException` has a `getServerErrorMessage()` method, and the object that it
+returns has a `getConstraint()` method.
+
+== Trying again
+
+If a transaction fails because of a deadlock or a conflict with another
+transaction, it's usually safe to try again. `40001` is the standard code for
+this, but PostgreSQL uses `40P01` for deadlocks.
+
+* Roll back, and run the whole transaction again, not only the statement that
+  failed. Read the data again too, because it might have changed.
+
+* Limit the number of attempts. Wait for longer each time, and make the delay
+  partly random, so that the same transactions don't conflict again.
+
+* Don't repeat other actions in the transaction, such as sending an email. Do
+  them after the transaction has been committed.
+
+In the following example, each call to `run()` MUST start a new transaction, and
+either commit it or roll it back.
+
+[source,java]
+----
+import java.sql.SQLException;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
+
+class Demo {
+  private static final int MAX_ATTEMPTS = 3;
+  private static final Set<String> RETRY_STATES = Set.of("40001", "40P01");
+
+  @FunctionalInterface
+  interface Transaction<T> {
+    T run() throws SQLException;
+  }
+
+  static boolean canRetry(SQLException e) {
+    /* `Set.of()` doesn't allow `contains(null)`. */
+    String state = e.getSQLState();
+    return state != null && RETRY_STATES.contains(state);
+  }
+
+  static <T> T withRetries(Transaction<T> transaction)
+      throws SQLException, InterruptedException {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return transaction.run();
+      } catch (SQLException e) {
+        if (attempt == MAX_ATTEMPTS || !canRetry(e)) {
+          throw e;
+        }
+      }
+      /* Waits for up to 100 ms, then up to 200 ms. */
+      Thread.sleep(ThreadLocalRandom.current().nextLong(100L * attempt) + 1);
+    }
+  }
+
+  public static void main(String[] args)
+      throws SQLException, InterruptedException {
+    int[] attempts = {0};
+    String result = withRetries(() -> {
+      attempts[0]++;
+      if (attempts[0] < 3) {
+        throw new SQLException("Conflict", "40001"); // Only for this example.
+      }
+      return "Saved";
+    });
+
+    System.out.println(result); // "Saved"
+    System.out.println(attempts[0]); // 3
+  }
+}
+----
+
+Be careful with connection errors, such as class `08`. If the connection is lost
+during `commit()`, the changes might have been saved. Try again only if it's
+safe to make the same changes twice. For example, you could give each request a
+unique ID, and save it in the same transaction using a unique constraint. If a
+request is repeated, the constraint stops the changes from being made again.
+
+== Warnings
+
+An `SQLWarning` is a less serious problem, and isn't thrown. To check for one,
+call `getWarnings()` on a connection, statement, or result set. It returns
+`null` if there aren't any. Otherwise, call `getNextWarning()` to get each of
+the others. Use `clearWarnings()` to remove them.

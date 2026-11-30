@@ -1,0 +1,178 @@
+= Java: JDBC overview
+
+Java Database Connectivity (JDBC) is the standard API for using relational
+databases. You write the SQL, and JDBC sends it to the database and returns the
+results. The API is the same for every database, but the SQL might not be.
+
+JDBC is in the `java.sql` and `javax.sql` packages. Both are in the `java.sql`
+module. If your code is in a named module, add `requires java.sql` to its
+`module-info.java` file. Java 21 includes JDBC 4.3 (9).
+
+== Main types
+
+Most of JDBC is a set of interfaces. Each database has a *driver*, which is a
+library that implements them.
+
+[cols="1,3"]
+|===
+| Type | Use
+
+| `DataSource`
+| Creates connections, or gets them from a pool. Use it in applications.
+
+| `DriverManager`
+| Creates connections from a URL. Use it in small programs.
+
+| `Connection`
+| A session with the database. It also controls transactions.
+
+| `PreparedStatement`
+| Runs SQL that can have parameters.
+
+| `ResultSet`
+| Reads the rows that a query returns.
+
+| `SQLException`
+| A checked exception. Most JDBC methods can throw it.
+|===
+
+== Drivers
+
+Drivers aren't included in the JDK. Download the driver for your database, or
+add it as a dependency. Your code usually needs only the JDBC interfaces, so
+with Maven you can use the `runtime` scope. The following example adds H2, which
+is a small database that can run in memory. H2's driver and database are in the
+same library.
+
+.pom.xml
+[source,xml]
+----
+<dependency>
+  <groupId>com.h2database</groupId>
+  <artifactId>h2</artifactId>
+  <version>2.3.232</version>
+  <scope>runtime</scope>
+</dependency>
+----
+
+Since JDBC 4.0 (6), `DriverManager` automatically finds drivers on the
+classpath, so you don't need to call `Class.forName()`. If you get the error "No
+suitable driver found", check that the driver is on the classpath, and that the
+URL is correct.
+
+== Example
+
+This example creates a table, adds rows, and runs a query.
+
+[source,java]
+----
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+
+class Demo {
+  record Product(long id, String name, BigDecimal price) {}
+
+  static void createTable(Connection connection) throws SQLException {
+    try (Statement statement = connection.createStatement()) {
+      statement.execute("""
+        CREATE TABLE products (
+          id BIGINT PRIMARY KEY,
+          name VARCHAR(100) NOT NULL,
+          price DECIMAL(10, 2) NOT NULL
+        )
+        """);
+    }
+  }
+
+  static void insert(Connection connection, Product product)
+      throws SQLException {
+    String sql = "INSERT INTO products (id, name, price) VALUES (?, ?, ?)";
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setLong(1, product.id()); // Parameters are numbered from 1.
+      statement.setString(2, product.name());
+      statement.setBigDecimal(3, product.price());
+      statement.executeUpdate();
+    }
+  }
+
+  static List<Product> findCheaperThan(Connection connection, BigDecimal price)
+      throws SQLException {
+    String sql = """
+      SELECT id, name, price
+      FROM products
+      WHERE price < ?
+      ORDER BY price
+      """;
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      statement.setBigDecimal(1, price);
+      try (ResultSet results = statement.executeQuery()) {
+        List<Product> products = new ArrayList<>();
+        while (results.next()) {
+          products.add(new Product(
+            results.getLong("id"),
+            results.getString("name"),
+            results.getBigDecimal("price")
+          ));
+        }
+        return products;
+      }
+    }
+  }
+
+  public static void main(String[] args) throws SQLException {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:shop")) {
+      createTable(connection);
+      insert(connection, new Product(1, "Pen", new BigDecimal("1.50")));
+      insert(connection, new Product(2, "Bag", new BigDecimal("30.00")));
+
+      System.out.println(findCheaperThan(connection, new BigDecimal("10")));
+      // "[Product[id=1, name=Pen, price=1.50]]"
+    }
+  }
+}
+----
+
+To run it without a build tool, save it as `Demo.java`, and add the driver to
+the classpath.
+
+[source,sh]
+----
+java -cp h2-2.3.232.jar Demo.java
+----
+
+== Closing resources
+
+Connections, statements, and result sets use resources in your program and in
+the database. Always close them, even if there's an error. They're all
+`AutoCloseable`, so use `try`-with-resources.
+
+Closing a statement also closes its current result set. But don't rely on
+closing a connection to close its statements. If the connection is from a pool,
+closing it returns it to the pool, and it stays open.
+
+== Libraries that use JDBC
+
+JDBC code can be repetitive. These libraries use JDBC, but do more of the work
+for you.
+
+* *Spring JDBC.* `JdbcClient` and `JdbcTemplate` run your SQL, close resources,
+  and convert exceptions.
+
+* *Jdbi.* Runs your SQL, and converts rows to objects.
+
+* *jOOQ.* Lets you write SQL as Java code. With generated classes, the compiler
+  can check the names and types of columns.
+
+* *Hibernate.* Maps objects to tables, and generates most of the SQL. It
+  implements the Jakarta Persistence API (JPA).
+
+It's still useful to know JDBC, because you use the same drivers, connection
+pools, and transactions.
