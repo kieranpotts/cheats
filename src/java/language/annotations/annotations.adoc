@@ -12,7 +12,7 @@ more likely you will use framework-specific annotations rather than Java ones or
 your own ones.
 
 The following example shows why `@Override` is useful. Without the annotation,
-the code compiles, but it contains a bug:
+the code compiles, but it contains a bug.
 
 [source,java]
 ----
@@ -81,7 +81,7 @@ class B extends A {
 }
 ----
 
-Correcting the method name fixes both the compile error and the bug:
+Correcting the method name fixes both the compile error and the bug.
 
 [source,java]
 ----
