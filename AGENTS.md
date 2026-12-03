@@ -10,21 +10,13 @@ various tools, technologies, and languages.
 
 ## Tech stack
 
-- AsciiDoc files in a directory structure.
+- **AsciiDoc** files in a directory structure.
 
 ## Project structure
 
-- `src/`. Source files.
+- **`src/`** — Source files. One subdirectory per topic.
 
-  - `aws/`. AWS-related notes.
-
-  - `bash/`. Bash-related notes.
-
-  - `python/`. Python-related notes.
-
-  - Etc.
-
-- `template/`. Template files for new collections notes.
+- **`template/`**. Template files for new cheats.
 
 ## Tools
 
@@ -45,10 +37,5 @@ None.
 The following technical standards (TS) govern this project. Fetch and ingest
 the relevant standards as-and-when required for the task at hand.
 
-- [**TS-26: Technical Writing Style Guide**](https://kieranpotts.com/standards/026) \
-  Use when writing or editing the prose of a technical document. Covers
-  tone-of-voice, headings, terminology, lists, and citations.
-
-- [**TS-28: AsciiDoc**](https://kieranpotts.com/standards/028) \
-  Use when writing or reviewing AsciiDoc documents or websites built using
-  Antora.
+- [**TS-26: Technical Writing Style Guide**](https://kieranpotts.com/standards/026)
+- [**TS-28: AsciiDoc**](https://kieranpotts.com/standards/028)
