@@ -21,3 +21,55 @@
 * `Super+<number>`: Switch to the nth workspace.
 * `Super+Shift+<number>`: Move the current window to the nth workspace, and
   switch to that workspace.
+
+== Disk encryption
+
+Run the following command to find the device name that is encrypted:
+
+[source,cli]
+----
+$ sudo blkid
+----
+
+It's the one with `TYPE="crypto_LUKS"`.
+
+[source,txt]
+----
+/dev/nvme0n1p3: UUID="85a44069-2dcb-4377-b644-a65dfc715697" TYPE="crypto_LUKS" PARTUUID="48a9bc19-702b-4546-b367-d3b52bec8e88"
+----
+
+Eight slots are available for disk encryption passphrases. This allows multiple
+users to access a single computer without needing to share a single passphrase
+to decrypt the drive. To list the existing slots in use:
+
+[source,cli]
+----
+$ sudo cryptsetup luksDump /dev/nvme0n1p3
+----
+
+The slots are listed under the `Keyslots` section.
+
+To add a new passphrase, run the following commands, replacing the device name
+as appropriate for your target drive.
+
+[source,cli]
+----
+$ sudo cryptsetup luksAddKey /dev/nvme0n1p3
+Enter any existing passphrase:
+Enter new passphrase for key slot:
+Verify passphrase:
+----
+
+If you run the `luksDump` command again, you will now see an additional slot
+for the newly-added passphrase.
+
+To be safe, reboot the computer and enter the new passphrase, to check it works
+before deleting the previous passphrase.
+
+[source,cli]
+----
+$ sudo cryptsetup luksRemoveKey /dev/nvme0n1p3
+Enter passphrase to be deleted:
+----
+
+Verify that a slot has been removed and that the old passphrase no longer works.
