@@ -1,0 +1,118 @@
+= Python: JSON
+
+The `json` module converts between JSON text and Python objects.
+
+[cols="1,1"]
+|===
+| JSON | Python
+
+| object | `dict`
+| array | `list` (`tuple` also encodes as an array)
+| string | `str`
+| number (integer) | `int`
+| number (real) | `float`
+| `true`, `false` | `True`, `False`
+| `null` | `None`
+|===
+
+== load versus loads, dump versus dumps
+
+The functions ending in `s` work with strings. The others work with file
+objects.
+
+[source,python]
+----
+import json
+
+text = json.dumps({"name": "Ann", "age": 30})   # dict -> str: '{"name": "Ann", "age": 30}'
+data = json.loads('{"name": "Ann", "age": 30}') # str -> dict
+
+with open("data.json", "w", encoding="utf-8") as f:
+    json.dump(data, f)                          # Write to a file.
+
+with open("data.json", encoding="utf-8") as f:
+    data = json.load(f)                         # Read from a file.
+----
+
+`json.loads()` also accepts `bytes` in UTF-8, UTF-16, or UTF-32. Invalid input
+raises `json.JSONDecodeError`, a subclass of `ValueError`.
+
+== Formatting output
+
+[source,python]
+----
+json.dumps(data, indent=2)                  # Pretty-printed.
+json.dumps(data, indent=2, sort_keys=True)  # Sorted keys, for stable output.
+json.dumps(data, separators=(",", ":"))     # Compact. No spaces.
+json.dumps({"name": "café"})                # '{"name": "caf\\u00e9"}'
+json.dumps({"name": "café"}, ensure_ascii=False)   # '{"name": "café"}'
+----
+
+== Pretty-printing from the command line
+
+[source,sh]
+----
+echo '{"b": 1, "a": [1, 2]}' | python3 -m json.tool
+python3 -m json.tool --sort-keys --indent 4 data.json
+python3 -m json.tool data.json pretty.json
+----
+
+== Encoding custom objects
+
+By default, `json` can't encode types such as `datetime`, `set`, `Decimal`, or
+your own classes. Pass a `default` function, which returns a serializable
+version of any object `json` doesn't understand, or subclass `JSONEncoder`.
+
+[source,python]
+----
+import json
+from datetime import datetime
+
+def to_json(obj):
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    if isinstance(obj, set):
+        return sorted(obj)
+    raise TypeError(f"{type(obj).__name__} is not JSON serializable")
+
+json.dumps({"when": datetime(2024, 1, 31), "tags": {"b", "a"}}, default=to_json)
+# '{"when": "2024-01-31T00:00:00", "tags": ["a", "b"]}'
+
+class DateTimeEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, datetime):
+            return obj.isoformat()
+        return super().default(obj)
+
+json.dumps(data, cls=DateTimeEncoder)
+----
+
+== Decoding into custom objects
+
+[source,python]
+----
+def as_point(d):
+    if d.keys() == {"x", "y"}:
+        return Point(d["x"], d["y"])
+    return d
+
+json.loads('{"x": 1, "y": 2}', object_hook=as_point)
+
+from decimal import Decimal
+json.loads("1.1", parse_float=Decimal)      # Decimal('1.1')
+
+from collections import OrderedDict
+json.loads(text, object_pairs_hook=OrderedDict)
+----
+
+== Things to watch for
+
+* JSON object keys are always strings. `+json.dumps({1: "a"})+` gives
+  `+'{"1": "a"}'+`, and loading it back gives a `str` key.
+* `float("nan")` and `float("inf")` are encoded as `NaN` and `Infinity`, which
+  aren't valid JSON. Pass `allow_nan=False` to raise an error instead.
+* `json.dumps()` encodes tuples as arrays, which decode as lists.
+* Python's JSON naming convention is to keep the data's own key names, eg.
+  `camelCase` from a JavaScript API, rather than renaming them to `snake_case`.
+
+See also link:./serialization.adoc[Serialization].

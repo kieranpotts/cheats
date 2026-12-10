@@ -1,0 +1,103 @@
+= Python: Copying data
+
+Assignment binds another name to the same object. It never copies.
+
+[source,python]
+----
+a = [1, 2, 3]
+b = a
+b.append(4)
+print(a)        # [1, 2, 3, 4]
+a is b          # True
+----
+
+== Shallow copies
+
+A shallow copy creates a new container, filled with references to the same items
+as the original. Changes to the new container don't affect the original, but
+changes to mutable items are visible through both.
+
+[source,python]
+----
+a = [[1, 2], [3, 4]]
+
+b = a.copy()        # list.copy()
+b = a[:]            # Slicing a whole sequence.
+b = list(a)         # The constructor.
+import copy
+b = copy.copy(a)    # Works for any object.
+
+b.append([5, 6])    # a is unaffected.
+b[0].append(99)     # a[0] is ALSO changed, because a[0] is b[0].
+print(a)            # [[1, 2, 99], [3, 4]]
+----
+
+Other types have similar methods.
+
+[source,python]
+----
+d2 = d.copy()       # dict
+d2 = dict(d)
+d2 = {**d}
+
+s2 = s.copy()       # set
+s2 = set(s)
+----
+
+Immutable sequences don't need copying. `t[:]` and `tuple(t)` return the same
+tuple object, and `s[:]` returns the same string.
+
+== Deep copies
+
+A deep copy recursively copies the container and everything inside it.
+`copy.deepcopy()` handles recursive structures, keeping a memo of objects that
+it has already copied.
+
+[source,python]
+----
+import copy
+
+a = [[1, 2], [3, 4]]
+b = copy.deepcopy(a)
+b[0].append(99)
+print(a)            # [[1, 2], [3, 4]]
+----
+
+== Customizing copying
+
+A class can control how it's copied by implementing `+__copy__()+` and
+`+__deepcopy__(memo)+`.
+
+[source,python]
+----
+import copy
+
+class Node:
+    def __init__(self, value, children=None):
+        self.value = value
+        self.children = children or []
+
+    def __copy__(self):
+        return Node(self.value, self.children)
+
+    def __deepcopy__(self, memo):
+        return Node(copy.deepcopy(self.value, memo),
+                    copy.deepcopy(self.children, memo))
+----
+
+== The list multiplication trap
+
+Multiplying a list copies references, not objects.
+
+[source,python]
+----
+grid = [[0] * 3] * 3            # Three references to ONE inner list.
+grid[0][0] = 1
+print(grid)                     # [[1, 0, 0], [1, 0, 0], [1, 0, 0]]
+
+grid = [[0] * 3 for _ in range(3)]   # Three separate inner lists.
+grid[0][0] = 1
+print(grid)                     # [[1, 0, 0], [0, 0, 0], [0, 0, 0]]
+----
+
+`+[0] * 3+` is safe because integers are immutable.

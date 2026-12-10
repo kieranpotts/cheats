@@ -1,0 +1,117 @@
+= Python: Enums
+
+The `enum` module (3.4) defines enumerations: sets of symbolic names bound to
+unique, constant values.
+
+[source,python]
+----
+from enum import Enum, IntEnum, Flag, auto
+
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+    BLUE = 3
+
+Color.RED              # <Color.RED: 1>
+Color.RED.name         # 'RED'
+Color.RED.value        # 1
+Color(1)               # <Color.RED: 1>. Look up by value.
+Color["RED"]           # <Color.RED: 1>. Look up by name.
+Color.RED is Color(1)  # True. Members are singletons. Compare with "is" or "==".
+Color.RED == 1         # False. Enum members aren't equal to their values.
+isinstance(Color.RED, Color)  # True
+len(Color)             # 3
+Color.RED in Color     # True
+----
+
+== Iteration
+
+Iterating over an enum yields its members in definition order. Aliases (members
+with a duplicate value) are skipped.
+
+[source,python]
+----
+[c for c in Color]            # [<Color.RED: 1>, <Color.GREEN: 2>, <Color.BLUE: 3>]
+[c.name for c in Color]       # ['RED', 'GREEN', 'BLUE']
+Color.__members__             # Mapping of names to members, including aliases.
+----
+
+== Automatic values
+
+[source,python]
+----
+class Direction(Enum):
+    NORTH = auto()   # 1
+    EAST = auto()    # 2
+    SOUTH = auto()   # 3
+    WEST = auto()    # 4
+----
+
+== Unique values
+
+By default, two names with the same value create an alias. The `@unique`
+decorator forbids aliases.
+
+[source,python]
+----
+from enum import unique
+
+@unique
+class Status(Enum):
+    ACTIVE = 1
+    ENABLED = 1   # ValueError: duplicate values found
+----
+
+== Variants
+
+[source,python]
+----
+class Priority(IntEnum):     # Members are also ints.
+    LOW = 1
+    HIGH = 2
+
+Priority.HIGH > Priority.LOW  # True
+Priority.HIGH == 2            # True
+
+from enum import StrEnum      # (3.11)
+class Mode(StrEnum):
+    READ = auto()             # 'read'. auto() gives the lowercased name.
+
+class Perm(Flag):             # Members combine with bitwise operators.
+    R = auto()                # 1
+    W = auto()                # 2
+    X = auto()                # 4
+
+rw = Perm.R | Perm.W
+Perm.R in rw                  # True
+----
+
+== Methods on enums
+
+Enums are classes, so they can have methods and properties.
+
+[source,python]
+----
+class Planet(Enum):
+    MERCURY = (3.303e23, 2.4397e6)
+    EARTH = (5.976e24, 6.37814e6)
+
+    def __init__(self, mass, radius):
+        self.mass = mass
+        self.radius = radius
+
+    @property
+    def surface_gravity(self):
+        G = 6.673e-11
+        return G * self.mass / (self.radius ** 2)
+
+Planet.EARTH.surface_gravity   # 9.802652743337129
+----
+
+== Functional API
+
+[source,python]
+----
+Animal = Enum("Animal", "ANT BEE CAT")   # Values 1, 2, 3.
+Animal.BEE.value                         # 2
+----

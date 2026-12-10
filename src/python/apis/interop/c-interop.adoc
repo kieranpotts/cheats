@@ -1,0 +1,170 @@
+= Python: C interoperability
+
+Python code can call C code in several ways.
+
+* *`ctypes`.* A standard library module that calls functions in shared libraries
+  (`.so`, `.dll`, `.dylib`) without compiling anything.
+* *C extension modules.* Modules written in C against the Python/C API, compiled
+  for a specific Python version.
+* *Cython.* Compiles Python-like code with C type declarations into an extension
+  module.
+* *Others.* `cffi`, pybind11 and nanobind for C++, and Boost.Python.
+
+== ctypes
+
+=== Basic usage
+
+[source,python]
+----
+import ctypes
+import ctypes.util
+
+libc = ctypes.CDLL(ctypes.util.find_library("c"))   # Load a shared library.
+libc.printf(b"Hello %s\n", b"world")                # Pass bytes for char*.
+libc.strlen(b"hello")                               # 5
+
+libm = ctypes.CDLL("libm.so.6")
+libm.sqrt.argtypes = [ctypes.c_double]              # Declare the signature...
+libm.sqrt.restype = ctypes.c_double                 # ...or results default to int.
+libm.sqrt(2.0)                                      # 1.4142135623730951
+
+kernel32 = ctypes.windll.kernel32                   # Windows stdcall libraries.
+----
+
+=== ctypes objects
+
+[source,python]
+----
+from ctypes import c_int, c_double, c_char_p, byref, pointer, sizeof, POINTER, Structure
+
+i = c_int(42)
+i.value                  # 42
+sizeof(c_int)            # 4
+p = pointer(i)
+p.contents.value         # 42
+
+def get_value(out_ptr): ...
+libfoo.get_value(byref(i))       # Pass by reference, like &i in C.
+
+class Point(Structure):
+    _fields_ = [("x", c_int), ("y", c_int)]
+
+pt = Point(1, 2)
+pt.x
+----
+
+=== ctypes arrays
+
+[source,python]
+----
+IntArray5 = ctypes.c_int * 5          # An array type.
+arr = IntArray5(1, 2, 3, 4, 5)
+arr[0], len(arr), list(arr)
+libfoo.sum_array(arr, len(arr))
+----
+
+=== Wrapping functions
+
+`CFUNCTYPE` creates a C callback type, so C code can call a Python function.
+
+[source,python]
+----
+from ctypes import CFUNCTYPE, c_int, POINTER, cast
+
+CMPFUNC = CFUNCTYPE(c_int, POINTER(c_int), POINTER(c_int))
+
+def py_cmp(a, b):
+    return a[0] - b[0]
+
+values = (c_int * 5)(5, 1, 7, 33, 99)
+libc.qsort(values, len(values), ctypes.sizeof(c_int), CMPFUNC(py_cmp))
+list(values)              # [1, 5, 7, 33, 99]
+----
+
+=== Common pitfalls
+
+* Without `argtypes` and `restype`, arguments are guessed and results are
+  treated as C `int`. A 64-bit pointer returned as an `int` is truncated.
+* Python `str` must be encoded to `bytes` for `+char*+`. Use `c_wchar_p` for
+  `+wchar_t*+`.
+* Keep references to callbacks and buffers for as long as C code uses them.
+  Otherwise, they're garbage-collected and the program crashes.
+* Mistakes crash the interpreter with a segmentation fault, rather than raising
+  an exception.
+
+== C extension modules
+
+A minimal extension module in C.
+
+[source,c]
+----
+// hello.c
+#define PY_SSIZE_T_CLEAN
+#include <Python.h>
+
+static PyObject *hello(PyObject *self, PyObject *args) {
+    const char *name;
+    if (!PyArg_ParseTuple(args, "s", &name))
+        return NULL;
+    return PyUnicode_FromFormat("Hello, %s!", name);
+}
+
+static PyMethodDef HelloMethods[] = {
+    {"hello", hello, METH_VARARGS, "Greet someone."},
+    {NULL, NULL, 0, NULL}
+};
+
+static struct PyModuleDef hellomodule = {
+    PyModuleDef_HEAD_INIT, "hello", NULL, -1, HelloMethods
+};
+
+PyMODINIT_FUNC PyInit_hello(void) {
+    return PyModule_Create(&hellomodule);
+}
+----
+
+[source,python]
+----
+# setup.py
+from setuptools import setup, Extension
+
+setup(name="hello", ext_modules=[Extension("hello", sources=["hello.c"])])
+----
+
+[source,sh]
+----
+pip install .           # Or: python setup.py build_ext --inplace
+python3 -c "import hello; print(hello.hello('world'))"
+----
+
+To pass an open file to C code, pass its file descriptor (`f.fileno()`), and use
+`fdopen()` in C. `PyObject_AsFileDescriptor()` gets the descriptor from any
+object with a `fileno()` method.
+
+=== C++ with Boost.Python
+
+[source,cpp]
+----
+#include <boost/python.hpp>
+
+char const* greet() { return "hello, world"; }
+
+BOOST_PYTHON_MODULE(hello_ext) {
+    boost::python::def("greet", greet);
+}
+----
+
+pybind11 offers a similar, header-only API, and is more widely used for new
+projects.
+
+== Releasing the GIL
+
+C code that doesn't touch Python objects can release the GIL, so other Python
+threads run in parallel.
+
+[source,c]
+----
+Py_BEGIN_ALLOW_THREADS
+long_running_c_computation();
+Py_END_ALLOW_THREADS
+----

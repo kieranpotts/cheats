@@ -1,0 +1,100 @@
+= Python: Unpacking
+
+Unpacking, aka. destructuring, assigns the items of an iterable to several names
+at once.
+
+== Destructuring assignment
+
+[source,python]
+----
+a, b = 1, 2
+a, b = b, a                    # Swap.
+x, y, z = [1, 2, 3]            # Any iterable works.
+first, second = "ab"
+(a, b), c = (1, 2), 3          # Nested.
+for i, (x, y) in enumerate([(1, 2), (3, 4)]): ...
+
+a, b = [1, 2, 3]               # ValueError: too many values to unpack (expected 2)
+a, b, c = [1, 2]               # ValueError: not enough values to unpack (expected 3, got 2)
+----
+
+== Starred assignment
+
+A single starred target collects the remaining items into a list.
+
+[source,python]
+----
+first, *rest = [1, 2, 3, 4]       # 1, [2, 3, 4]
+*init, last = [1, 2, 3, 4]        # [1, 2, 3], 4
+head, *middle, tail = "abcde"     # 'a', ['b', 'c', 'd'], 'e'
+a, *b = [1]                       # 1, []
+----
+
+== Ignoring values
+
+By convention, `+_+` is a name for values that you don't need.
+
+[source,python]
+----
+_, y = point
+first, *_ = items
+for _ in range(3): ...
+----
+
+In the interactive console, `+_+` also holds the last result, so assigning to it
+there hides that feature.
+
+== Verifying that an iterable has exactly one item
+
+[source,python]
+----
+(only,) = [42]        # only = 42
+only, = [42]          # Same thing.
+only, = [1, 2]        # ValueError: too many values to unpack
+only, = []            # ValueError: not enough values to unpack
+----
+
+== Packing function arguments
+
+`+*args+` collects extra positional arguments into a tuple. `+**kwargs+`
+collects extra keyword arguments into a dict.
+
+[source,python]
+----
+def f(*args, **kwargs):
+    print(args, kwargs)
+
+f(1, 2, x=3)    # (1, 2) {'x': 3}
+----
+
+See link:../functions/parameters.adoc[Function parameters].
+
+== Unpacking function arguments
+
+`+*+` unpacks an iterable into positional arguments. `+**+` unpacks a mapping
+into keyword arguments.
+
+[source,python]
+----
+def point(x, y, z):
+    return x, y, z
+
+coords = [1, 2, 3]
+point(*coords)                      # (1, 2, 3)
+
+kw = {"y": 2, "z": 3}
+point(1, **kw)                      # (1, 2, 3)
+point(*[1], **{"y": 2, "z": 3})
+
+print(*["a", "b", "c"], sep="-")    # a-b-c
+----
+
+== Unpacking in literals (3.5)
+
+[source,python]
+----
+[*range(3), *"ab"]           # [0, 1, 2, 'a', 'b']
+(*a, *b)                     # A tuple.
+{*a, *b}                     # A set.
+{**d1, **d2, "k": "v"}       # A dict.
+----

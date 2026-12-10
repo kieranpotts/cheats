@@ -1,0 +1,115 @@
+= Python: Metaclasses
+
+Classes are objects too. A metaclass is the class of a class. It controls how
+classes are created, in the same way that a class controls how its instances are
+created. The default metaclass is `type`.
+
+[source,python]
+----
+class Foo:
+    pass
+
+type(Foo())     # <class '__main__.Foo'>
+type(Foo)       # <class 'type'>
+type(type)      # <class 'type'>
+----
+
+== Creating classes dynamically with type()
+
+With three arguments, `type(name, bases, namespace)` creates a new class. A
+`class` statement does the same thing.
+
+[source,python]
+----
+def greet(self):
+    return f"Hi from {self.name}"
+
+Person = type("Person", (object,), {"name": "Ann", "greet": greet})
+Person().greet()     # 'Hi from Ann'
+----
+
+== Defining a metaclass
+
+A metaclass usually subclasses `type`, and overrides `+__new__()+` (to change
+the class before it's created) or `+__init__()+` (to act on it afterward).
+
+[source,python]
+----
+class UpperAttrMeta(type):
+    def __new__(mcs, name, bases, namespace):
+        upper = {
+            k if k.startswith("__") else k.upper(): v
+            for k, v in namespace.items()
+        }
+        return super().__new__(mcs, name, bases, upper)
+
+class Foo(metaclass=UpperAttrMeta):
+    bar = "bip"
+
+hasattr(Foo, "bar")     # False
+Foo.BAR                 # 'bip'
+----
+
+The Python 2 syntax was `+__metaclass__ = Meta+` in the class body. Python 3
+ignores that attribute.
+
+Subclasses inherit their parent's metaclass. Mixing two base classes with
+unrelated metaclasses raises `TypeError: metaclass conflict`.
+
+== Singletons using a metaclass
+
+A metaclass's `+__call__()+` runs when the class is called to create an
+instance.
+
+[source,python]
+----
+class SingletonMeta(type):
+    _instances = {}
+
+    def __call__(cls, *args, **kwargs):
+        if cls not in cls._instances:
+            cls._instances[cls] = super().__call__(*args, **kwargs)
+        return cls._instances[cls]
+
+class Config(metaclass=SingletonMeta):
+    pass
+
+Config() is Config()     # True
+----
+
+== Custom behavior with metaclasses
+
+Metaclasses can validate class definitions, register classes, or add methods
+automatically.
+
+[source,python]
+----
+class RequireDocMeta(type):
+    def __init__(cls, name, bases, namespace):
+        super().__init__(name, bases, namespace)
+        if bases and not cls.__doc__:
+            raise TypeError(f"{name} must have a docstring")
+
+class Base(metaclass=RequireDocMeta):
+    pass
+
+class Good(Base):
+    """Documented."""
+
+class Bad(Base):        # TypeError: Bad must have a docstring
+    pass
+----
+
+== Do you need a metaclass?
+
+Usually not. Simpler tools cover most use cases.
+
+* `+__init_subclass__()+` (3.6) runs code whenever a subclass is defined, eg. to
+  register or validate it.
+* Class decorators can modify a class after it's created.
+* `+__set_name__()+` (3.6) lets descriptors learn the attribute name they're
+  assigned to.
+* `+__class_getitem__()+` (3.7) supports `MyClass[int]` syntax.
+
+Frameworks such as ORMs, eg. Django models and SQLAlchemy, use metaclasses to
+turn class definitions into database mappings.

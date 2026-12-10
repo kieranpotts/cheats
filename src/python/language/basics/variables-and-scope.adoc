@@ -1,0 +1,206 @@
+= Python: Variables and scope
+
+== Creating variables
+
+A variable is created the first time a name is bound to a value. There's no
+declaration. A name is a reference to an object, and the object, not the name,
+has a type. The same name can be rebound to an object of a different type.
+
+[source,python]
+----
+a = 2
+a = "now a string"
+
+a, b, c = 1, 2, 3          # Multiple assignment (tuple unpacking).
+a, b = b, a                # Swap values. No temporary variable needed.
+x = y = z = 0              # Chained assignment. All three names refer to the same object.
+
+x = y = []                 # Careful: x and y are the SAME list.
+x.append(1)
+print(y)                   # [1]
+----
+
+Assignment never copies data. It binds a name to an existing object. See
+link:../types/copying.adoc[Copying data].
+
+== Name binding
+
+A name is _bound_ in a scope by any of the following, all of which are "binding
+occurrences".
+
+* Assignment and augmented assignment (`x = 1`, `x += 1`)
+* `for` loop targets
+* `+with ... as x+` and `+except ... as x+`
+* `import x` and `from m import x`
+* `def x()` and `class x`
+* Function parameters
+* The walrus operator (`x := 1`), and `match` capture patterns
+* `del x`, which unbinds the name
+
+If a name is bound anywhere in a function body, it's local to that function for
+the whole body, even before the binding statement runs.
+
+[source,python]
+----
+x = 5
+
+def foo():
+    print(x)   # UnboundLocalError: x is local because of the assignment below.
+    x = 7
+
+foo()
+----
+
+== Scopes and the LEGB rule
+
+Names are looked up in four scopes, in this order.
+
+. *Local.* The current function.
+. *Enclosing.* The local scopes of any enclosing functions, from the innermost
+  outward.
+. *Global.* The module's top level.
+. *Built-in.* The `builtins` module, eg. `len`, `print`.
+
+Only modules, classes, functions, and comprehensions create scopes. Blocks such
+as `if`, `for`, `while`, and `with` don't. A variable assigned inside a loop is
+still available after it.
+
+[source,python]
+----
+for i in range(3):
+    pass
+print(i)  # 2. The loop variable "leaks" into the enclosing scope.
+
+if True:
+    y = 10
+print(y)  # 10
+----
+
+Comprehensions have their own scope in Python 3, so their loop variables don't
+leak.
+
+[source,python]
+----
+i = 0
+squares = [i * i for i in range(3)]
+print(i)  # 0
+----
+
+== Global variables
+
+To rebind a module-level name from inside a function, declare it `global`.
+Reading a global needs no declaration.
+
+[source,python]
+----
+counter = 0
+
+def increment():
+    global counter
+    counter += 1
+
+def read():
+    return counter      # Fine without "global".
+----
+
+A `global` declaration can create a module-level name that didn't exist before.
+
+== Nonlocal variables
+
+`nonlocal` lets a nested function rebind a variable in an enclosing function's
+scope. The variable MUST already exist in an enclosing function scope, not the
+global scope.
+
+[source,python]
+----
+def counter():
+    num = 0
+    def incrementer():
+        nonlocal num
+        num += 1
+        return num
+    return incrementer
+
+c = counter()
+c()  # 1
+c()  # 2
+----
+
+Without `nonlocal`, `num += 1` would make `num` local to `incrementer` and raise
+`UnboundLocalError`. Mutating an enclosing object, eg. `items.append(x)`, needs
+no declaration, because it doesn't rebind the name.
+
+== Inspecting scopes
+
+[source,python]
+----
+globals()   # Dict of the module's global names.
+locals()    # Dict of the current local names.
+vars()      # Same as locals(). vars(obj) returns obj.__dict__.
+dir()       # List of names in the current scope.
+----
+
+Writing to `globals()` creates or changes global variables. Writing to
+`locals()` inside a function has no reliable effect.
+
+== The del statement
+
+`del` removes a binding. It doesn't directly destroy the object. The object is
+freed when no references to it remain.
+
+[source,python]
+----
+x = 5
+del x
+print(x)        # NameError: name 'x' is not defined
+
+items = [1, 2, 3, 4]
+del items[0]    # Calls items.__delitem__(0). items is [2, 3, 4].
+del items[:2]   # items is [4].
+
+d = {"a": 1}
+del d["a"]      # Calls d.__delitem__("a").
+
+del obj.attr    # Calls obj.__delattr__("attr").
+del a, b        # Delete several names.
+----
+
+== Functions skip class scope
+
+A class body has its own scope while it's being executed, but functions defined
+inside the class don't see it. Because lambdas, comprehensions, and generator
+expressions are implemented as functions, they don't see class-level names
+either.
+
+[source,python]
+----
+a = "global"
+
+class Fred:
+    a = "class"
+    b = (a for i in range(10))   # Function scope.
+    c = [a for i in range(10)]   # Function scope.
+    d = a                        # Class scope.
+    e = lambda: a                # Function scope.
+    f = lambda a=a: a            # Default value is evaluated in class scope.
+
+    @staticmethod
+    def g():                     # Function scope.
+        return a
+
+print(next(Fred.b))  # global
+print(Fred.c[0])     # global
+print(Fred.d)        # class
+print(Fred.e())      # global
+print(Fred.f())      # class
+print(Fred.g())      # global
+----
+
+Inside methods, refer to class attributes through `self` or the class, eg.
+`self.a` or `Fred.a`.
+
+[NOTE]
+====
+In Python 3.12 and later, comprehensions are inlined (PEP 709), but they still
+don't see names in an enclosing class scope.
+====

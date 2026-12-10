@@ -1,0 +1,140 @@
+= Python: Virtual environments
+
+A virtual environment is a directory with its own Python interpreter link and
+its own `site-packages` directory. Each project gets its own isolated set of
+dependencies, so projects can use different versions of the same package without
+conflicts, and without changing the system Python.
+
+== Creating and using a virtual environment with venv
+
+`venv` is part of the standard library (3.3). On Debian and Ubuntu, install
+`python3-venv` first.
+
+[source,sh]
+----
+python3 -m venv .venv                  # Create the environment in .venv/.
+source .venv/bin/activate              # Activate it (bash, zsh).
+source .venv/bin/activate.fish         # fish shell.
+.venv\Scripts\activate                 # Windows cmd.exe.
+.venv\Scripts\Activate.ps1             # Windows PowerShell.
+
+python -m pip install requests         # Installs into .venv.
+deactivate                             # Return to the system Python.
+----
+
+Activation just puts the environment's `bin` directory first on `PATH`. You can
+also run its interpreter directly, without activating, eg.
+`.venv/bin/python script.py`.
+
+Don't commit the environment directory to version control. Add it to
+`.gitignore`, and record dependencies in `requirements.txt` or `pyproject.toml`
+instead. Environments can't be moved or copied, so recreate them instead.
+
+=== Options
+
+[source,sh]
+----
+python3.12 -m venv .venv               # Use a specific Python version.
+python3 -m venv --system-site-packages .venv   # Also see globally installed packages.
+python3 -m venv --clear .venv          # Delete the contents and recreate.
+python3 -m venv --upgrade-deps .venv   # Upgrade pip in the new environment.
+python3 -m venv --prompt myproj .venv  # Custom shell prompt name.
+----
+
+== Checking which environment you're using
+
+[source,sh]
+----
+which python                 # Should point into .venv/bin.
+python -c "import sys; print(sys.prefix)"
+echo "$VIRTUAL_ENV"          # Set by the activate script.
+----
+
+[source,python]
+----
+import sys
+
+def in_virtualenv():
+    return sys.prefix != sys.base_prefix
+----
+
+== Specifying the Python version for a script
+
+On Unix, a shebang line selects the interpreter.
+
+[source,python]
+----
+#!/usr/bin/env python3.12
+----
+
+`/usr/bin/env` finds the interpreter on `PATH`, so a script run while an
+environment is active uses that environment's interpreter.
+
+== virtualenv
+
+`virtualenv` is the third-party tool that `venv` was based on. It's faster,
+supports more options, and also supports older Python versions.
+
+[source,sh]
+----
+python3 -m pip install --user virtualenv
+virtualenv .venv
+virtualenv -p python3.11 .venv          # Create an environment for a different Python version.
+source .venv/bin/activate
+pip install requests
+pip freeze > requirements.txt
+deactivate
+rm -rf .venv                            # Delete an environment.
+----
+
+== virtualenvwrapper
+
+`virtualenvwrapper` keeps all environments in one directory (`+~/.virtualenvs+`
+by default), and adds commands to manage them.
+
+[source,sh]
+----
+pip install --user virtualenvwrapper
+export WORKON_HOME=~/.virtualenvs
+source "$(which virtualenvwrapper.sh)"   # Add these lines to ~/.bashrc.
+
+mkvirtualenv myproject                 # Create and activate.
+mkvirtualenv -p python3.11 other
+workon myproject                       # Activate.
+workon                                 # List environments.
+deactivate
+rmvirtualenv myproject
+mkproject newproj                      # Create an environment and a project directory.
+setvirtualenvproject                   # Bind the current directory to the environment.
+cdvirtualenv                           # cd into the active environment.
+lssitepackages
+----
+
+On Windows, use the `virtualenvwrapper-win` package, which provides the same
+commands for `cmd.exe`.
+
+== Conda environments
+
+Anaconda and Miniconda manage environments that include non-Python dependencies,
+such as compiled scientific libraries.
+
+[source,sh]
+----
+conda create --name myenv python=3.12 numpy
+conda activate myenv
+conda install pandas
+conda env list
+conda env export > environment.yml
+conda env create -f environment.yml
+conda deactivate
+conda remove --name myenv --all
+----
+
+== Other tools
+
+* *uv.* `uv venv` creates environments very quickly, and `uv run` runs commands
+  in a project's environment.
+* *pyenv.* Installs and switches between several Python versions.
+* *Poetry, PDM, Hatch.* Create and manage an environment for each project
+  automatically. See link:./poetry.adoc[Poetry].
+* *pipx.* Installs each command-line tool in its own environment.

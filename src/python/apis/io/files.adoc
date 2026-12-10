@@ -1,0 +1,214 @@
+= Python: Files
+
+== Opening files
+
+[source,python]
+----
+with open("file.txt", "r", encoding="utf-8") as f:
+    content = f.read()
+# The file is closed automatically when the block ends.
+----
+
+Always open files in a `with` block, so they're closed even if an exception
+occurs. Always pass `encoding` for text files. The default depends on the
+platform's locale.
+
+== File modes
+
+[cols="1,3"]
+|===
+| Mode | Meaning
+
+| `r` | Read (default). Error if the file doesn't exist.
+| `w` | Write. Creates the file, or TRUNCATES it if it exists.
+| `x` | Exclusive create. Error if the file exists.
+| `a` | Append. Creates the file if it doesn't exist. Writes always go to the end.
+| `r+` | Read and write. Error if the file doesn't exist. Doesn't truncate.
+| `w+` | Read and write. Creates or truncates.
+| `a+` | Read and append. Creates the file if it doesn't exist.
+| `b` | Binary mode, eg. `rb`, `wb`. Reads and writes `bytes`, without decoding or newline translation.
+| `t` | Text mode (default).
+|===
+
+== Reading
+
+[source,python]
+----
+with open("file.txt", encoding="utf-8") as f:
+    content = f.read()         # The whole file, as one string.
+
+with open("file.txt", encoding="utf-8") as f:
+    for line in f:             # Line by line. Memory efficient. Lines include "\n".
+        print(line.rstrip("\n"))
+
+with open("file.txt", encoding="utf-8") as f:
+    lines = f.readlines()      # List of lines, with "\n".
+
+with open("file.txt", encoding="utf-8") as f:
+    lines = f.read().splitlines()   # List of lines, without "\n".
+
+with open("file.txt", encoding="utf-8") as f:
+    first = f.readline()       # One line. Returns "" at the end of the file.
+    chunk = f.read(1024)       # Up to 1024 characters.
+
+with open("image.png", "rb") as f:
+    header = f.read(8)         # bytes
+
+from pathlib import Path
+text = Path("file.txt").read_text(encoding="utf-8")
+data = Path("image.png").read_bytes()
+----
+
+=== Reading a range of lines
+
+[source,python]
+----
+from itertools import islice
+
+with open("file.txt") as f:
+    for line in islice(f, 9, 20):     # Lines 10 to 20.
+        print(line, end="")
+
+with open("file.txt") as f:
+    for lineno, line in enumerate(f, start=1):
+        if 10 <= lineno <= 20:
+            print(line, end="")
+----
+
+== Writing
+
+[source,python]
+----
+with open("out.txt", "w", encoding="utf-8") as f:
+    f.write("Line 1\n")          # write() doesn't add a newline. Returns the character count.
+    f.writelines(["a\n", "b\n"]) # Neither does writelines().
+    print("Line 3", file=f)      # print() adds one.
+
+with open("out.txt", "a", encoding="utf-8") as f:
+    f.write("Appended\n")
+
+Path("out.txt").write_text("content", encoding="utf-8")
+Path("out.bin").write_bytes(b"\x00\x01")
+----
+
+On Windows, text mode translates `+\n+` to `+\r\n+` when writing. Pass
+`newline=""` to disable newline translation, eg. for CSV files.
+
+== File positions
+
+[source,python]
+----
+with open("file.bin", "rb") as f:
+    f.seek(10)           # Move to byte 10.
+    f.seek(-4, 2)        # 4 bytes before the end. Whence: 0 start, 1 current, 2 end.
+    f.tell()             # The current position.
+----
+
+In text mode, only `seek(0)`, `seek(0, 2)`, and offsets returned by `tell()` are
+valid.
+
+== Copying the contents of a file
+
+[source,python]
+----
+import shutil
+
+shutil.copyfile("src.txt", "dst.txt")    # Contents only.
+shutil.copy("src.txt", "dst/")           # Contents and permission bits.
+shutil.copy2("src.txt", "dst.txt")       # Also copies metadata such as timestamps.
+
+with open("src.txt", "rb") as src, open("dst.txt", "wb") as dst:
+    shutil.copyfileobj(src, dst)         # Between open file objects, in chunks.
+----
+
+== Checking whether a file is empty
+
+[source,python]
+----
+import os
+
+os.stat("file.txt").st_size == 0
+os.path.getsize("file.txt") == 0
+Path("file.txt").stat().st_size == 0
+----
+
+== Replacing text in a file
+
+[source,python]
+----
+from pathlib import Path
+
+path = Path("config.txt")
+path.write_text(path.read_text().replace("old", "new"))
+
+import fileinput
+with fileinput.input("config.txt", inplace=True) as f:   # print() writes to the file.
+    for line in f:
+        print(line.replace("old", "new"), end="")
+----
+
+For large files, or to avoid corrupting the file if the program crashes, write
+to a temporary file in the same directory, then replace the original with
+`os.replace(tmp_path, path)`, which is atomic.
+
+== Random file access with mmap
+
+A memory-mapped file can be accessed like a `bytearray`, and the OS loads pages
+on demand.
+
+[source,python]
+----
+import mmap
+
+with open("data.bin", "r+b") as f:
+    mm = mmap.mmap(f.fileno(), 0)    # Map the whole file.
+    print(mm[0:10])                  # Read bytes by slicing.
+    mm[0:5] = b"HELLO"               # Write in place. The length can't change.
+    index = mm.find(b"needle")
+    mm.flush()
+    mm.close()
+----
+
+== Temporary files
+
+[source,python]
+----
+import tempfile
+
+with tempfile.TemporaryFile() as f:           # No visible name. Deleted on close.
+    f.write(b"data")
+    f.seek(0)
+    f.read()
+
+with tempfile.NamedTemporaryFile("w+", suffix=".txt", delete=False) as f:
+    f.write("persistent")
+    path = f.name                             # Survives after close because delete=False.
+
+with tempfile.TemporaryDirectory() as tmpdir:  # Deleted with its contents afterward.
+    ...
+
+tempfile.mkstemp(), tempfile.mkdtemp()        # Low level. You MUST clean up.
+tempfile.gettempdir()                          # '/tmp' on most Unix systems.
+----
+
+On Windows, a `NamedTemporaryFile` with `delete=True` can't be opened a second
+time by name while it's open. Python 3.12 adds `delete_on_close=False` to work
+around this.
+
+== In-memory files
+
+`io.StringIO` and `io.BytesIO` act like files, but keep their data in memory.
+
+[source,python]
+----
+import io
+
+buf = io.StringIO()
+buf.write("hello\n")
+buf.getvalue()                 # 'hello\n'
+
+f = io.StringIO("line1\nline2\n")
+f.readlines()                  # ['line1\n', 'line2\n']
+
+b = io.BytesIO(b"\x00\x01")
+----

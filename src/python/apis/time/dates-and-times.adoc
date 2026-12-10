@@ -1,0 +1,207 @@
+= Python: Dates and times
+
+The `datetime` module provides the following types.
+
+* `date`. A calendar date (year, month, day).
+* `time`. A time of day, independent of any date.
+* `datetime`. A date and a time.
+* `timedelta`. A duration, the difference between two dates or datetimes.
+* `timezone`. A fixed offset from UTC. `zoneinfo.ZoneInfo` (3.9) provides IANA
+  time zones.
+
+A `datetime` without time zone information is _naive_. One with a `tzinfo` is
+_aware_. Naive and aware datetimes can't be compared or subtracted.
+
+== Basic usage
+
+[source,python]
+----
+from datetime import date, time, datetime, timedelta, timezone
+
+today = date.today()                   # date(2024, 1, 31)
+now = datetime.now()                   # Naive local time.
+utc_now = datetime.now(timezone.utc)   # Aware UTC time. Prefer this.
+d = date(2024, 1, 31)
+t = time(13, 30, 0)
+dt = datetime(2024, 1, 31, 13, 30)
+dt = datetime.combine(d, t)
+
+dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second, dt.microsecond
+dt.date(), dt.time()
+dt.weekday()                           # Monday is 0.
+dt.isoweekday()                        # Monday is 1.
+dt.isocalendar()                       # (year, week, weekday)
+dt.replace(year=2025, day=1)           # A new datetime with some fields changed.
+----
+
+`datetime.utcnow()` returns a NAIVE datetime, and is deprecated (3.12). Use
+`datetime.now(timezone.utc)`.
+
+== Date arithmetic
+
+[source,python]
+----
+from datetime import date, datetime, timedelta
+
+tomorrow = date.today() + timedelta(days=1)
+last_week = datetime.now() - timedelta(weeks=1)
+delta = timedelta(days=2, hours=3, minutes=30)
+delta.total_seconds()          # 185400.0
+delta.days, delta.seconds      # (2, 12600). Only days, seconds, and microseconds are stored.
+
+diff = datetime(2024, 3, 1) - datetime(2024, 1, 1)
+diff                           # datetime.timedelta(days=60)
+diff.days                      # 60
+diff // timedelta(hours=1)     # 1440. Whole hours.
+----
+
+`timedelta` has no months or years, because their length varies.
+
+=== Subtracting months accurately
+
+[source,python]
+----
+import calendar
+from datetime import date
+
+def add_months(d, months):
+    month_index = d.month - 1 + months
+    year = d.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(d.day, calendar.monthrange(year, month)[1])   # Clamp to the month's length.
+    return d.replace(year=year, month=month, day=day)
+
+add_months(date(2024, 3, 31), -1)    # date(2024, 2, 29)
+----
+
+The third-party `python-dateutil` package does this with `relativedelta`.
+
+[source,python]
+----
+from dateutil.relativedelta import relativedelta
+date(2024, 3, 31) - relativedelta(months=1)    # date(2024, 2, 29)
+----
+
+=== Iterating over dates
+
+[source,python]
+----
+from datetime import date, timedelta
+
+start, end = date(2024, 1, 1), date(2024, 1, 5)
+days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+----
+
+== Formatting dates as strings
+
+[source,python]
+----
+dt = datetime(2016, 7, 21, 15, 30, 5)
+dt.isoformat()                         # '2016-07-21T15:30:05'
+dt.isoformat(sep=" ", timespec="minutes")   # '2016-07-21 15:30'
+dt.strftime("%Y-%m-%d %H:%M:%S")       # '2016-07-21 15:30:05'
+dt.strftime("%A %d %B %Y")             # 'Thursday 21 July 2016'
+f"{dt:%d/%m/%y}"                       # '21/07/16'
+datetime.now(timezone.utc).isoformat() # '2024-01-31T12:00:00.123456+00:00'
+----
+
+[cols="1,3"]
+|===
+| Code | Meaning
+
+| `%Y`, `%y` | Year with century (2016), without (16)
+| `%m`, `%B`, `%b` | Month as number (07), full name (July), abbreviation (Jul)
+| `%d`, `%j` | Day of month (21), day of year (203)
+| `%A`, `%a`, `%w` | Weekday full name, abbreviation, number (Sunday is 0)
+| `%H`, `%I`, `%p` | Hour (24-hour), hour (12-hour), AM/PM
+| `%M`, `%S`, `%f` | Minute, second, microsecond
+| `%z`, `%Z` | UTC offset (+0000), time zone name
+| `%U`, `%W`, `%V` | Week number (Sunday first, Monday first, ISO 8601)
+| `%c`, `%x`, `%X` | Locale's date and time, date, time
+| `%%` | A literal `%`
+|===
+
+== Parsing strings into datetimes
+
+[source,python]
+----
+from datetime import datetime
+
+datetime.strptime("2016-07-21 15:30", "%Y-%m-%d %H:%M")
+datetime.strptime("21 July 2016", "%d %B %Y")
+datetime.fromisoformat("2016-07-21T15:30:05+02:00")   # Aware datetime.
+datetime.fromisoformat("2016-07-21T15:30:05Z")        # "Z" suffix supported (3.11).
+date.fromisoformat("2016-07-21")
+datetime.strptime("2016-07-21T15:30:05+0200", "%Y-%m-%dT%H:%M:%S%z")   # Aware.
+----
+
+Before 3.11, `fromisoformat()` only parsed the format that `isoformat()`
+produces. For arbitrary ISO 8601 strings, and for "fuzzy" parsing of dates
+embedded in text, use `dateutil.parser`.
+
+[source,python]
+----
+from dateutil import parser
+
+parser.parse("2016-07-21T15:30:05.123Z")
+parser.parse("Thursday, July 21 2016 at 3:30pm")
+parser.parse("Meet me on 21/07/2016 at 10am, ok?", fuzzy=True)
+parser.parse("2016-07-21 15:30 EST", tzinfos={"EST": -5 * 3600})   # Short time zone names.
+----
+
+== Time zones
+
+[source,python]
+----
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo          # (3.9). Needs the tzdata package on Windows.
+
+ny = ZoneInfo("America/New_York")
+dt = datetime(2024, 7, 1, 9, 0, tzinfo=ny)           # Construct an aware datetime.
+dt.astimezone(ZoneInfo("Europe/London"))             # Switch time zones. Same instant.
+dt.astimezone(timezone.utc)
+dt.utcoffset()                                       # timedelta(days=-1, seconds=72000), ie. -4 hours.
+dt.tzname()                                          # 'EDT'
+
+fixed = timezone(timedelta(hours=5, minutes=30))     # A fixed offset, without DST rules.
+naive = datetime(2024, 1, 1, 12)
+aware = naive.replace(tzinfo=timezone.utc)           # Attach a zone to a naive datetime.
+naive.astimezone()                                   # Assume local time, and attach the local zone.
+----
+
+Store and compute in UTC, and convert to local time zones only for display.
+Before 3.9, the third-party `pytz` library was common. With `pytz`, attach zones
+with `tz.localize(naive_dt)`, never with `tzinfo=`.
+
+== Timestamps
+
+A Unix timestamp is the number of seconds since 1970-01-01 00:00:00 UTC.
+
+[source,python]
+----
+import time
+from datetime import datetime, timezone
+
+time.time()                                       # 1706702400.123
+datetime.fromtimestamp(1706702400, tz=timezone.utc)   # Aware UTC datetime.
+datetime.fromtimestamp(1706702400)                # Naive local time.
+datetime.now(timezone.utc).timestamp()            # Back to a float timestamp.
+----
+
+== The time module
+
+[source,python]
+----
+import time
+
+time.time()           # Wall clock time, as a float timestamp.
+time.perf_counter()   # High-resolution clock for measuring durations.
+time.monotonic()      # A clock that never goes backward.
+time.sleep(0.5)       # Pause for half a second.
+time.localtime()      # struct_time in local time.
+time.gmtime()         # struct_time in UTC.
+time.strftime("%H:%M:%S")
+----
+
+Use `perf_counter()` or `monotonic()`, not `time()`, to measure elapsed time,
+because the wall clock can be adjusted.

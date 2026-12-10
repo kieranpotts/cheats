@@ -1,0 +1,228 @@
+= Python: Strings
+
+A `str` is an immutable sequence of Unicode code points. There's no separate
+character type. A single character is a string of length 1.
+
+== String literals
+
+[source,python]
+----
+'single quotes'
+"double quotes"
+"It's easy"                  # No escaping needed for the other quote type.
+'It\'s escaped'
+"""Triple-quoted strings
+can span several lines."""
+"tab\tnewline\nbackslash\\"
+"\u00e9", "\N{GREEK SMALL LETTER ALPHA}", "\x41"   # 'é', 'α', 'A'
+r"C:\path\no\escapes"       # Raw string. Backslashes are literal.
+f"{name} is {age}"           # f-string (3.6). See String formatting.
+b"bytes"                     # A bytes literal, not a str.
+
+"Hello " "World"             # Adjacent literals are concatenated: 'Hello World'.
+("a long string split "
+ "across several lines")
+----
+
+A raw string can't end with an odd number of backslashes, eg. `+r"\"+` is a
+syntax error.
+
+== Basic operations
+
+[source,python]
+----
+s = "Hello"
+len(s)              # 5
+s + " World"        # Concatenation.
+s * 3               # 'HelloHelloHello'
+s[0]                # 'H'
+s[-1]               # 'o'
+s[1:4]              # 'ell'. See Indexing and slicing.
+s[::-1]             # 'olleH'. Reversed.
+"".join(reversed(s))  # 'olleH'
+"ell" in s          # True. Substring test.
+"x" not in s        # True
+for ch in s: ...    # Iterate over characters.
+----
+
+Building a string by repeated `+=` in a loop can be slow. Collect the parts in a
+list and use `"".join(parts)`.
+
+== Changing case
+
+[source,python]
+----
+"hello world".capitalize()   # 'Hello world'
+"hello world".title()        # 'Hello World'
+"Hello".upper()              # 'HELLO'
+"Hello".lower()              # 'hello'
+"Hello".swapcase()           # 'hELLO'
+"Straße".casefold()          # 'strasse'. Aggressive lowercasing for comparisons.
+----
+
+`title()` treats any non-letter as a word boundary, eg. `+"they're".title()+`
+gives `+"They'Re"+`. Use `string.capwords()` to split on whitespace only.
+
+== Case-insensitive comparisons
+
+[source,python]
+----
+"Straße".casefold() == "STRASSE".casefold()    # True
+"Straße".lower() == "STRASSE".lower()          # False
+----
+
+`casefold()` handles more cases than `lower()`. Characters can also be composed
+in different ways, eg. `"ê"` can be one code point or `"e"` followed by a
+combining circumflex. Normalize both strings first for a robust comparison.
+
+[source,python]
+----
+import unicodedata
+
+def normalize_caseless(text):
+    return unicodedata.normalize("NFKD", text.casefold())
+
+normalize_caseless("ê") == normalize_caseless("e\u0302")   # True
+----
+
+== Searching
+
+[source,python]
+----
+s = "Hello world, hello"
+s.find("o")           # 4. Index of the first match, or -1.
+s.rfind("o")          # 17. Search from the right.
+s.index("o")          # 4. Like find(), but raises ValueError if not found.
+s.rindex("o")         # 17
+s.find("o", 5)        # 7. Optional start and end positions.
+s.count("l")          # 5
+s.count("l", 0, 5)    # 2. Within s[0:5].
+s.startswith("Hell")  # True
+s.endswith(("lo", "x"))  # True. Accepts a tuple of options.
+s.startswith("world", 6)  # True. Optional start position.
+----
+
+`count()` counts non-overlapping occurrences, eg. `"aaaa".count("aa")` is `2`.
+
+== Splitting and joining
+
+[source,python]
+----
+"a b  c".split()             # ['a', 'b', 'c']. Splits on runs of whitespace, ignoring leading and trailing whitespace.
+"a,b,,c".split(",")          # ['a', 'b', '', 'c']. Empty strings between adjacent separators.
+"a,b,c".split(",", 1)        # ['a', 'b,c']. maxsplit.
+"a,b,c".rsplit(",", 1)       # ['a,b', 'c']
+"line1\nline2\r\n".splitlines()           # ['line1', 'line2']
+"line1\nline2\n".splitlines(keepends=True)  # ['line1\n', 'line2\n']
+"key=value=x".partition("=")   # ('key', '=', 'value=x')
+"key=value=x".rpartition("=")  # ('key=value', '=', 'x')
+
+", ".join(["a", "b", "c"])     # 'a, b, c'
+", ".join(map(str, [1, 2, 3])) # '1, 2, 3'. join() requires strings.
+----
+
+`"".split(",")` returns `[""]`, but `"".split()` returns `[]`.
+
+== Stripping
+
+[source,python]
+----
+"  text  ".strip()       # 'text'
+"  text  ".lstrip()      # 'text  '
+"  text  ".rstrip()      # '  text'
+"xxtextyx".strip("xy")   # 'text'. Strips any of the given characters, not a substring.
+"prefix_name".removeprefix("prefix_")   # 'name' (3.9).
+"file.txt".removesuffix(".txt")         # 'file' (3.9).
+----
+
+== Replacing
+
+[source,python]
+----
+"Make sure to foo your sentence.".replace("foo", "spam")
+"aaaa".replace("a", "b", 2)      # 'bbaa'. Replace at most 2 occurrences.
+"a\tb".expandtabs(4)             # 'a   b'
+----
+
+=== Translating characters
+
+`str.translate()` maps characters through a table made by `str.maketrans()`.
+
+[source,python]
+----
+table = str.maketrans("abcd", "1234")
+"abcd efgh".translate(table)       # '1234 efgh'
+
+table = str.maketrans({"a": "A", "b": None})  # None deletes the character.
+"abc".translate(table)             # 'Ac'
+
+table = str.maketrans("", "", "aeiou")        # Third argument: characters to delete.
+"hello world".translate(table)     # 'hll wrld'
+----
+
+== Testing what a string contains
+
+[source,python]
+----
+"abc".isalpha()        # True. Letters only.
+"abc123".isalnum()     # True. Letters and digits.
+"123".isdigit()        # True. Digits, including superscripts like '²'.
+"123".isdecimal()      # True. Decimal digits only. Strictest.
+"½".isnumeric()        # True. Any numeric character. Most permissive.
+"   \t\n".isspace()    # True
+"hello".islower()      # True
+"HELLO".isupper()      # True
+"Hello World".istitle()  # True
+"my_var".isidentifier()  # True
+"abc".isascii()        # True (3.7).
+"abc\n".isprintable()  # False
+----
+
+All of these return `False` for an empty string, except `isascii()`. None of
+them accept a sign or decimal point, so `"-1".isdigit()` and `"1.5".isdecimal()`
+are `False`. To check that a string is a number, try converting it and catch
+`ValueError`.
+
+== Justifying and padding
+
+[source,python]
+----
+"42".ljust(6, ".")    # '42....'
+"42".rjust(6, ".")    # '....42'
+"42".center(6, "*")   # '**42**'
+"42".zfill(5)         # '00042'
+"-42".zfill(5)        # '-0042'. Respects the sign.
+----
+
+For more control, see link:./string-formatting.adoc[String formatting].
+
+== Useful constants in the string module
+
+[source,python]
+----
+import string
+
+string.ascii_letters    # 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+string.ascii_lowercase  # 'abcdefghijklmnopqrstuvwxyz'
+string.ascii_uppercase  # 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+string.digits           # '0123456789'
+string.hexdigits        # '0123456789abcdefABCDEF'
+string.octdigits        # '01234567'
+string.punctuation      # '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'
+string.whitespace       # ' \t\n\r\x0b\x0c'
+string.printable        # digits + ascii_letters + punctuation + whitespace
+----
+
+== Converting between characters and code points
+
+[source,python]
+----
+ord("A")      # 65
+chr(65)       # 'A'
+ord("€")      # 8364
+hex(ord("€")) # '0x20ac'
+"€".encode("utf-8")    # b'\xe2\x82\xac'
+b"\xe2\x82\xac".decode("utf-8")   # '€'
+----
+
+See link:./unicode-and-bytes.adoc[Unicode and bytes].

@@ -1,0 +1,157 @@
+= Python: Packaging
+
+A Python _distribution package_ is an archive that `pip` can install. There are
+two formats.
+
+* *Source distribution (sdist).* A `.tar.gz` of the source code and metadata.
+  Building it might require compilers.
+* *Wheel.* A `.whl` file. A built distribution that installs without any build
+  step.
+
+== Project layout
+
+----
+myproject/
+├── pyproject.toml
+├── README.md
+├── LICENSE
+├── src/
+│   └── mypackage/
+│       ├── __init__.py
+│       ├── __main__.py
+│       └── core.py
+└── tests/
+    └── test_core.py
+----
+
+The `src/` layout stops tests from accidentally importing the package from the
+working directory instead of the installed version.
+
+== pyproject.toml
+
+`pyproject.toml` (PEP 517, 518, 621) is the standard configuration file for
+building and describing a project. It replaces `setup.py` and `setup.cfg` for
+most projects.
+
+[source,toml]
+----
+[build-system]
+requires = ["setuptools>=77", "setuptools-scm>=8"]   # Or hatchling, flit-core, pdm-backend, poetry-core.
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mypackage"
+version = "1.0.0"                       # Or: dynamic = ["version"]
+description = "A short description."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Ann Example", email = "ann@example.com" }]
+dependencies = [
+    "requests>=2.28",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+mytool = "mypackage.cli:main"           # Installs a "mytool" command that calls main().
+
+[project.urls]
+Homepage = "https://example.com"
+
+[tool.setuptools_scm]                   # Derive the version from Git tags.
+----
+
+== Building and installing
+
+[source,sh]
+----
+python3 -m pip install build
+python3 -m build                        # Creates dist/*.tar.gz and dist/*.whl.
+
+python3 -m pip install .                # Install the project.
+python3 -m pip install -e ".[dev]"      # Editable install, with the dev extras.
+----
+
+== Uploading to PyPI
+
+[source,sh]
+----
+python3 -m pip install twine
+python3 -m twine check dist/*
+python3 -m twine upload --repository testpypi dist/*   # Try the test index first.
+python3 -m twine upload dist/*
+----
+
+Authenticate with an API token from your PyPI account settings, with the
+username `+__token__+`. Store credentials in `+~/.pypirc+`, or use PyPI's
+trusted publishing from CI, which needs no long-lived token.
+
+== Making a package executable
+
+Add a `+__main__.py+` file to run the package with `python -m mypackage`, and an
+entry point to install a command.
+
+[source,python]
+----
+# src/mypackage/__main__.py
+from mypackage.cli import main
+
+if __name__ == "__main__":
+    main()
+----
+
+== setup.py
+
+Older projects describe their package in a `setup.py` script, which calls
+`setuptools.setup()`. It still works, but running `python setup.py install` or
+`python setup.py sdist` directly is deprecated. Use `pip` and `build`, which
+call `setup.py` through the build backend.
+
+[source,python]
+----
+# setup.py
+from setuptools import setup, find_packages
+
+setup(
+    name="mypackage",
+    version="1.0.0",
+    packages=find_packages(where="src"),
+    package_dir={"": "src"},
+    install_requires=["requests>=2.28"],
+    extras_require={"dev": ["pytest"]},
+    entry_points={
+        "console_scripts": [
+            "mytool = mypackage.cli:main",      # Command-line scripts.
+        ],
+    },
+    python_requires=">=3.10",
+    use_scm_version=True,                       # Version from source control metadata (setuptools-scm).
+    setup_requires=["setuptools-scm"],
+)
+----
+
+`setup.py` can also add custom commands and installation options by subclassing
+`setuptools.Command` or the built-in `install` command, but build steps in
+`pyproject.toml`-era tools are usually configured through the build backend
+instead.
+
+== Conda packages
+
+Conda packages are built from a recipe (`meta.yaml`) with `conda-build`, or the
+newer `rattler-build`, and uploaded to anaconda.org or a private channel.
+
+[source,sh]
+----
+conda install conda-build anaconda-client
+conda build recipe/
+anaconda login
+anaconda upload /path/to/conda-bld/noarch/mypackage-1.0.0-py_0.tar.bz2
+----
+
+The community conda-forge channel accepts recipes through pull requests to its
+`staged-recipes` repository.
+
+See also link:./distribution.adoc[Distributing applications] and
+link:./pip.adoc[pip].

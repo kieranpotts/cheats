@@ -1,3 +1,243 @@
 = Python
 
-* link:./poetry.adoc[Poetry]
+[NOTE]
+====
+These notes target Python 3.12. Where a Python version is given for a feature,
+eg. "(3.10)", it's the version in which the feature was added. Python 2 reached
+end of life in 2020. Its differences from Python 3 are summarized in
+link:./language/python-2-vs-3.adoc[Python 2 vs Python 3].
+====
+
+== Language
+
+This section covers the core Python language: its syntax, built-in types,
+functions, object-oriented features, and error handling.
+
+=== Basics
+
+* link:./language/basics/getting-started.adoc[Getting started] — Installation,
+  running code, the REPL, and getting help
+* link:./language/basics/syntax.adoc[Syntax basics] — Indentation, comments,
+  docstrings, and naming
+* link:./language/basics/variables-and-scope.adoc[Variables and scope]
+
+=== Types
+
+* link:./language/types/built-in-types.adoc[Built-in types] — Mutability,
+  hashability, and truth values
+* link:./language/types/numbers.adoc[Numbers] — Integers, floats, complex
+  numbers, and the math module
+* link:./language/types/strings.adoc[Strings]
+* link:./language/types/string-formatting.adoc[String formatting]
+* link:./language/types/unicode-and-bytes.adoc[Unicode and bytes]
+* link:./language/types/enums.adoc[Enums]
+* link:./language/types/copying.adoc[Copying data]
+
+=== Data structures
+
+* link:./language/structs/lists.adoc[Lists]
+* link:./language/structs/tuples.adoc[Tuples]
+* link:./language/structs/dicts.adoc[Dictionaries]
+* link:./language/structs/sets.adoc[Sets]
+* link:./language/structs/indexing-and-slicing.adoc[Indexing and slicing]
+* link:./language/structs/unpacking.adoc[Unpacking]
+* link:./language/structs/comprehensions.adoc[Comprehensions]
+
+=== Operators
+
+* link:./language/operators/arithmetic.adoc[Arithmetic operators]
+* link:./language/operators/comparison.adoc[Comparison operators]
+* link:./language/operators/boolean.adoc[Boolean operators]
+* link:./language/operators/bitwise.adoc[Bitwise operators]
+* link:./language/operators/precedence.adoc[Operator precedence]
+
+=== Control flow
+
+* link:./language/control-flow/conditionals.adoc[Conditionals] — Including
+  pattern matching (3.10) and alternatives to switch
+* link:./language/control-flow/loops.adoc[Loops]
+
+=== Functions
+
+* link:./language/functions/functions.adoc[Functions]
+* link:./language/functions/parameters.adoc[Function parameters] — `+*args+`,
+  `+**kwargs+`, keyword-only, and positional-only parameters
+* link:./language/functions/lambdas-and-closures.adoc[Lambdas and closures]
+* link:./language/functions/decorators.adoc[Decorators]
+* link:./language/functions/recursion.adoc[Recursion]
+* link:./language/functions/functional-programming.adoc[Functional programming]
+  — `map()`, `filter()`, `reduce()`, and partial functions
+
+=== Iteration
+
+* link:./language/iteration/iterators.adoc[Iterables and iterators]
+* link:./language/iteration/generators.adoc[Generators]
+
+=== Object-oriented programming
+
+* link:./language/oop/classes.adoc[Classes]
+* link:./language/oop/inheritance.adoc[Inheritance and polymorphism] — Including
+  multiple inheritance, mixins, and plugins
+* link:./language/oop/properties-and-descriptors.adoc[Attribute access,
+  properties, and descriptors]
+* link:./language/oop/dunder-methods.adoc[Dunder methods] — Operator overloading
+  and string representations
+* link:./language/oop/abstract-base-classes.adoc[Abstract base classes]
+* link:./language/oop/metaclasses.adoc[Metaclasses]
+* link:./language/oop/design-patterns.adoc[Design patterns]
+
+=== Errors and resources
+
+* link:./language/errors/exceptions.adoc[Exceptions]
+* link:./language/errors/common-errors.adoc[Common errors]
+* link:./language/errors/context-managers.adoc[Context managers]
+
+=== Modules
+
+* link:./language/modules/modules-and-packages.adoc[Modules and packages]
+* link:./language/modules/importing.adoc[Importing]
+
+=== Type hints
+
+* link:./language/typing/type-hints.adoc[Type hints]
+
+=== Idioms and pitfalls
+
+* link:./language/idioms/idioms.adoc[Idioms]
+* link:./language/idioms/pitfalls.adoc[Common pitfalls and anti-patterns]
+
+=== Internals
+
+* link:./language/internals/memory-and-garbage-collection.adoc[Memory and
+  garbage collection]
+* link:./language/internals/introspection.adoc[Source code, bytecode, and syntax
+  trees]
+* link:./language/internals/dynamic-code-execution.adoc[Dynamic code execution]
+  — `eval()`, `exec()`, and `ast.literal_eval()`
+* link:./language/internals/implementations.adoc[Implementations] — CPython,
+  PyPy, Jython, IronPython, and others
+
+=== Legacy
+
+* link:./language/python-2-vs-3.adoc[Python 2 vs Python 3]
+
+== Standard library
+
+This section covers modules of the standard library, which are available without
+installing any third-party packages.
+
+=== Data structures and algorithms
+
+* link:./apis/structs/collections.adoc[The collections module] — `Counter`,
+  `defaultdict`, `OrderedDict`, `namedtuple`, `deque`, and `ChainMap`
+* link:./apis/structs/arrays-heaps-and-queues.adoc[Arrays, heaps, queues,
+  stacks, and linked lists]
+* link:./apis/structs/sorting-searching-counting.adoc[Sorting, searching, and
+  counting]
+
+=== Functional tools
+
+* link:./apis/functional/itertools.adoc[The itertools module]
+* link:./apis/functional/functools.adoc[The functools module]
+* link:./apis/functional/operator.adoc[The operator module]
+
+=== Text
+
+* link:./apis/text/regex.adoc[Regular expressions]
+
+=== Utilities
+
+* link:./apis/utilities/random.adoc[Random numbers] — Including the secrets
+  module
+
+=== Dates and times
+
+* link:./apis/time/dates-and-times.adoc[Dates and times]
+
+=== Input and output
+
+* link:./apis/io/console-io.adoc[Console input and output]
+* link:./apis/io/files.adoc[Files]
+* link:./apis/io/filesystem.adoc[Paths and the filesystem] — `pathlib`, `os`,
+  `os.path`, and `shutil`
+* link:./apis/io/archives.adoc[Archives and compression]
+* link:./apis/io/csv.adoc[CSV files]
+* link:./apis/io/json.adoc[JSON]
+* link:./apis/io/xml.adoc[XML]
+* link:./apis/io/serialization.adoc[Serialization with pickle and shelve]
+* link:./apis/io/binary-data.adoc[Binary data and Base64]
+* link:./apis/io/configparser.adoc[INI configuration files]
+
+=== System
+
+* link:./apis/sys/sys.adoc[The sys module]
+* link:./apis/sys/argparse.adoc[Parsing command-line arguments]
+* link:./apis/sys/subprocess.adoc[Running external commands]
+
+=== Concurrency
+
+* link:./apis/concurrency/overview.adoc[Concurrency overview] — The GIL,
+  `concurrent.futures`, and sharing state
+* link:./apis/concurrency/threading.adoc[Threading]
+* link:./apis/concurrency/multiprocessing.adoc[Multiprocessing]
+* link:./apis/concurrency/asyncio.adoc[asyncio]
+
+=== Networking
+
+* link:./apis/net/sockets.adoc[Sockets]
+* link:./apis/net/http.adoc[HTTP clients and servers] — Including WSGI
+
+=== Databases
+
+* link:./apis/databases/sqlite.adoc[SQLite]
+
+=== Logging
+
+* link:./apis/logging/logging.adoc[Logging]
+
+=== Security
+
+* link:./apis/security/hashing.adoc[Hashing and password storage]
+
+=== User interfaces
+
+* link:./apis/ui/gui-and-terminal.adoc[GUI and terminal interfaces] — tkinter,
+  curses, and turtle
+
+=== Interoperability
+
+* link:./apis/interop/c-interop.adoc[C interoperability] — ctypes and C
+  extensions
+
+== Tools
+
+This section covers tools for managing packages and environments, packaging and
+distributing code, and debugging, profiling, and testing it.
+
+* link:./tools/pip.adoc[pip]
+* link:./tools/virtual-environments.adoc[Virtual environments]
+* link:./tools/poetry.adoc[Poetry]
+* link:./tools/packaging.adoc[Packaging]
+* link:./tools/distribution.adoc[Distributing applications] — PyInstaller,
+  cx_Freeze, py2app, and Windows services
+* link:./tools/debugging.adoc[Debugging]
+* link:./tools/profiling.adoc[Profiling and performance]
+* link:./tools/unittest.adoc[unittest]
+* link:./tools/pytest.adoc[pytest]
+
+== Third-party libraries
+
+This section covers popular third-party libraries. Install them with `pip`.
+
+* link:./libraries/requests.adoc[requests]
+* link:./libraries/web-scraping.adoc[Web scraping and HTML parsing]
+* link:./libraries/flask.adoc[Flask]
+* link:./libraries/data-science.adoc[Data analysis and visualization] — pandas,
+  Matplotlib, Seaborn, and Plotly
+* link:./libraries/databases.adoc[Database libraries]
+* link:./libraries/excel.adoc[Excel files]
+* link:./libraries/networking.adoc[Networking libraries] — SSH, WebSockets,
+  RabbitMQ, and serial ports
+* link:./libraries/cryptography.adoc[Cryptography libraries]
+* link:./libraries/popular-libraries.adoc[Other libraries] — Images, OCR, audio,
+  games, GUI automation, and parsing

@@ -1,0 +1,78 @@
+= Python: Implementations
+
+Python is a language specification with several implementations. CPython,
+written in C, is the reference implementation, and the one you get from
+python.org and most package managers.
+
+[cols="1,3"]
+|===
+| Implementation | Description
+
+| CPython | The reference implementation. Compiles to bytecode, which it interprets. Has a global interpreter lock (GIL). An optional free-threaded build without the GIL is available from 3.13, and a JIT compiler is experimental from 3.13.
+| PyPy | A fast implementation with a just-in-time (JIT) compiler, written in RPython. Highly compatible with CPython, but C extensions can be slower or unsupported.
+| Jython | Runs on the Java Virtual Machine (JVM), and can use Java classes directly. Supports Python 2.7 only. Jython 3 isn't finished.
+| IronPython | Runs on .NET, and can use .NET libraries directly. IronPython 3 targets Python 3.4.
+| MicroPython, CircuitPython | Subsets of Python 3 for microcontrollers.
+| Brython, Pyodide, PyScript | Run Python in web browsers. Pyodide compiles CPython to WebAssembly.
+| Transcrypt | Transpiles Python to readable JavaScript.
+| GraalPy | Runs on GraalVM, with Java interoperability.
+| Cython | Not an implementation. Compiles a superset of Python to C extension modules for CPython.
+|===
+
+== Checking the implementation
+
+[source,python]
+----
+import platform
+import sys
+
+platform.python_implementation()   # 'CPython', 'PyPy', 'Jython', or 'IronPython'.
+sys.implementation.name            # 'cpython'
+sys.version_info                   # sys.version_info(major=3, minor=12, ...)
+sys.version_info >= (3, 10)        # Version checks.
+----
+
+== IronPython example
+
+[source,python]
+----
+import clr
+clr.AddReference("System.Windows.Forms")
+from System.Windows.Forms import MessageBox
+
+MessageBox.Show("Hello from IronPython")
+----
+
+== Jython example
+
+[source,python]
+----
+from java.lang import System
+from java.util import ArrayList
+
+System.out.println("Hello from Jython")
+items = ArrayList()
+items.add("a")
+----
+
+== Transcrypt
+
+[source,sh]
+----
+pip install transcrypt
+transcrypt -b -m hello.py      # Writes JavaScript to __target__/hello.js.
+----
+
+Transcrypt modules can call JavaScript libraries, and run in browsers or
+Node.js.
+
+== Calling Python from other languages
+
+* From C#, without IronPython, run a Python script as a subprocess and exchange
+  data, eg. JSON, through `stdin` and `stdout`. Libraries such as Python.NET
+  (`pythonnet`) embed CPython in .NET processes.
+* From C or C++, embed the interpreter with the Python/C API (`Py_Initialize()`,
+  `PyRun_SimpleString()`).
+* From Java, use GraalPy or a subprocess.
+
+See also link:../../apis/interop/c-interop.adoc[C interoperability].

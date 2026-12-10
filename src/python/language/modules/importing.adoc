@@ -1,0 +1,180 @@
+= Python: Importing
+
+== Import statements
+
+[source,python]
+----
+import math                      # Bind the module to the name "math".
+math.sqrt(16)
+
+import numpy as np               # An alias.
+
+from math import sqrt, pi        # Import specific names.
+from math import sqrt as square_root
+
+from math import *               # Import all public names. Avoid in real code.
+
+import os.path                   # Import a submodule. Binds "os".
+from os import path              # Binds "path".
+import xml.etree.ElementTree as ET
+----
+
+Importing a submodule imports its parent packages first. `import a.b.c` runs
+`+a/__init__.py+`, then `+a/b/__init__.py+`, then `a/b/c.py`. Importing a
+package doesn't import its submodules, unless its `+__init__.py+` does so.
+
+[source,python]
+----
+import xml
+xml.etree              # AttributeError, unless something else imported xml.etree.
+import xml.etree.ElementTree
+xml.etree.ElementTree  # Works now.
+----
+
+== Star imports and +__all__+
+
+`+from module import *+` imports every name that doesn't start with an
+underscore, or, if the module defines `+__all__+`, only the names listed there.
+Star imports make it unclear where names come from, and can silently overwrite
+existing names.
+
+[source,python]
+----
+# shapes.py
+__all__ = ["Circle", "Square"]    # The public API.
+
+class Circle: ...
+class Square: ...
+class _Helper: ...
+def internal(): ...
+----
+
+`+from shapes import *+` imports only `Circle` and `Square`. Explicit imports,
+eg. `from shapes import internal`, ignore `+__all__+`.
+
+== Relative imports
+
+Inside a package, relative imports use dots to refer to the current package
+(`.`) or its parents (`..`).
+
+[source,python]
+----
+# mypackage/utils/strings.py
+from . import numbers            # mypackage/utils/numbers.py
+from .numbers import parse
+from .. import core              # mypackage/core.py
+from ..core import Engine
+----
+
+Relative imports only work in a module that's part of a package and imported as
+such, eg. with `python -m mypackage.utils.strings`. Running the file directly
+raises `ImportError: attempted relative import with no known parent package`.
+Python 3 has no implicit relative imports. A plain `import numbers` always means
+a top-level module.
+
+== PEP 8 rules for imports
+
+* Put imports at the top of the file, after the module docstring and before
+  globals.
+* Put one module per `import` line. `from x import a, b` is fine.
+* Group imports in this order, with a blank line between groups: standard
+  library, third-party packages, then local application modules.
+* Prefer absolute imports. Explicit relative imports are acceptable inside
+  packages.
+* Avoid wildcard imports.
+
+[source,python]
+----
+import os
+import sys
+
+import requests
+
+from myapp import models
+from myapp.utils import slugify
+----
+
+Tools such as `isort` and Ruff sort imports automatically.
+
+== Programmatic importing
+
+`importlib.import_module()` imports a module whose name is a string, eg. for
+plugins.
+
+[source,python]
+----
+import importlib
+
+module = importlib.import_module("json")
+module = importlib.import_module(".utils", package="mypackage")   # Relative.
+cls = getattr(importlib.import_module("collections"), "OrderedDict")
+----
+
+The built-in `+__import__()+` function is what `import` statements call. Don't
+use it directly. It returns the top-level package, not the submodule, eg.
+`+__import__("os.path")+` returns `os`.
+
+== Importing from an arbitrary location
+
+[source,python]
+----
+import sys
+sys.path.insert(0, "/path/to/dir")   # Then import as usual.
+import mymodule
+
+import importlib.util
+spec = importlib.util.spec_from_file_location("mymodule", "/path/to/mymodule.py")
+mymodule = importlib.util.module_from_spec(spec)
+sys.modules["mymodule"] = mymodule
+spec.loader.exec_module(mymodule)
+----
+
+Prefer installing your code as a package (`pip install -e .`) to modifying
+`sys.path`.
+
+== Re-importing a module
+
+A second `import` statement doesn't re-run a module. To reload a module after
+editing it, eg. in the REPL, use `importlib.reload()`.
+
+[source,python]
+----
+import importlib
+import mymodule
+
+importlib.reload(mymodule)
+----
+
+`reload()` re-runs the module's code in the existing module object. Names
+imported with `from mymodule import x` elsewhere still refer to the old objects,
+and instances of old classes keep their old class.
+
+== Handling optional dependencies
+
+[source,python]
+----
+try:
+    import ujson as json
+except ImportError:
+    import json
+
+try:
+    import numpy
+except ImportError:
+    numpy = None
+----
+
+== Lazy imports
+
+An `import` statement inside a function runs only when the function is called.
+This avoids slow startup and can break circular imports, at the cost of hiding
+the dependency.
+
+[source,python]
+----
+def plot(data):
+    import matplotlib.pyplot as plt    # Imported on first use.
+    plt.plot(data)
+----
+
+Run `python -X importtime script.py` to see how long each import takes.

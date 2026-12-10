@@ -1,0 +1,170 @@
+= Python: Functions
+
+== Defining and calling functions
+
+[source,python]
+----
+def greet(name):
+    """Return a greeting."""      # Optional docstring.
+    return f"Hello, {name}"
+
+greet("Ann")              # 'Hello, Ann'
+greet(name="Ann")         # Keyword argument.
+----
+
+`def` is an executable statement. It creates a function object and binds it to a
+name when it runs. Functions are first-class objects. They can be assigned,
+stored in data structures, passed as arguments, and returned from other
+functions.
+
+[source,python]
+----
+say = greet
+say("Bob")                        # 'Hello, Bob'
+handlers = [str.upper, str.lower]
+[h("Hi") for h in handlers]       # ['HI', 'hi']
+
+greet.__name__     # 'greet'
+greet.__doc__      # 'Return a greeting.'
+greet.__defaults__, greet.__code__, greet.__annotations__
+----
+
+== Returning values
+
+A function without a `return` statement, or with a bare `return`, returns
+`None`. `return` ends the function immediately, even inside a loop.
+
+[source,python]
+----
+def nothing():
+    pass
+
+nothing() is None     # True
+
+def divide(a, b):
+    return a // b, a % b      # Return several values as a tuple.
+
+q, r = divide(7, 2)           # Unpack the tuple.
+result = divide(7, 2)         # (3, 1). One name gets the whole tuple.
+----
+
+Forgetting to unpack a tuple result leads to confusing errors later, eg.
+`TypeError` about tuples deep in other code.
+
+== Default argument values
+
+[source,python]
+----
+def make(item, quantity=1, unit="pcs"):
+    return f"{quantity} {unit} of {item}"
+
+make("bolts")                 # '1 pcs of bolts'
+make("bolts", 5)              # '5 pcs of bolts'
+make("bolts", unit="kg")      # '1 kg of bolts'
+----
+
+Parameters with defaults MUST come after parameters without them.
+
+=== Mutable default arguments
+
+Default values are evaluated ONCE, when the `def` statement runs, not on each
+call. A mutable default value is shared between all calls.
+
+[source,python]
+----
+def append_bad(x, items=[]):
+    items.append(x)
+    return items
+
+append_bad(1)    # [1]
+append_bad(2)    # [1, 2]. The same list!
+
+def append_good(x, items=None):
+    if items is None:          # Use "is None", not "if not items".
+        items = []
+    items.append(x)
+    return items
+----
+
+`if not items:` would also replace a caller's empty list, which breaks callers
+that expect the function to fill the list they passed in.
+
+The shared default can be used deliberately, eg. as a simple cache, but
+`functools.lru_cache` is clearer.
+
+== Argument passing
+
+Arguments are passed by assignment. The parameter becomes a new name for the
+caller's object. Mutating that object is visible to the caller. Rebinding the
+parameter isn't.
+
+[source,python]
+----
+def modify(lst, n):
+    lst.append(4)        # Visible to the caller.
+    lst = [0]            # Not visible. Rebinds the local name.
+    n += 1               # Not visible. ints are immutable.
+
+nums, count = [1, 2, 3], 0
+modify(nums, count)
+nums, count              # ([1, 2, 3, 4], 0)
+----
+
+To avoid changing the caller's list, copy it first: `lst = list(lst)`.
+
+== Nested functions
+
+Functions can be defined inside other functions. The inner function is created
+each time the outer function runs, and it can access the outer function's
+variables.
+
+[source,python]
+----
+def fibonacci(n):
+    def step(a, b):
+        return b, a + b
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = step(a, b)
+    return a
+----
+
+See link:./lambdas-and-closures.adoc[Lambdas and closures].
+
+== Function calls with list arguments
+
+Passing a list passes a reference to the same list. A function can iterate over
+it, read it, or change it.
+
+[source,python]
+----
+def total(values):
+    result = 0
+    for v in values:
+        result += v
+    return result
+
+total([1, 2, 3])     # 6
+----
+
+For variable numbers of arguments, see link:./parameters.adoc[Function
+parameters].
+
+== User-defined method objects
+
+A function defined in a class becomes a method. Accessing it through an instance
+creates a _bound method_ object, which remembers the instance as `self`.
+
+[source,python]
+----
+class A:
+    def f(self, x):
+        return x * 2
+
+a = A()
+m = a.f          # Bound method. m.__self__ is a, m.__func__ is A.f.
+m(3)             # 6. Same as A.f(a, 3).
+A.f              # A plain function in Python 3. Python 2 called it an "unbound method".
+----
+
+See link:../oop/classes.adoc[Classes].

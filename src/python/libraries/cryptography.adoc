@@ -1,0 +1,114 @@
+= Python: Cryptography libraries
+
+The standard library provides hashing (`hashlib`), MACs (`hmac`), secure random
+numbers (`secrets`), and TLS (`ssl`), but no general-purpose encryption. See
+link:../apis/security/hashing.adoc[Hashing and password storage].
+
+For encryption and signatures, use the `cryptography` package, or PyCryptodome.
+The original PyCrypto package is unmaintained and has known vulnerabilities.
+Don't use it.
+
+== Symmetric encryption with Fernet
+
+Fernet, from `cryptography`, provides authenticated symmetric encryption with a
+simple API. It uses AES-128 in CBC mode with an HMAC-SHA256 signature.
+
+[source,python]
+----
+from cryptography.fernet import Fernet
+
+key = Fernet.generate_key()        # Store this secret safely.
+f = Fernet(key)
+token = f.encrypt(b"secret message")
+f.decrypt(token)                   # b'secret message'. Raises InvalidToken if tampered with.
+f.decrypt(token, ttl=60)           # Reject tokens older than 60 seconds.
+----
+
+== AES-GCM
+
+[source,python]
+----
+import os
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+key = AESGCM.generate_key(bit_length=256)
+aesgcm = AESGCM(key)
+nonce = os.urandom(12)                         # MUST be unique for each message with the same key.
+ciphertext = aesgcm.encrypt(nonce, b"data", b"associated data")
+aesgcm.decrypt(nonce, ciphertext, b"associated data")
+----
+
+== RSA encryption and signatures
+
+[source,python]
+----
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa, padding
+
+private_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+public_key = private_key.public_key()
+
+# Asymmetric encryption: anyone with the public key can encrypt. Only the private key decrypts.
+ciphertext = public_key.encrypt(
+    b"secret",
+    padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+)
+plaintext = private_key.decrypt(
+    ciphertext,
+    padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+)
+
+# Signatures: the private key signs. Anyone with the public key verifies.
+signature = private_key.sign(
+    b"message",
+    padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+    hashes.SHA256(),
+)
+public_key.verify(                 # Raises InvalidSignature on failure.
+    signature, b"message",
+    padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+    hashes.SHA256(),
+)
+
+pem = private_key.private_bytes(
+    encoding=serialization.Encoding.PEM,
+    format=serialization.PrivateFormat.PKCS8,
+    encryption_algorithm=serialization.BestAvailableEncryption(b"passphrase"),
+)
+----
+
+RSA can only encrypt small messages. To encrypt data, generate a random
+symmetric key, encrypt the data with it, and encrypt the key with RSA ("hybrid
+encryption"). For new designs, Ed25519 signatures and X25519 key exchange are
+simpler and faster than RSA.
+
+[source,python]
+----
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+key = Ed25519PrivateKey.generate()
+sig = key.sign(b"message")
+key.public_key().verify(sig, b"message")
+----
+
+== PyCryptodome
+
+PyCryptodome is a maintained, mostly compatible replacement for PyCrypto.
+Install `pycryptodome` to use the `Crypto` package name, or `pycryptodomex` for
+`Cryptodome`.
+
+[source,python]
+----
+from Crypto.Cipher import AES
+from Crypto.Random import get_random_bytes
+
+key = get_random_bytes(32)
+cipher = AES.new(key, AES.MODE_GCM)
+ciphertext, tag = cipher.encrypt_and_digest(b"secret")
+nonce = cipher.nonce
+
+cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+plaintext = cipher.decrypt_and_verify(ciphertext, tag)
+----
+
+Never use ECB mode, and never reuse a nonce or IV with the same key.

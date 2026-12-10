@@ -1,0 +1,220 @@
+= Python: Attribute access, properties, and descriptors
+
+== Attribute access
+
+[source,python]
+----
+obj.attr                          # Get. AttributeError if missing.
+obj.attr = value                  # Set.
+del obj.attr                      # Delete.
+
+getattr(obj, "attr")              # Same as obj.attr, with the name as a string.
+getattr(obj, "attr", default)     # No AttributeError.
+setattr(obj, "attr", value)
+delattr(obj, "attr")
+hasattr(obj, "attr")              # Calls getattr() and checks for AttributeError.
+----
+
+In Python 3, `hasattr()` only catches `AttributeError`. In Python 2, it caught
+every exception, which could hide bugs in properties.
+
+== Properties
+
+`@property` turns a method into a computed attribute. Callers use attribute
+syntax, so you can start with a plain attribute and switch to a property later
+without changing the interface. Don't write Java-style `get_x()` and `set_x()`
+methods.
+
+[source,python]
+----
+class Celsius:
+    def __init__(self, temperature=0):
+        self.temperature = temperature      # Goes through the setter.
+
+    @property
+    def temperature(self):
+        """The temperature in degrees Celsius."""   # Becomes the property's docstring.
+        return self._temperature
+
+    @temperature.setter
+    def temperature(self, value):
+        if value < -273.15:
+            raise ValueError("Below absolute zero")
+        self._temperature = value
+
+    @temperature.deleter
+    def temperature(self):
+        del self._temperature
+
+    @property
+    def fahrenheit(self):                   # Read-only: no setter.
+        return self._temperature * 9 / 5 + 32
+
+c = Celsius(25)
+c.fahrenheit       # 77.0
+c.temperature = -300   # ValueError
+c.fahrenheit = 0   # AttributeError: property 'fahrenheit' of 'Celsius' object has no setter
+----
+
+Store the underlying value under a different name, eg. `+_temperature+`. Using
+the property's own name in its getter causes infinite recursion.
+
+=== Overriding part of a property in a subclass
+
+`property.getter()`, `property.setter()`, and `property.deleter()` return a copy
+of the property with one function replaced.
+
+[source,python]
+----
+class Base:
+    @property
+    def x(self):
+        return self._x
+
+    @x.setter
+    def x(self, value):
+        self._x = value
+
+class Child(Base):
+    @Base.x.setter                  # Reuse Base's getter, replace the setter.
+    def x(self, value):
+        self._x = abs(value)
+----
+
+=== Properties without decorators
+
+[source,python]
+----
+class P:
+    def get_x(self): return self._x
+    def set_x(self, value): self._x = value
+    def del_x(self): del self._x
+
+    x = property(get_x, set_x, del_x, "The x property.")
+----
+
+=== Cached properties
+
+`functools.cached_property` (3.8) computes a value once per instance, then
+stores it as an ordinary instance attribute.
+
+[source,python]
+----
+from functools import cached_property
+
+class Dataset:
+    @cached_property
+    def stats(self):
+        return expensive_computation()
+----
+
+== Customizing attribute access
+
+[cols="1,3"]
+|===
+| Method | Called when
+
+| `+__getattr__(self, name)+` | Normal lookup fails. Use it for fallbacks and delegation.
+| `+__getattribute__(self, name)+` | On EVERY attribute access. Rarely needed.
+| `+__setattr__(self, name, value)+` | On every assignment to an attribute.
+| `+__delattr__(self, name)+` | On every deletion.
+| `+__dir__(self)+` | `dir(obj)`.
+|===
+
+[source,python]
+----
+class Proxy:
+    def __init__(self, target):
+        self._target = target
+
+    def __getattr__(self, name):          # Only for names not found normally.
+        return getattr(self._target, name)
+
+class Frozen:
+    def __setattr__(self, name, value):
+        raise AttributeError("Read-only")
+----
+
+Inside `+__setattr__()+` and `+__getattribute__()+`, use
+`+super().__setattr__()+` or `+object.__getattribute__(self, name)+` to avoid
+infinite recursion.
+
+== Descriptors
+
+A descriptor is an object, stored as a class attribute, that defines any of
+`+__get__()+`, `+__set__()+`, or `+__delete__()+`. It controls what happens when
+that attribute is accessed on instances. Functions, `property`, `classmethod`,
+and `staticmethod` are all descriptors.
+
+* A *data descriptor* defines `+__set__()+` or `+__delete__()+`.
+* A *non-data descriptor* defines only `+__get__()+`. Functions are non-data
+  descriptors.
+
+[source,python]
+----
+class Positive:
+    def __set_name__(self, owner, name):    # (3.6) Called when the class is created.
+        self.private_name = "_" + name
+
+    def __get__(self, obj, objtype=None):
+        if obj is None:                     # Accessed on the class.
+            return self
+        return getattr(obj, self.private_name)
+
+    def __set__(self, obj, value):
+        if value <= 0:
+            raise ValueError("Must be positive")
+        setattr(obj, self.private_name, value)
+
+class Order:
+    quantity = Positive()
+    price = Positive()
+
+    def __init__(self, quantity, price):
+        self.quantity = quantity            # Calls Positive.__set__.
+        self.price = price
+
+Order(2, 10).quantity       # 2
+Order(-1, 10)               # ValueError: Must be positive
+----
+
+=== Two-way conversions
+
+A descriptor can store a value in one form and expose it in several.
+
+[source,python]
+----
+class Hertz:
+    def __get__(self, obj, objtype=None):
+        return obj._frequency
+
+    def __set__(self, obj, value):
+        obj._frequency = float(value)
+
+class Second:
+    def __get__(self, obj, objtype=None):
+        return 1 / obj._frequency           # The period is derived from the frequency.
+
+    def __set__(self, obj, value):
+        obj._frequency = 1 / float(value)
+
+class Oscillator:
+    frequency = Hertz()
+    period = Second()
+
+osc = Oscillator()
+osc.period = 0.5
+osc.frequency     # 2.0
+----
+
+=== Dotted lookup order
+
+For `obj.attr`, `+object.__getattribute__()+` looks in the following places, in
+order.
+
+. A *data descriptor* named `attr` on the class (or its bases). This is why
+  properties can't be shadowed by instance attributes.
+. The instance's `+__dict__+`.
+. A *non-data descriptor* or plain attribute on the class. This is why assigning
+  a function to an instance attribute hides the method.
+. `+__getattr__()+`, if it's defined. Otherwise, `AttributeError`.

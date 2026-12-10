@@ -1,0 +1,207 @@
+= Python: HTTP clients and servers
+
+The standard library includes a basic HTTP client (`urllib.request`), a basic
+HTTP server (`http.server`), and a WSGI reference server (`wsgiref`). For real
+applications, the third-party `requests` or `httpx` libraries are easier
+clients, and a framework such as Flask or Django, behind a production server, is
+better than `http.server`.
+
+== HTTP GET with urllib.request
+
+[source,python]
+----
+import json
+import urllib.request
+
+with urllib.request.urlopen("https://httpbin.org/get", timeout=10) as response:
+    response.status                   # 200
+    response.headers["Content-Type"]  # 'application/json'
+    body = response.read()            # bytes
+
+data = json.loads(body)
+----
+
+`urlopen()` raises `urllib.error.HTTPError` for 4xx and 5xx responses, and
+`urllib.error.URLError` for network errors. `HTTPError` is a subclass of
+`URLError`, so catch it first.
+
+[source,python]
+----
+import urllib.error
+
+try:
+    urllib.request.urlopen("https://httpbin.org/status/404")
+except urllib.error.HTTPError as e:
+    print(e.code, e.reason)           # 404 NOT FOUND
+    e.read()                          # The error response body.
+except urllib.error.URLError as e:
+    print("Network error:", e.reason)
+----
+
+=== Query strings and headers
+
+[source,python]
+----
+from urllib.parse import urlencode, quote, urlparse, parse_qs, urljoin
+
+params = urlencode({"q": "python files", "page": 2})   # 'q=python+files&page=2'
+url = f"https://example.com/search?{params}"
+
+req = urllib.request.Request(url, headers={"User-Agent": "my-script/1.0"})
+with urllib.request.urlopen(req) as resp:
+    ...
+
+quote("a b/c")                         # 'a%20b/c'
+urlparse("https://a.com:8080/p?x=1")   # ParseResult(scheme='https', netloc='a.com:8080', path='/p', ...)
+parse_qs("x=1&x=2&y=3")                # {'x': ['1', '2'], 'y': ['3']}
+urljoin("https://a.com/b/c", "../d")   # 'https://a.com/d'
+----
+
+== HTTP POST
+
+Passing `data` makes the request a POST. The data MUST be `bytes`.
+
+[source,python]
+----
+from urllib.parse import urlencode
+import json
+import urllib.request
+
+form = urlencode({"name": "Ann"}).encode("ascii")
+with urllib.request.urlopen("https://httpbin.org/post", data=form) as resp:
+    print(resp.read().decode())
+
+payload = json.dumps({"name": "Ann"}).encode("utf-8")
+req = urllib.request.Request(
+    "https://httpbin.org/post",
+    data=payload,
+    headers={"Content-Type": "application/json"},
+    method="POST",                    # Also "PUT", "DELETE", "PATCH".
+)
+with urllib.request.urlopen(req) as resp:
+    result = json.load(resp)
+----
+
+== Decoding the response by its charset
+
+[source,python]
+----
+with urllib.request.urlopen("https://example.com") as resp:
+    charset = resp.headers.get_content_charset() or "utf-8"
+    text = resp.read().decode(charset)
+----
+
+== Downloading a file
+
+[source,python]
+----
+import shutil
+import urllib.request
+
+with urllib.request.urlopen(url) as resp, open("file.zip", "wb") as out:
+    shutil.copyfileobj(resp, out)
+
+urllib.request.urlretrieve(url, "file.zip")   # Legacy interface.
+----
+
+== Running a simple HTTP server
+
+Serve the files in the current directory, eg. to test a static site. It's not
+suitable for production.
+
+[source,sh]
+----
+python3 -m http.server                       # http://localhost:8000
+python3 -m http.server 9000 --bind 127.0.0.1 --directory public
+----
+
+== Handling GET, POST, and PUT with BaseHTTPRequestHandler
+
+[source,python]
+----
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+class Handler(BaseHTTPRequestHandler):
+    def _send_json(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self._send_json(200, {"path": self.path})
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        data = json.loads(self.rfile.read(length) or b"{}")
+        self._send_json(201, {"received": data})
+
+    do_PUT = do_POST
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer(("127.0.0.1", 8000), Handler)
+    server.serve_forever()
+----
+
+=== Programmatic file server
+
+[source,python]
+----
+import functools
+import http.server
+import threading
+import webbrowser
+
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory="public")
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 8000), handler)
+threading.Thread(target=server.serve_forever, daemon=True).start()   # Serve in a thread...
+webbrowser.open("http://127.0.0.1:8000")                            # ...and open a browser.
+----
+
+In Python 2, these classes lived in the `SimpleHTTPServer` and `BaseHTTPServer`
+modules.
+
+== WSGI
+
+The Web Server Gateway Interface (WSGI, PEP 3333) is the standard interface
+between Python web applications and web servers. A WSGI application is a
+callable that takes the request environment and a `start_response` function, and
+returns an iterable of `bytes`.
+
+[source,python]
+----
+def application(environ, start_response):
+    path = environ.get("PATH_INFO", "/")
+    body = f"Hello from {path}".encode("utf-8")
+    start_response("200 OK", [("Content-Type", "text/plain"),
+                              ("Content-Length", str(len(body)))])
+    return [body]
+
+if __name__ == "__main__":
+    from wsgiref.simple_server import make_server
+    with make_server("", 8000, application) as server:   # Development server only.
+        server.serve_forever()
+----
+
+Flask and Django are WSGI applications. Production WSGI servers include
+Gunicorn, uWSGI, and Waitress. ASGI is the asynchronous successor, used by
+FastAPI and Starlette with servers such as Uvicorn.
+
+== Opening a web browser
+
+[source,python]
+----
+import webbrowser
+
+webbrowser.open("https://python.org")            # Default browser.
+webbrowser.open_new_tab("https://python.org")
+webbrowser.get("firefox").open("https://python.org")   # A specific browser, if registered.
+----
+
+[source,sh]
+----
+python3 -m webbrowser -t "https://python.org"
+----

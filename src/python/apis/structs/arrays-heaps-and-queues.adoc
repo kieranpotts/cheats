@@ -1,0 +1,275 @@
+= Python: Arrays, heaps, queues, stacks, and linked lists
+
+== The array module
+
+`array.array` is a compact sequence of numbers of one C type. It uses much less
+memory than a list of Python objects. For numerical work, NumPy arrays are more
+capable.
+
+[source,python]
+----
+from array import array
+
+a = array("i", [1, 2, 3])     # Signed int.
+a[0]                          # 1
+a.append(4)
+a.insert(0, 0)                # array('i', [0, 1, 2, 3, 4])
+a.extend([5, 6])              # From an iterable or array of the same type.
+a.fromlist([7, 8])
+a.remove(0)                   # Remove the first occurrence.
+a.pop()                       # Remove and return the last item.
+a.pop(0)                      # Or the item at an index.
+a.index(3)                    # Index of the first occurrence.
+a.count(3)
+a.reverse()
+a.tolist()                    # Convert to a list.
+a.tobytes()                   # Raw bytes. Called tostring() in Python 2.
+a.buffer_info()               # (memory address, number of items)
+a.itemsize                    # Bytes per item.
+a.typecode                    # 'i'
+
+chars = array("u", "hello")   # Unicode characters. Deprecated since 3.3 (use "w" in 3.13).
+chars.fromunicode(" world")   # Called fromstring() in Python 2.
+
+array("i", [1]).append(1.5)   # TypeError: 'float' object cannot be interpreted as an integer
+----
+
+[cols="1,2,1"]
+|===
+| Typecode | C type | Minimum bytes
+
+| `b`, `B` | signed char, unsigned char | 1
+| `h`, `H` | signed short, unsigned short | 2
+| `i`, `I` | signed int, unsigned int | 2
+| `l`, `L` | signed long, unsigned long | 4
+| `q`, `Q` | signed long long, unsigned long long | 8
+| `f` | float | 4
+| `d` | double | 8
+| `u`, `w` | Unicode character | 2, 4
+|===
+
+== Heaps with heapq
+
+The `heapq` module implements a binary min-heap on a plain list. The smallest
+item is always at index 0.
+
+[source,python]
+----
+import heapq
+
+heap = []
+heapq.heappush(heap, 5)
+heapq.heappush(heap, 1)
+heapq.heappush(heap, 3)
+heap[0]                       # 1. Peek at the smallest.
+heapq.heappop(heap)           # 1
+heapq.heappushpop(heap, 2)    # Push, then pop. Faster than separate calls.
+heapq.heapreplace(heap, 4)    # Pop, then push.
+
+nums = [5, 1, 8, 3]
+heapq.heapify(nums)           # Turn a list into a heap in place, in O(n).
+----
+
+=== Largest and smallest items
+
+[source,python]
+----
+nums = [1, 8, 2, 23, 7, -4, 18, 23, 42, 37, 2]
+heapq.nlargest(3, nums)       # [42, 37, 23]
+heapq.nsmallest(3, nums)      # [-4, 1, 2]
+
+people = [{"name": "Ann", "age": 30}, {"name": "Bob", "age": 25}]
+heapq.nsmallest(1, people, key=lambda p: p["age"])
+----
+
+For one item, `min()` and `max()` are faster. When N is close to the size of the
+collection, `sorted(items)[:n]` is faster.
+
+=== Max-heaps and priority queues
+
+`heapq` only provides a min-heap. For a max-heap, push negated values. For a
+priority queue, push `(priority, counter, item)` tuples. The counter breaks
+ties, so items themselves are never compared.
+
+[source,python]
+----
+import heapq
+import itertools
+
+counter = itertools.count()
+pq = []
+heapq.heappush(pq, (2, next(counter), "write code"))
+heapq.heappush(pq, (1, next(counter), "write spec"))
+priority, _, task = heapq.heappop(pq)    # (1, 1, 'write spec')
+----
+
+== Binary search with bisect
+
+`bisect` finds insertion points in sorted lists in O(log n).
+
+[source,python]
+----
+import bisect
+
+a = [1, 2, 4, 4, 8]
+bisect.bisect_left(a, 4)    # 2. Leftmost position where 4 could be inserted.
+bisect.bisect_right(a, 4)   # 4. Rightmost position. bisect() is an alias.
+bisect.insort(a, 5)         # Insert, keeping the list sorted.
+
+def index(a, x):
+    """Locate the leftmost value exactly equal to x."""
+    i = bisect.bisect_left(a, x)
+    if i != len(a) and a[i] == x:
+        return i
+    raise ValueError(f"{x} not in list")
+
+def grade(score, breakpoints=(60, 70, 80, 90), grades="FDCBA"):
+    return grades[bisect.bisect(breakpoints, score)]
+
+bisect.bisect_left(records, 30, key=lambda r: r.age)   # key argument (3.10).
+----
+
+== The queue module
+
+`queue` provides thread-safe queues for passing work between threads. Blocking
+`get()` and `put()` calls wait until an item or space is available.
+
+[source,python]
+----
+import queue
+import threading
+
+q = queue.Queue(maxsize=10)        # FIFO. maxsize=0 means unlimited.
+lifo = queue.LifoQueue()           # A stack.
+pq = queue.PriorityQueue()         # Lowest value first. Put (priority, item) tuples.
+simple = queue.SimpleQueue()       # Unbounded, without task tracking.
+
+def worker():
+    while True:
+        item = q.get()             # Blocks until an item is available.
+        if item is None:
+            break
+        print("Processing", item)
+        q.task_done()
+
+t = threading.Thread(target=worker)
+t.start()
+for item in range(5):
+    q.put(item)
+q.join()                           # Wait until task_done() has been called for every item.
+q.put(None)                        # Tell the worker to stop.
+t.join()
+
+q.get(timeout=1)                   # Raises queue.Empty after 1 second.
+q.get_nowait()                     # Raises queue.Empty immediately.
+q.put_nowait(x)                    # Raises queue.Full.
+q.qsize(), q.empty(), q.full()     # Approximate, because other threads can change the queue.
+----
+
+For processes, use `multiprocessing.Queue`. For asyncio tasks, use
+`asyncio.Queue`.
+
+== Stacks
+
+A list works as a stack. `append()` and `pop()` are O(1) at the end.
+
+[source,python]
+----
+class Stack:
+    def __init__(self):
+        self._items = []
+
+    def push(self, item):
+        self._items.append(item)
+
+    def pop(self):
+        return self._items.pop()       # IndexError if empty.
+
+    def peek(self):
+        return self._items[-1]
+
+    def is_empty(self):
+        return not self._items
+
+    def __len__(self):
+        return len(self._items)
+----
+
+=== Checking balanced brackets
+
+[source,python]
+----
+def balanced(text):
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    for ch in text:
+        if ch in "([{":
+            stack.append(ch)
+        elif ch in pairs:
+            if not stack or stack.pop() != pairs[ch]:
+                return False
+    return not stack
+
+balanced("{[()]}")   # True
+balanced("([)]")     # False
+----
+
+== Linked lists
+
+Python has no built-in linked list. `collections.deque` covers most use cases. A
+minimal singly linked list looks like this.
+
+[source,python]
+----
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+class LinkedList:
+    def __init__(self):
+        self.head = None
+        self.size = 0
+
+    def push_front(self, value):          # O(1)
+        self.head = Node(value, self.head)
+        self.size += 1
+
+    def append(self, value):              # O(n)
+        node = Node(value)
+        if self.head is None:
+            self.head = node
+        else:
+            current = self.head
+            while current.next:
+                current = current.next
+            current.next = node
+        self.size += 1
+
+    def remove(self, value):
+        prev, current = None, self.head
+        while current:
+            if current.value == value:
+                if prev:
+                    prev.next = current.next
+                else:
+                    self.head = current.next
+                self.size -= 1
+                return
+            prev, current = current, current.next
+        raise ValueError(f"{value} not in list")
+
+    def __iter__(self):
+        current = self.head
+        while current:
+            yield current.value
+            current = current.next
+
+    def __len__(self):
+        return self.size
+
+ll = LinkedList()
+for v in (1, 2, 3):
+    ll.append(v)
+list(ll)          # [1, 2, 3]
+----

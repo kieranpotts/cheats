@@ -1,0 +1,244 @@
+= Python: Other libraries
+
+This page lists other third-party libraries, by category, with minimal examples.
+
+== Images: Pillow
+
+Pillow is the maintained fork of the Python Imaging Library (PIL).
+
+[source,python]
+----
+from PIL import Image
+
+with Image.open("photo.png") as im:
+    print(im.format, im.size, im.mode)       # PNG (800, 600) RGBA
+    im.thumbnail((128, 128))
+    im.convert("RGB").save("photo.jpg", "JPEG", quality=85)   # JPEG has no alpha channel.
+    im.rotate(90).show()
+----
+
+== Optical character recognition (OCR)
+
+`pytesseract` and `pyocr` are wrappers around the Tesseract OCR engine, which
+MUST be installed separately, eg. `sudo apt install tesseract-ocr`.
+
+[source,python]
+----
+import pytesseract
+from PIL import Image
+
+text = pytesseract.image_to_string(Image.open("scan.png"), lang="eng")
+
+import pyocr
+import pyocr.builders
+
+tool = pyocr.get_available_tools()[0]
+text = tool.image_to_string(Image.open("scan.png"), lang="eng",
+                            builder=pyocr.builders.TextBuilder())
+----
+
+== Audio
+
+The standard library's `wave` module reads and writes WAV files. On Windows,
+`winsound` plays beeps and sounds.
+
+[source,python]
+----
+import wave
+
+with wave.open("sound.wav", "rb") as w:
+    print(w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes())
+    frames = w.readframes(w.getnframes())
+
+import winsound                        # Windows only.
+winsound.Beep(440, 500)                # Frequency in Hz, duration in milliseconds.
+----
+
+To convert between audio formats, call the `ffmpeg` command-line tool with
+`subprocess`, or use `pydub`, which wraps it.
+
+[source,python]
+----
+import subprocess
+subprocess.run(["ffmpeg", "-i", "input.mp3", "output.wav"], check=True)
+----
+
+PyAudio provides bindings to PortAudio, for recording and playback. In blocking
+mode, you call `stream.read()` and `stream.write()`. In callback mode, PortAudio
+calls your function from another thread when it needs or has data.
+
+[source,python]
+----
+import pyaudio
+import wave
+
+with wave.open("sound.wav", "rb") as wf:
+    p = pyaudio.PyAudio()
+    stream = p.open(format=p.get_format_from_width(wf.getsampwidth()),
+                    channels=wf.getnchannels(), rate=wf.getframerate(), output=True)
+    while data := wf.readframes(1024):
+        stream.write(data)                 # Blocking mode.
+    stream.close()
+    p.terminate()
+----
+
+== Games and multimedia: pygame and pyglet
+
+[source,python]
+----
+import pygame
+
+pygame.init()
+screen = pygame.display.set_mode((640, 480))
+pygame.mixer.init()
+pygame.mixer.Sound("beep.wav").play()      # Short sound effects.
+pygame.mixer.music.load("song.ogg")        # Streamed background music.
+pygame.mixer.music.play(-1)                # Loop forever.
+
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+    screen.fill((0, 0, 0))
+    pygame.display.flip()
+pygame.quit()
+----
+
+pyglet is a windowing and multimedia library with OpenGL support, and no
+external dependencies.
+
+[source,python]
+----
+import pyglet
+
+window = pyglet.window.Window()
+label = pyglet.text.Label("Hello, world", x=window.width // 2, y=window.height // 2,
+                          anchor_x="center", anchor_y="center")
+
+@window.event
+def on_draw():
+    window.clear()
+    label.draw()
+
+pyglet.media.load("sound.wav", streaming=False).play()
+pyglet.app.run()
+----
+
+== Cross-platform apps: Kivy
+
+Kivy builds multi-touch apps for desktop and mobile platforms from the same
+code.
+
+[source,python]
+----
+from kivy.app import App
+from kivy.uix.button import Button
+
+class HelloApp(App):
+    def build(self):
+        return Button(text="Hello, Kivy")
+
+HelloApp().run()
+----
+
+== GUI automation: PyAutoGUI
+
+PyAutoGUI controls the mouse and keyboard, and takes screenshots. Moving the
+mouse to a screen corner raises `FailSafeException`, to stop runaway scripts.
+
+[source,python]
+----
+import pyautogui
+
+pyautogui.size()                       # Screen resolution.
+pyautogui.position()                   # Current mouse position.
+pyautogui.moveTo(100, 200, duration=0.5)
+pyautogui.click(); pyautogui.doubleClick(); pyautogui.rightClick()
+pyautogui.dragTo(300, 400, duration=1)
+pyautogui.scroll(-5)
+pyautogui.write("Hello", interval=0.05)
+pyautogui.press("enter")
+pyautogui.hotkey("ctrl", "c")
+pyautogui.screenshot("screen.png")
+pyautogui.locateOnScreen("button.png")   # Find an image on the screen.
+----
+
+== Parsing: PLY (Python Lex-Yacc)
+
+PLY implements the lex and yacc parsing tools in Python. Lex splits input into
+tokens, defined by regular expressions. Yacc builds a parser from grammar rules
+in function docstrings.
+
+[source,python]
+----
+import ply.lex as lex
+import ply.yacc as yacc
+
+tokens = ("NUMBER", "PLUS", "TIMES", "LPAREN", "RPAREN")
+t_PLUS, t_TIMES, t_LPAREN, t_RPAREN = r"\+", r"\*", r"\(", r"\)"
+t_ignore = " \t"
+
+def t_NUMBER(t):
+    r"\d+"
+    t.value = int(t.value)
+    return t
+
+def t_error(t):
+    raise SyntaxError(f"Illegal character {t.value[0]!r}")
+
+precedence = (("left", "PLUS"), ("left", "TIMES"))
+
+def p_expr_binop(p):
+    """expr : expr PLUS expr
+            | expr TIMES expr"""
+    p[0] = p[1] + p[3] if p[2] == "+" else p[1] * p[3]
+
+def p_expr_group(p):
+    "expr : LPAREN expr RPAREN"
+    p[0] = p[2]
+
+def p_expr_number(p):
+    "expr : NUMBER"
+    p[0] = p[1]
+
+def p_error(p):
+    raise SyntaxError("Parse error")
+
+lexer = lex.lex()
+parser = yacc.yacc()
+parser.parse("2 * (3 + 4)")      # 14
+----
+
+Lark and pyparsing are modern alternatives.
+
+== Science: ChemPy
+
+ChemPy is a package for chemistry: parsing formulas, balancing reactions,
+equilibria, ionic strength, and kinetics.
+
+[source,python]
+----
+from chempy import Substance, balance_stoichiometry
+
+Substance.from_formula("Fe(CN)6-3").mass          # Molar mass.
+reac, prod = balance_stoichiometry({"NH4ClO4", "Al"}, {"Al2O3", "HCl", "H2O", "N2"})
+dict(reac), dict(prod)
+----
+
+== GIS: ArcPy
+
+ArcPy is Esri's Python package for ArcGIS. It's only available with an ArcGIS
+installation.
+
+[source,python]
+----
+import arcpy
+
+arcpy.env.workspace = r"C:\data"
+arcpy.management.CreateFileGDB(r"C:\data", "output.gdb")
+
+with arcpy.da.SearchCursor(r"C:\data\city.gdb\parcels", ["OWNER"]) as cursor:
+    for (owner,) in cursor:          # Print one field's value for every row.
+        print(owner)
+----

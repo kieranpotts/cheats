@@ -1,0 +1,246 @@
+= Python: Inheritance and polymorphism
+
+== Basic inheritance
+
+[source,python]
+----
+class Rectangle:
+    def __init__(self, width, height):
+        self.width = width
+        self.height = height
+
+    def area(self):
+        return self.width * self.height
+
+    def perimeter(self):
+        return 2 * (self.width + self.height)
+
+class Square(Rectangle):
+    def __init__(self, side):
+        super().__init__(side, side)    # Call the base class initializer.
+
+s = Square(2)
+s.area()                         # 4. Inherited.
+isinstance(s, Rectangle)         # True
+issubclass(Square, Rectangle)    # True
+Square.__bases__                 # (<class 'Rectangle'>,)
+Square.__mro__                   # (Square, Rectangle, object)
+----
+
+Every class implicitly inherits from `object`. If a subclass doesn't define
+`+__init__()+`, it inherits the base class's.
+
+== Method overriding
+
+A subclass overrides a method by defining a method with the same name. Use
+`super()` to call the base class's version.
+
+[source,python]
+----
+class Parent:
+    def greet(self):
+        return "Hello from Parent"
+
+class Child(Parent):
+    def greet(self):
+        base = super().greet()
+        return base + " and Child"
+
+Child().greet()    # 'Hello from Parent and Child'
+----
+
+Python has no method overloading by signature. A second `def` with the same name
+replaces the first. Use default arguments, `+*args+`, or
+`functools.singledispatchmethod` instead.
+
+== super()
+
+`super()` returns a proxy that delegates method calls to the next class in the
+method resolution order (MRO). It isn't necessarily the direct parent. Inside a
+method, `super()` with no arguments is the same as `super(CurrentClass, self)`
+(3.0).
+
+== Multiple inheritance
+
+A class can inherit from several base classes. Python uses the C3 linearization
+algorithm to compute the MRO, which is the order in which base classes are
+searched for attributes.
+
+[source,python]
+----
+class A:
+    def hello(self):
+        return "A"
+
+class B(A):
+    def hello(self):
+        return "B -> " + super().hello()
+
+class C(A):
+    def hello(self):
+        return "C -> " + super().hello()
+
+class D(B, C):
+    def hello(self):
+        return "D -> " + super().hello()
+
+D().hello()       # 'D -> B -> C -> A'
+D.__mro__         # (D, B, C, A, object)
+D.mro()           # Same, as a list.
+----
+
+The MRO keeps two rules. A class always comes before its bases, and the bases
+keep the order in which they're listed. If no order satisfies both rules,
+defining the class raises `TypeError`.
+
+For cooperative multiple inheritance, every class in the hierarchy should call
+`super()`, and accept and pass on `+**kwargs+` that it doesn't use.
+
+[source,python]
+----
+class Base:
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
+class Named(Base):
+    def __init__(self, name, **kwargs):
+        self.name = name
+        super().__init__(**kwargs)
+
+class Aged(Base):
+    def __init__(self, age, **kwargs):
+        self.age = age
+        super().__init__(**kwargs)
+
+class Person(Named, Aged):
+    pass
+
+p = Person(name="Ann", age=30)
+----
+
+== Mixins
+
+A mixin is a small class that adds one behavior to other classes through
+multiple inheritance. It isn't meant to be instantiated on its own. List mixins
+before the main base class, so their methods take precedence in the MRO.
+
+[source,python]
+----
+import json
+
+class JSONMixin:
+    def to_json(self):
+        return json.dumps(vars(self))
+
+class ReprMixin:
+    def __repr__(self):
+        attrs = ", ".join(f"{k}={v!r}" for k, v in vars(self).items())
+        return f"{type(self).__name__}({attrs})"
+
+class Point(JSONMixin, ReprMixin):
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+p = Point(1, 2)
+p.to_json()   # '{"x": 1, "y": 2}'
+p             # Point(x=1, y=2)
+----
+
+A mixin can override methods of the class it's mixed into, and call the original
+with `super()`.
+
+[source,python]
+----
+class LoggingMixin:
+    def save(self):
+        print("Saving", self)
+        return super().save()
+
+class Document:
+    def save(self):
+        return "saved"
+
+class LoggedDocument(LoggingMixin, Document):
+    pass
+----
+
+== Plugins with subclass registration
+
+A base class can keep a registry of its subclasses, which acts as a simple
+plugin system. `+__init_subclass__()+` (3.6) runs whenever a subclass is
+defined.
+
+[source,python]
+----
+class Plugin:
+    registry = {}
+
+    def __init_subclass__(cls, name=None, **kwargs):
+        super().__init_subclass__(**kwargs)
+        Plugin.registry[name or cls.__name__.lower()] = cls
+
+class CSVExporter(Plugin, name="csv"):
+    def export(self, data): ...
+
+class JSONExporter(Plugin, name="json"):
+    def export(self, data): ...
+
+Plugin.registry["csv"]       # <class 'CSVExporter'>
+Plugin.__subclasses__()      # Direct subclasses, without a registry.
+----
+
+Before Python 3.6, this needed a metaclass. See
+link:./metaclasses.adoc[Metaclasses].
+
+== Polymorphism
+
+Polymorphism means using objects of different types through the same interface.
+Subclasses can override methods so that a call does the right thing for each
+type.
+
+[source,python]
+----
+class Shape:
+    def area(self):
+        raise NotImplementedError
+
+class Square(Shape):
+    def __init__(self, side):
+        self.side = side
+    def area(self):
+        return self.side ** 2
+
+class Circle(Shape):
+    def __init__(self, r):
+        self.r = r
+    def area(self):
+        return 3.14159 * self.r ** 2
+
+shapes = [Square(2), Circle(1)]
+[s.area() for s in shapes]     # [4, 3.14159]
+----
+
+== Duck typing
+
+"If it walks like a duck and quacks like a duck, it's a duck." Python cares
+whether an object has the methods you call, not what class it is. Classes don't
+need a common base class to be used interchangeably.
+
+[source,python]
+----
+class Duck:
+    def quack(self):
+        return "Quack"
+
+class Robot:
+    def quack(self):
+        return "Beep quack"
+
+def make_it_quack(thing):
+    return thing.quack()     # No type check needed.
+
+[make_it_quack(x) for x in (Duck(), Robot())]
+----
+
+Use `typing.Protocol` to describe a duck-typed interface for static type
+checkers. See link:../typing/type-hints.adoc[Type hints].

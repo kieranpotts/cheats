@@ -1,0 +1,99 @@
+= Python: Binary data and Base64
+
+== Packing and unpacking with struct
+
+The `struct` module converts between Python values and C structs represented as
+`bytes`. It's used for binary file formats and network protocols.
+
+[source,python]
+----
+import struct
+
+packed = struct.pack(">IhB", 1, -2, 255)    # Format a list of values into bytes.
+packed                                      # b'\x00\x00\x00\x01\xff\xfe\xff'
+struct.unpack(">IhB", packed)               # (1, -2, 255). Always returns a tuple.
+struct.calcsize(">IhB")                     # 7
+
+struct.pack("<f", 3.14)                     # Little-endian float.
+struct.pack("5s", b"hi")                    # b'hi\x00\x00\x00'. Fixed-length bytes, padded.
+
+for record in struct.iter_unpack("<HH", data):   # Repeated records.
+    ...
+
+header = struct.Struct("<4sII")             # Compile a format for reuse.
+magic, version, length = header.unpack_from(buffer, offset=0)
+header.pack_into(buffer, 0, b"RIFF", 1, 100)
+----
+
+The first character sets the byte order and alignment.
+
+[cols="1,2"]
+|===
+| Character | Meaning
+
+| `@` | Native byte order, size, and alignment (default).
+| `=` | Native byte order, standard sizes, no alignment.
+| `<` | Little-endian.
+| `>`, `!` | Big-endian. `!` is network byte order.
+|===
+
+[cols="1,2,1"]
+|===
+| Format | C type | Python type (standard size)
+
+| `x` | pad byte | (no value)
+| `c` | char | `bytes` of length 1
+| `b`, `B` | signed, unsigned char | `int` (1)
+| `?` | _Bool | `bool` (1)
+| `h`, `H` | short, unsigned short | `int` (2)
+| `i`, `I` | int, unsigned int | `int` (4)
+| `l`, `L` | long, unsigned long | `int` (4)
+| `q`, `Q` | long long, unsigned long long | `int` (8)
+| `e`, `f`, `d` | half, float, double | `float` (2, 4, 8)
+| `s` | char[] | `bytes`
+|===
+
+A number before a format character repeats it, eg. `"3i"` is the same as
+`"iii"`, but `"10s"` means a 10-byte string.
+
+== Integers and bytes
+
+[source,python]
+----
+(1024).to_bytes(2, "big")               # b'\x04\x00'
+(-1).to_bytes(2, "big", signed=True)    # b'\xff\xff'
+int.from_bytes(b"\x04\x00", "big")      # 1024
+----
+
+== Base64 and related encodings
+
+The `base64` module encodes binary data as ASCII text, eg. for email
+attachments, data URLs, and JSON payloads. Every function takes and returns
+`bytes`.
+
+[source,python]
+----
+import base64
+
+encoded = base64.b64encode(b"Hello, World!")   # b'SGVsbG8sIFdvcmxkIQ=='
+base64.b64decode(encoded)                      # b'Hello, World!'
+base64.b64encode("café".encode()).decode("ascii")   # Text in, text out.
+
+base64.urlsafe_b64encode(b"\xfb\xff")          # b'-_8='. Uses - and _ instead of + and /.
+base64.urlsafe_b64decode(b"-_8=")
+
+base64.b32encode(b"Hello")                     # b'JBSWY3DP'
+base64.b32decode(b"JBSWY3DP")
+base64.b16encode(b"Hello")                     # b'48656C6C6F'. Hex, uppercase.
+base64.b16decode(b"48656C6C6F")
+base64.a85encode(b"Hello")                     # b'87cURDZ'. ASCII85, as used by Adobe.
+base64.a85decode(b"87cURDZ")
+base64.b85encode(b"Hello")                     # b'NM&qnZv'. Base85, as used by Git.
+base64.b85decode(b"NM&qnZv")
+----
+
+[source,sh]
+----
+echo -n "Hello" | python3 -m base64        # Encode stdin.
+python3 -m base64 -d encoded.txt           # Decode a file.
+----

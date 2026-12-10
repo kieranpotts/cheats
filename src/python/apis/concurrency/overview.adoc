@@ -1,0 +1,157 @@
+= Python: Concurrency overview
+
+[cols="1,2,2"]
+|===
+| Approach | Best for | Notes
+
+| Threads (`threading`, `ThreadPoolExecutor`) | I/O-bound work: network calls, file I/O, waiting on databases. | Shared memory. In standard CPython, only one thread runs Python bytecode at a time.
+| Processes (`multiprocessing`, `ProcessPoolExecutor`) | CPU-bound work: computation, parsing, image processing. | True parallelism across cores. Separate memory. Data is pickled to pass between processes.
+| `asyncio` | Many concurrent I/O operations, eg. thousands of network connections. | Single-threaded, cooperative multitasking. Needs async-aware libraries.
+|===
+
+== The global interpreter lock (GIL)
+
+CPython has a global interpreter lock: a mutex that allows only one thread to
+execute Python bytecode at a time. It simplifies memory management, because
+reference counts don't need their own locks, and it makes single-threaded code
+and C extensions simpler and faster.
+
+The consequences are as follows.
+
+* Threads don't speed up CPU-bound pure Python code. Two threads doing
+  calculations take as long as one, or longer.
+* Threads still help with I/O-bound code. The GIL is released while a thread
+  waits on I/O, `time.sleep()`, or a lock.
+* C extensions can release the GIL during long computations. NumPy, `hashlib`,
+  and `zlib` do so for big inputs.
+* Some C functions hold the GIL for their whole run, eg. `math.factorial()`, so
+  other threads freeze until they return.
+
+Python 3.13 introduced an experimental free-threaded build of CPython, without
+the GIL (PEP 703). It's installed as a separate interpreter, eg. `python3.13t`.
+Other implementations, such as Jython and IronPython, have no GIL.
+
+== Working around the GIL
+
+=== Use processes
+
+[source,python]
+----
+from multiprocessing import Pool
+
+def cpu_heavy(n):
+    return sum(i * i for i in range(n))
+
+if __name__ == "__main__":
+    with Pool() as pool:                         # One worker per CPU core by default.
+        results = pool.map(cpu_heavy, [10**7] * 8)
+----
+
+=== Release the GIL in C or Cython
+
+In Cython, a `with nogil:` block runs C code without holding the GIL, so several
+threads can run it in parallel. The code inside the block can't touch Python
+objects.
+
+[source,cython]
+----
+from cython.parallel import prange
+
+def sum_squares(double[:] arr):
+    cdef double total = 0
+    cdef Py_ssize_t i
+    with nogil:
+        for i in prange(arr.shape[0]):
+            total += arr[i] * arr[i]
+    return total
+----
+
+=== Vectorize with NumPy
+
+NumPy operations run in C and often release the GIL, so whole-array operations
+avoid both Python loops and the GIL.
+
+== concurrent.futures
+
+`concurrent.futures` (3.2) provides the same high-level interface for threads
+and processes. It's the simplest way to run tasks in parallel.
+
+[source,python]
+----
+from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, as_completed
+import urllib.request
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=10) as resp:
+        return url, len(resp.read())
+
+urls = ["https://example.com", "https://python.org"]
+
+with ThreadPoolExecutor(max_workers=8) as executor:
+    for url, size in executor.map(fetch, urls):     # Results in input order.
+        print(url, size)
+
+with ThreadPoolExecutor() as executor:
+    futures = {executor.submit(fetch, url): url for url in urls}
+    for future in as_completed(futures):            # Results as they finish.
+        try:
+            print(future.result())
+        except Exception as e:
+            print(futures[future], "failed:", e)
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor() as executor:         # Same API, separate processes.
+        results = list(executor.map(cpu_heavy, [10**6] * 4))
+----
+
+== Sharing state
+
+=== Between threads
+
+Threads share memory. Protect shared mutable state with a lock. Even
+`counter += 1` isn't atomic.
+
+[source,python]
+----
+import threading
+
+counter = 0
+lock = threading.Lock()
+
+def increment():
+    global counter
+    for _ in range(100_000):
+        with lock:
+            counter += 1
+----
+
+Prefer passing data between threads with `queue.Queue` to sharing variables.
+
+=== Between processes
+
+Processes don't share memory. Pass data through queues or pipes, or use explicit
+shared memory.
+
+[source,python]
+----
+from multiprocessing import Process, Value, Array, Manager
+
+def work(counter, arr):
+    with counter.get_lock():
+        counter.value += 1
+    arr[0] = 42
+
+if __name__ == "__main__":
+    counter = Value("i", 0)           # A shared C int.
+    arr = Array("d", 3)               # A shared array of doubles.
+    p = Process(target=work, args=(counter, arr))
+    p.start()
+    p.join()
+
+    with Manager() as manager:        # Shared Python objects via a server process. Slower.
+        shared = manager.dict()
+        shared_list = manager.list()
+----
+
+See link:./threading.adoc[Threading],
+link:./multiprocessing.adoc[Multiprocessing], and link:./asyncio.adoc[asyncio].

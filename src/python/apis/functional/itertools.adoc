@@ -1,0 +1,178 @@
+= Python: The itertools module
+
+`itertools` provides fast, memory-efficient building blocks for working with
+iterators. Every function returns a lazy iterator.
+
+== Infinite iterators
+
+[source,python]
+----
+from itertools import count, cycle, repeat
+
+count(10)            # 10, 11, 12, ...
+count(0, 0.5)        # 0, 0.5, 1.0, ...
+cycle("AB")          # 'A', 'B', 'A', 'B', ...
+repeat("x", 3)       # 'x', 'x', 'x'. Infinite without the second argument.
+
+list(zip(count(1), "abc"))         # [(1, 'a'), (2, 'b'), (3, 'c')]
+list(map(pow, range(4), repeat(2)))  # [0, 1, 4, 9]
+----
+
+== Slicing iterators
+
+Generators and other iterators can't be sliced with `[]`. Use `islice()`.
+
+[source,python]
+----
+from itertools import islice
+
+def gen():
+    n = 0
+    while True:
+        n += 1
+        yield n
+
+list(islice(gen(), 5))         # [1, 2, 3, 4, 5]. islice(it, stop)
+list(islice(gen(), 2, 8, 2))   # [3, 5, 7]. islice(it, start, stop, step)
+next(islice(gen(), 9, None))   # 10. The 10th item.
+----
+
+Negative indexes aren't supported.
+
+== takewhile() and dropwhile()
+
+[source,python]
+----
+from itertools import takewhile, dropwhile
+
+nums = [1, 3, 5, 6, 7, 9]
+list(takewhile(lambda x: x % 2, nums))   # [1, 3, 5]. Stops at the first failure.
+list(dropwhile(lambda x: x % 2, nums))   # [6, 7, 9]. Starts at the first failure.
+----
+
+Unlike `filter()`, these functions stop checking the predicate after the first
+item that fails it.
+
+== Chaining iterators
+
+[source,python]
+----
+from itertools import chain
+
+list(chain([1, 2], (3, 4), "ab"))          # [1, 2, 3, 4, 'a', 'b']
+list(chain.from_iterable([[1, 2], [3]]))   # [1, 2, 3]. Flatten one level.
+----
+
+== Zipping until all iterators are exhausted
+
+[source,python]
+----
+from itertools import zip_longest
+
+list(zip_longest("ab", [1, 2, 3]))                # [('a', 1), ('b', 2), (None, 3)]
+list(zip_longest("ab", [1, 2, 3], fillvalue="-"))   # [('a', 1), ('b', 2), ('-', 3)]
+----
+
+== Accumulating
+
+[source,python]
+----
+from itertools import accumulate
+import operator
+
+list(accumulate([1, 2, 3, 4]))                 # [1, 3, 6, 10]
+list(accumulate([1, 2, 3, 4], operator.mul))   # [1, 2, 6, 24]
+list(accumulate([1, 2, 3], initial=100))       # [100, 101, 103, 106] (3.8)
+----
+
+== Grouping with groupby()
+
+`groupby(iterable, key=None)` groups CONSECUTIVE items that have the same key.
+Sort the data by the same key first to group all equal items together.
+
+[source,python]
+----
+from itertools import groupby
+
+[(k, list(g)) for k, g in groupby("AAABBBCCA")]
+# [('A', ['A', 'A', 'A']), ('B', ['B', 'B', 'B']), ('C', ['C', 'C']), ('A', ['A'])]
+
+things = [("animal", "bear"), ("plant", "cactus"), ("animal", "duck"), ("vehicle", "bus")]
+things.sort(key=lambda t: t[0])
+for kind, group in groupby(things, key=lambda t: t[0]):
+    print(kind, [name for _, name in group])
+# animal ['bear', 'duck']
+# plant ['cactus']
+# vehicle ['bus']
+
+words = ["apple", "avocado", "banana", "blueberry", "cherry"]
+{k: list(g) for k, g in groupby(words, key=lambda w: w[0])}
+
+{k: len(list(g)) for k, g in groupby(sorted("mississippi"))}
+# {'i': 4, 'm': 1, 'p': 2, 's': 4}
+----
+
+Each group is an iterator that shares the underlying iterable with `groupby()`.
+Advancing to the next group makes the previous group unusable, so convert groups
+to lists if you need to keep them.
+
+[source,python]
+----
+groups = groupby("AABB")
+saved = [g for _, g in groups]
+[list(g) for g in saved]        # [[], []]. The groups were consumed.
+----
+
+== Combinatorics
+
+[source,python]
+----
+from itertools import product, permutations, combinations, combinations_with_replacement
+
+list(product("ab", [1, 2]))       # [('a', 1), ('a', 2), ('b', 1), ('b', 2)]. Cartesian product.
+list(product([0, 1], repeat=3))   # All 3-bit tuples: (0, 0, 0) ... (1, 1, 1).
+list(permutations("abc", 2))      # [('a', 'b'), ('a', 'c'), ('b', 'a'), ('b', 'c'), ('c', 'a'), ('c', 'b')]
+len(list(permutations("abcd")))   # 24. All orderings of all items.
+list(combinations("abcd", 2))     # [('a', 'b'), ('a', 'c'), ('a', 'd'), ('b', 'c'), ('b', 'd'), ('c', 'd')]
+list(combinations_with_replacement("ab", 2))   # [('a', 'a'), ('a', 'b'), ('b', 'b')]
+----
+
+`product(a, b)` is the same as the nested loop `for x in a: for y in b:`. Items
+are chosen by position, not value, so repeated values in the input produce
+repeated outputs.
+
+== Other functions
+
+[source,python]
+----
+from itertools import compress, starmap, tee, filterfalse, pairwise, batched
+
+list(compress("abcdef", [1, 0, 1, 0, 1, 1]))   # ['a', 'c', 'e', 'f']
+list(starmap(pow, [(2, 3), (3, 2)]))           # [8, 9]
+a, b = tee(iter([1, 2, 3]))                    # Two independent iterators.
+list(filterfalse(str.isdigit, "a1b2"))         # ['a', 'b']
+list(pairwise([1, 2, 3, 4]))                   # [(1, 2), (2, 3), (3, 4)] (3.10)
+list(batched("abcdefg", 3))                    # [('a', 'b', 'c'), ('d', 'e', 'f'), ('g',)] (3.12)
+----
+
+== Recipes
+
+[source,python]
+----
+from itertools import islice, chain
+from collections import deque
+
+def take(n, iterable):
+    return list(islice(iterable, n))
+
+def nth(iterable, n, default=None):
+    return next(islice(iterable, n, None), default)
+
+def consume(iterator):
+    deque(iterator, maxlen=0)
+
+def flatten(list_of_lists):
+    return chain.from_iterable(list_of_lists)
+----
+
+The `more-itertools` package on PyPI implements many more recipes.

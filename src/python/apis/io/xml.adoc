@@ -1,0 +1,122 @@
+= Python: XML
+
+The standard library's `xml.etree.ElementTree` module parses, builds, and
+modifies XML documents. The third-party `lxml` package has a compatible but
+faster API, with full XPath 1.0 and XSLT support.
+
+[WARNING]
+====
+The standard library XML parsers aren't safe against maliciously constructed
+data, eg. "billion laughs" entity expansion. Use the third-party `defusedxml`
+package to parse untrusted XML.
+====
+
+== Parsing
+
+[source,python]
+----
+import xml.etree.ElementTree as ET
+
+tree = ET.parse("country_data.xml")     # From a file.
+root = tree.getroot()
+root = ET.fromstring("<root><a>1</a></root>")   # From a string.
+
+root.tag                     # 'data'
+root.attrib                  # {'version': '1.0'}
+root.text, root.tail
+len(root)                    # Number of children.
+root[0]                      # The first child.
+
+for child in root:           # Direct children.
+    print(child.tag, child.attrib)
+
+for country in root.iter("country"):   # All descendants with that tag.
+    name = country.get("name")         # An attribute. None if missing.
+    rank = country.find("rank").text   # The first matching child.
+    neighbors = country.findall("neighbor")
+    year = country.findtext("year", default="?")
+----
+
+== Searching with XPath
+
+ElementTree supports a subset of XPath.
+
+[source,python]
+----
+root.findall(".")                              # The root.
+root.findall("./country/neighbor")             # Grandchildren.
+root.findall(".//neighbor")                    # All descendants.
+root.findall(".//country[@name='Singapore']")  # By attribute value.
+root.findall(".//country[rank]")               # Countries with a rank child.
+root.findall(".//country[rank='1']")           # By child text.
+root.findall(".//year/..")                     # Parents of year elements.
+root.findall(".//neighbor[2]")                 # By position (1-based).
+
+ns = {"a": "http://www.w3.org/2005/Atom"}
+root.findall("a:entry", ns)                    # Namespaces.
+----
+
+== Building documents
+
+[source,python]
+----
+import xml.etree.ElementTree as ET
+
+root = ET.Element("library")
+book = ET.SubElement(root, "book", id="1")
+ET.SubElement(book, "title").text = "Dune"
+book.set("lang", "en")
+
+ET.indent(root)                                # Pretty-print (3.9).
+print(ET.tostring(root, encoding="unicode"))
+ET.ElementTree(root).write("library.xml", encoding="utf-8", xml_declaration=True)
+----
+
+== Modifying documents
+
+[source,python]
+----
+tree = ET.parse("country_data.xml")
+root = tree.getroot()
+
+for rank in root.iter("rank"):
+    rank.text = str(int(rank.text) + 1)
+    rank.set("updated", "yes")
+
+for country in root.findall("country"):
+    if int(country.find("rank").text) > 50:
+        root.remove(country)             # Remove a direct child.
+
+tree.write("output.xml")
+----
+
+== Parsing large files incrementally
+
+`iterparse()` yields elements as they're parsed, so you can process files that
+don't fit in memory. Clear each element after you use it to free memory.
+
+[source,python]
+----
+import xml.etree.ElementTree as ET
+
+for event, elem in ET.iterparse("huge.xml", events=("end",)):
+    if elem.tag == "record":
+        process(elem.findtext("name"))
+        elem.clear()
+----
+
+== lxml
+
+[source,python]
+----
+from lxml import etree
+
+tree = etree.parse("data.xml")
+tree.xpath("//country[rank < 5]/@name")         # Full XPath, including functions and comparisons.
+etree.tostring(tree, pretty_print=True)
+
+from lxml import html
+doc = html.fromstring(page_html)                # Lenient HTML parser.
+doc.xpath('//div[@class="price"]/text()')
+doc.cssselect("div.price")                      # Needs the cssselect package.
+----

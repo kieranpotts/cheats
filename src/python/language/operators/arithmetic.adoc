@@ -1,0 +1,93 @@
+= Python: Arithmetic operators
+
+[cols="1,2,2"]
+|===
+| Operator | Operation | Dunder method
+
+| `a + b` | Addition | `+__add__+`, `+__radd__+`
+| `a - b` | Subtraction | `+__sub__+`, `+__rsub__+`
+| `+a * b+` | Multiplication | `+__mul__+`, `+__rmul__+`
+| `a / b` | True division. Always returns a `float` for `int` operands. | `+__truediv__+`, `+__rtruediv__+`
+| `a // b` | Floor division. Rounds toward negative infinity. | `+__floordiv__+`, `+__rfloordiv__+`
+| `a % b` | Modulus. The result has the sign of `b`. | `+__mod__+`, `+__rmod__+`
+| `+a ** b+` | Exponentiation | `+__pow__+`, `+__rpow__+`
+| `-a`, `+a` | Negation, unary plus | `+__neg__+`, `+__pos__+`
+| `a @ b` | Matrix multiplication. No built-in type implements it, but NumPy does. | `+__matmul__+`
+|===
+
+Mixed `int` and `float` operands produce a `float`. Mixing `float` and `complex`
+produces a `complex`.
+
+== Division
+
+[source,python]
+----
+7 / 2        # 3.5
+6 / 2        # 3.0. Always a float, even when the result is whole.
+7 // 2       # 3
+-7 // 2      # -4. Floor, not truncation toward zero.
+7.0 // 2     # 3.0. Floor division of floats gives a float.
+7 % 2        # 1
+-7 % 2       # 1. Same sign as the divisor.
+7 % -2       # -1
+divmod(7, 2)   # (3, 1). Same as (7 // 2, 7 % 2).
+divmod(-7, 2)  # (-4, 1)
+1 / 0        # ZeroDivisionError
+
+import operator
+operator.truediv(7, 2), operator.floordiv(7, 2)
+
+import math
+math.fmod(-7, 2)    # -1.0. Sign of the dividend, like C.
+int(-7 / 2)         # -3. Truncation toward zero.
+----
+
+The invariant `++a == (a // b) * b + a % b++` always holds.
+
+In Python 2, `/` between two integers was floor division.
+`+from __future__ import division+` enabled Python 3 behavior.
+
+== Addition and multiplication of sequences
+
+`+` and `+*+` also work on sequences.
+
+[source,python]
+----
+"ab" + "cd"       # 'abcd'
+[1] + [2]         # [1, 2]
+"ab" * 3          # 'ababab'
+[0] * 3           # [0, 0, 0]
+3 * "ab"          # 'ababab'
+"a" + 1           # TypeError: can only concatenate str (not "int") to str
+----
+
+== In-place (augmented) operators
+
+`a += b` is roughly `a = a + b`, but a mutable object can update itself in place
+through `+__iadd__()+`. Every binary operator has an augmented version.
+
+[source,python]
+----
+a = 1
+a += 1      # 2
+a -= 1      # 1
+a *= 6      # 6
+a /= 4      # 1.5
+a //= 1     # 1.0
+a **= 3     # 1.0
+a %= 2      # 1.0
+a @= b      # Matrix multiplication in place.
+
+lst = [1]
+alias = lst
+lst += [2]     # Mutates in place via list.__iadd__. alias is [1, 2].
+lst = lst + [3]  # Creates a new list. alias is still [1, 2].
+----
+
+Python has no `++` or `+--+` operators. `++x` parses as `+(+x)`, which does
+nothing.
+
+== The operator module
+
+The `operator` module provides functions for every operator, eg.
+`operator.add(a, b)`. See link:../../apis/functional/operator.adoc[operator].

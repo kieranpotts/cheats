@@ -1,0 +1,148 @@
+= Python: The functools module
+
+`functools` provides higher-order functions: functions that act on or return
+other functions.
+
+== partial
+
+Fix some arguments of a function, producing a new callable.
+
+[source,python]
+----
+from functools import partial
+
+def power(base, exp):
+    return base ** exp
+
+square = partial(power, exp=2)
+square(4)                         # 16
+
+parse_hex = partial(int, base=16)
+parse_hex("ff")                   # 255
+----
+
+See
+link:../../language/functions/functional-programming.adoc#_partial_functions[Partial
+functions].
+
+== reduce
+
+[source,python]
+----
+from functools import reduce
+import operator
+
+reduce(operator.add, [1, 2, 3, 4])      # 10
+reduce(lambda a, b: a * b, [1, 2, 3, 4], 1)   # 24
+----
+
+== lru_cache and cache
+
+Memoize a function. Results are stored in a dict keyed by the arguments, so the
+arguments MUST be hashable.
+
+[source,python]
+----
+from functools import lru_cache, cache
+
+@lru_cache(maxsize=128)          # Keep the 128 most recently used results.
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+fib(100)
+fib.cache_info()     # CacheInfo(hits=98, misses=101, maxsize=128, currsize=101)
+fib.cache_clear()
+
+@cache               # Unbounded (3.9). Same as lru_cache(maxsize=None).
+def factorial(n):
+    return n * factorial(n - 1) if n else 1
+
+@lru_cache           # Without parentheses (3.8). maxsize defaults to 128.
+def f(x): ...
+----
+
+`typed=True` caches arguments of different types separately, eg. `f(3)` and
+`f(3.0)`. On methods, the cache keeps `self` alive. Consider
+`functools.cached_property` for per-instance values.
+
+== total_ordering
+
+Given `+__eq__()+` and one of `+__lt__()+`, `+__le__()+`, `+__gt__()+`, or
+`+__ge__()+`, the class decorator supplies the rest.
+
+[source,python]
+----
+from functools import total_ordering
+
+@total_ordering
+class Employee:
+    def __init__(self, name, salary):
+        self.name, self.salary = name, salary
+
+    def __eq__(self, other):
+        return self.salary == other.salary
+
+    def __lt__(self, other):
+        return self.salary < other.salary
+
+Employee("a", 1) >= Employee("b", 2)    # False
+----
+
+The generated methods are slower than handwritten ones.
+
+== cmp_to_key
+
+Convert an old-style comparison function, which returns a negative, zero, or
+positive number, into a `key` function for `sorted()`, `min()`, `max()`, and
+`itertools.groupby()`.
+
+[source,python]
+----
+from functools import cmp_to_key
+
+def by_length_then_alpha(a, b):
+    if len(a) != len(b):
+        return len(a) - len(b)
+    return (a > b) - (a < b)
+
+sorted(["bb", "a", "ab"], key=cmp_to_key(by_length_then_alpha))   # ['a', 'ab', 'bb']
+----
+
+== wraps and update_wrapper
+
+Copy a wrapped function's metadata to its wrapper. Use `@wraps` in every
+decorator. See link:../../language/functions/decorators.adoc[Decorators].
+
+== singledispatch
+
+Overload a function based on the type of its first argument.
+
+[source,python]
+----
+from functools import singledispatch
+
+@singledispatch
+def describe(arg):
+    return f"Something: {arg!r}"
+
+@describe.register
+def _(arg: int):
+    return f"An int: {arg}"
+
+@describe.register(list)
+def _(arg):
+    return f"A list of {len(arg)} items"
+
+describe(1)       # 'An int: 1'
+describe([1, 2])  # 'A list of 2 items'
+describe("x")     # "Something: 'x'"
+----
+
+`singledispatchmethod` does the same for methods, dispatching on the first
+argument after `self`.
+
+== cached_property
+
+Compute an attribute once per instance (3.8). See
+link:../../language/oop/properties-and-descriptors.adoc[Properties and
+descriptors].

@@ -1,0 +1,235 @@
+= Python: Classes
+
+== Defining a class
+
+[source,python]
+----
+class Person:
+    """A person with a name."""
+
+    species = "human"                  # Class attribute. Shared by all instances.
+
+    def __init__(self, name, age=0):   # Initializer. Runs after the instance is created.
+        self.name = name               # Instance attributes.
+        self.age = age
+
+    def greet(self):                   # Instance method.
+        return f"Hi, I'm {self.name}"
+
+p = Person("Ann", 30)
+p.greet()           # "Hi, I'm Ann"
+p.name              # 'Ann'
+Person.species      # 'human'
+p.species           # 'human'. Found on the class.
+type(p)             # <class '__main__.Person'>
+isinstance(p, Person)   # True
+----
+
+`self` is the instance. Python passes it automatically when you call a method on
+an instance, so `p.greet()` is the same as `Person.greet(p)`. The name `self` is
+a convention, not a keyword.
+
+`+__init__()+` isn't a constructor. `+__new__()+` creates the instance, and
+`+__init__()+` initializes it. `+__init__()+` MUST return `None`.
+
+== Class and instance attributes
+
+Reading `obj.attr` looks in the instance's `+__dict__+` first, then the class,
+then the base classes. Assigning `obj.attr = x` always sets an instance
+attribute, which then shadows any class attribute with the same name.
+
+[source,python]
+----
+class Counter:
+    count = 0           # Class attribute.
+
+a, b = Counter(), Counter()
+a.count = 5            # Creates an instance attribute on a only.
+Counter.count = 10     # Changes the class attribute.
+a.count, b.count       # (5, 10)
+----
+
+Don't use mutable class attributes as defaults for instance data. They're shared
+by every instance.
+
+[source,python]
+----
+class Car:
+    wheels = []                      # Shared by ALL cars!
+
+    def __init__(self):
+        self.passengers = []         # One list per car. Do this.
+----
+
+Immutable class attributes are fine as defaults, eg. `color = "red"`. Assigning
+`self.color = "blue"` creates an instance attribute without affecting the class.
+
+== Kinds of methods
+
+[source,python]
+----
+class Pizza:
+    def __init__(self, ingredients):
+        self.ingredients = ingredients
+
+    def describe(self):                 # Instance method. Receives the instance.
+        return ", ".join(self.ingredients)
+
+    @classmethod
+    def margherita(cls):                # Class method. Receives the class.
+        return cls(["mozzarella", "tomatoes"])
+
+    @staticmethod
+    def is_vegan(ingredient):           # Static method. Receives nothing implicitly.
+        return ingredient not in {"mozzarella", "ham"}
+
+Pizza.margherita().describe()   # 'mozzarella, tomatoes'
+Pizza.is_vegan("basil")         # True
+----
+
+=== Class methods as alternate constructors
+
+Python has no constructor overloading. Use class methods to offer other ways to
+create an instance. Because they receive `cls`, they also work for subclasses.
+
+[source,python]
+----
+class Date:
+    def __init__(self, year, month, day):
+        self.year, self.month, self.day = year, month, day
+
+    @classmethod
+    def from_string(cls, s):
+        year, month, day = map(int, s.split("-"))
+        return cls(year, month, day)
+
+    @classmethod
+    def today(cls):
+        import datetime
+        t = datetime.date.today()
+        return cls(t.year, t.month, t.day)
+
+Date.from_string("2024-01-31")
+----
+
+== Bound methods
+
+Accessing a function through an instance creates a bound method, with the
+instance stored in `+__self__+`. Accessing it through the class gives the plain
+function.
+
+[source,python]
+----
+class A:
+    def f(self, x):
+        return x
+
+a = A()
+a.f               # <bound method A.f of <__main__.A object at ...>>
+a.f.__self__ is a # True
+A.f               # <function A.f at ...>
+A.f(a, 1)         # 1. Pass the instance explicitly.
+----
+
+Methods are implemented with descriptors. See
+link:./properties-and-descriptors.adoc[Properties and descriptors].
+
+== Private and protected members
+
+Python has no access modifiers. Naming conventions signal intent.
+
+* `+_name+` means "internal". It's not enforced, but `+from module import *+`
+  skips it.
+* `+__name+` (two leading underscores, at most one trailing) triggers _name
+  mangling_. Inside class `C`, it's renamed to `+_C__name+`, which avoids
+  clashes in subclasses.
+
+[source,python]
+----
+class Account:
+    def __init__(self):
+        self._balance = 0      # Internal by convention.
+        self.__pin = 1234      # Stored as _Account__pin.
+
+a = Account()
+a.__pin                 # AttributeError
+a._Account__pin         # 1234. Not truly private.
+----
+
+== Listing class members
+
+[source,python]
+----
+dir(Person)                  # All attribute names, including inherited ones.
+vars(p)                      # {'name': 'Ann', 'age': 30}. Same as p.__dict__.
+Person.__dict__              # The class namespace (a mappingproxy).
+[m for m in dir(Person) if not m.startswith("__")]
+
+import inspect
+inspect.getmembers(Person, predicate=inspect.isfunction)
+----
+
+== Monkey patching
+
+Classes and instances can be modified at runtime. Adding or replacing a method
+on a class affects all instances, including existing ones.
+
+[source,python]
+----
+class A:
+    def __init__(self, num):
+        self.num = num
+
+def get_num(self):
+    return self.num
+
+A.get_num = get_num        # Add a method to the class.
+A(5).get_num()             # 5
+----
+
+Monkey patching is useful in tests (see `unittest.mock.patch`) but makes code
+hard to follow elsewhere.
+
+== Composition
+
+Composition builds objects from other objects. It's often more flexible than
+inheritance ("has a" rather than "is a").
+
+[source,python]
+----
+class Engine:
+    def start(self):
+        return "vroom"
+
+class Car:
+    def __init__(self):
+        self.engine = Engine()
+
+    def start(self):
+        return self.engine.start()    # Delegate to the component.
+----
+
+== +__slots__+
+
+By default, instances store attributes in a per-instance `+__dict__+`. Declaring
+`+__slots__+` replaces it with fixed storage, which saves memory and prevents
+adding other attributes.
+
+[source,python]
+----
+class Point:
+    __slots__ = ("x", "y")
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+p = Point(1, 2)
+p.z = 3      # AttributeError: 'Point' object has no attribute 'z'
+----
+
+== New-style and old-style classes
+
+In Python 2, a class had to inherit from `object` to be a "new-style" class,
+with support for descriptors, properties, `super()`, and `+__slots__+`. In
+Python 3, every class is new-style, so `class A:` and `class A(object):` are the
+same.

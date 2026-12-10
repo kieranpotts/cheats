@@ -1,0 +1,194 @@
+= Python: Threading
+
+The `threading` module runs functions concurrently in threads that share memory.
+In standard CPython, the GIL lets only one thread run Python code at a time, so
+threads suit I/O-bound work. See link:./overview.adoc[Concurrency overview].
+
+== Starting threads
+
+[source,python]
+----
+import threading
+import time
+
+def worker(name, delay):
+    time.sleep(delay)
+    print(f"{name} done")
+
+t = threading.Thread(target=worker, args=("A", 1), kwargs={})
+t.start()               # Start running worker() in a new thread.
+t.join()                # Wait for it to finish.
+t.join(timeout=2)       # Wait at most 2 seconds. Check t.is_alive() afterward.
+
+threads = [threading.Thread(target=worker, args=(f"T{i}", 1)) for i in range(5)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()            # Takes about 1 second in total, not 5.
+----
+
+== Subclassing Thread
+
+[source,python]
+----
+class Downloader(threading.Thread):
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+        self.result = None
+
+    def run(self):                 # Called by start().
+        self.result = download(self.url)
+
+d = Downloader("https://example.com")
+d.start()
+d.join()
+print(d.result)
+----
+
+== Daemon threads
+
+The program exits when only daemon threads remain. Daemon threads are stopped
+abruptly, without cleanup.
+
+[source,python]
+----
+t = threading.Thread(target=background_task, daemon=True)
+t.start()
+----
+
+== Thread information
+
+[source,python]
+----
+threading.current_thread().name
+threading.get_ident()
+threading.get_native_id()        # (3.8)
+threading.active_count()
+threading.enumerate()            # All live threads.
+threading.main_thread()
+----
+
+== Communicating between threads
+
+Use `queue.Queue`, which is thread-safe and supports blocking.
+
+[source,python]
+----
+import queue
+import threading
+
+def producer(q):
+    for i in range(5):
+        q.put(i)
+    q.put(None)                  # A sentinel value meaning "no more items".
+
+def consumer(q):
+    while (item := q.get()) is not None:
+        print("Consumed", item)
+
+q = queue.Queue()
+threading.Thread(target=producer, args=(q,)).start()
+threading.Thread(target=consumer, args=(q,)).start()
+----
+
+== Creating a worker pool
+
+[source,python]
+----
+import queue
+import threading
+
+def worker(q):
+    while True:
+        item = q.get()
+        try:
+            process(item)
+        finally:
+            q.task_done()
+
+q = queue.Queue()
+for _ in range(4):
+    threading.Thread(target=worker, args=(q,), daemon=True).start()
+
+for item in work_items:
+    q.put(item)
+q.join()                         # Block until every item has been processed.
+----
+
+`concurrent.futures.ThreadPoolExecutor` is usually simpler. See
+link:./overview.adoc#_concurrent_futures[concurrent.futures].
+
+== Synchronization primitives
+
+[source,python]
+----
+lock = threading.Lock()
+with lock:                       # Only one thread at a time.
+    shared.append(x)
+
+rlock = threading.RLock()        # Re-entrant. The same thread can acquire it again.
+
+sem = threading.Semaphore(3)     # At most 3 threads at a time.
+with sem:
+    use_limited_resource()
+
+event = threading.Event()
+event.set()                      # Wake all waiting threads.
+event.wait(timeout=5)            # Block until set. Returns False on timeout.
+event.is_set(), event.clear()
+
+cond = threading.Condition()
+with cond:
+    while not ready:
+        cond.wait()              # Releases the lock while waiting.
+with cond:
+    ready = True
+    cond.notify_all()
+
+barrier = threading.Barrier(3)   # Wait until 3 threads reach this point.
+barrier.wait()
+
+local = threading.local()        # Per-thread attributes.
+local.connection = connect()
+
+timer = threading.Timer(5.0, func)   # Run func after 5 seconds.
+timer.start()
+timer.cancel()
+----
+
+== Stopping a thread
+
+Python can't kill a thread from outside. Ask it to stop with a flag or an
+`Event`, and have the thread check it regularly.
+
+[source,python]
+----
+import threading
+import time
+
+class StoppableThread(threading.Thread):
+    def __init__(self):
+        super().__init__()
+        self._stop_event = threading.Event()
+
+    def stop(self):
+        self._stop_event.set()
+
+    def run(self):
+        while not self._stop_event.is_set():
+            do_some_work()
+            self._stop_event.wait(1)    # Sleep, but wake early when stopped.
+
+t = StoppableThread()
+t.start()
+time.sleep(5)
+t.stop()
+t.join()
+----
+
+== Exceptions in threads
+
+An exception in a thread doesn't propagate to the thread that called `join()`.
+It's printed via `threading.excepthook`. Catch exceptions inside the thread
+function, or use `ThreadPoolExecutor`, whose `Future.result()` re-raises them.

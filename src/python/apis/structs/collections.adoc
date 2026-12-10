@@ -1,0 +1,208 @@
+= Python: The collections module
+
+The `collections` module provides specialized container types that extend the
+built-in `dict`, `list`, `set`, and `tuple`.
+
+== Counter
+
+A `dict` subclass that counts hashable objects. Missing keys have a count of
+zero.
+
+[source,python]
+----
+from collections import Counter
+
+c = Counter("abracadabra")      # Counter({'a': 5, 'b': 2, 'r': 2, 'c': 1, 'd': 1})
+c = Counter(["a", "b", "a"])
+c = Counter(a=3, b=1)
+c = Counter({"a": 3, "b": 1})
+
+c["a"]                    # 3
+c["z"]                    # 0. No KeyError.
+c.most_common(2)          # [('a', 3), ('b', 1)]
+c.most_common()[-1]       # The least common.
+c.total()                 # 4 (3.10). Use sum(c.values()) before that.
+list(c.elements())        # ['a', 'a', 'a', 'b']
+c.update("aab")           # Add counts.
+c.subtract("a")           # Subtract counts. Can go negative.
+c["b"] += 1
+del c["b"]                # Remove a key entirely.
+
+Counter("aab") + Counter("bc")   # Counter({'a': 2, 'b': 2, 'c': 1})
+Counter("aab") - Counter("ab")   # Counter({'a': 1}). Drops counts <= 0.
+Counter("aab") & Counter("ab")   # Intersection: minimum counts.
+Counter("aab") | Counter("abb")  # Union: maximum counts.
++c                               # Remove zero and negative counts.
+----
+
+== defaultdict
+
+A `dict` subclass that calls a factory function to supply missing values.
+
+[source,python]
+----
+from collections import defaultdict
+
+groups = defaultdict(list)
+for word in ["apple", "bat", "avocado"]:
+    groups[word[0]].append(word)
+# defaultdict(<class 'list'>, {'a': ['apple', 'avocado'], 'b': ['bat']})
+
+counts = defaultdict(int)          # int() returns 0.
+for ch in "hello":
+    counts[ch] += 1
+
+unique = defaultdict(set)
+nested = defaultdict(lambda: defaultdict(int))
+default = defaultdict(lambda: "N/A")
+
+def tree():                        # An autovivifying tree.
+    return defaultdict(tree)
+
+t = tree()
+t["a"]["b"]["c"] = 1
+----
+
+Only `d[key]` calls the factory. `d.get(key)` and `key in d` don't insert the
+default.
+
+== OrderedDict
+
+A `dict` subclass that remembers insertion order. Plain dicts have done this
+since 3.7, but `OrderedDict` adds order-sensitive equality and methods for
+reordering.
+
+[source,python]
+----
+from collections import OrderedDict
+
+d = OrderedDict([("a", 1), ("b", 2), ("c", 3)])
+d.move_to_end("a")                    # Move to the end.
+d.move_to_end("c", last=False)        # Move to the start.
+d.popitem()                           # Remove the last item.
+d.popitem(last=False)                 # Remove the first item (FIFO).
+
+OrderedDict(a=1, b=2) == OrderedDict(b=2, a=1)   # False. Order matters.
+dict(a=1, b=2) == dict(b=2, a=1)                 # True
+----
+
+== namedtuple
+
+A factory for tuple subclasses with named fields. Instances are immutable and as
+lightweight as tuples.
+
+[source,python]
+----
+from collections import namedtuple
+
+Point = namedtuple("Point", ["x", "y"])
+Point = namedtuple("Point", "x y")                 # Same thing.
+Person = namedtuple("Person", "name age", defaults=[0])
+
+p = Point(1, y=2)
+p.x, p[1]               # (1, 2)
+x, y = p                # Unpacking.
+p._replace(x=10)        # Point(x=10, y=2). A new instance.
+p._asdict()             # {'x': 1, 'y': 2}
+Point._fields           # ('x', 'y')
+Point._make([3, 4])     # Point(x=3, y=4)
+----
+
+`typing.NamedTuple` is the class-based, typed equivalent. For mutable records
+with more features, use `dataclasses.dataclass`.
+
+== deque
+
+A double-ended queue, with O(1) appends and pops at both ends. Lists are O(n)
+for `insert(0, x)` and `pop(0)`.
+
+[source,python]
+----
+from collections import deque
+
+d = deque([1, 2, 3])
+d.append(4)             # Right end.
+d.appendleft(0)         # Left end.
+d.pop()                 # 4
+d.popleft()             # 0
+d.extend([4, 5])
+d.extendleft([-1, -2])  # Adds -1, then -2: deque([-2, -1, 1, 2, 3, 4, 5]).
+d.rotate(1)             # Rotate right by 1.
+d.rotate(-1)            # Rotate left by 1.
+d[0], d[-1]             # Indexing is O(1) at the ends, O(n) in the middle.
+d.clear()
+d.count(x), d.index(x), d.insert(i, x), d.remove(x), d.reverse()
+----
+
+=== Limiting the size
+
+With `maxlen`, a full deque discards items from the opposite end when new items
+are added. This is useful for "last N items" buffers.
+
+[source,python]
+----
+last_three = deque(maxlen=3)
+for i in range(5):
+    last_three.append(i)
+last_three              # deque([2, 3, 4], maxlen=3)
+
+def tail(filename, n=10):
+    with open(filename) as f:
+        return deque(f, n)
+----
+
+=== Breadth-first search
+
+[source,python]
+----
+from collections import deque
+
+def bfs(graph, start, goal):
+    """Return the shortest path from start to goal, or None."""
+    queue = deque([[start]])
+    visited = {start}
+    while queue:
+        path = queue.popleft()
+        node = path[-1]
+        if node == goal:
+            return path
+        for neighbor in graph.get(node, []):
+            if neighbor not in visited:
+                visited.add(neighbor)
+                queue.append(path + [neighbor])
+    return None
+
+graph = {"A": ["B", "C"], "B": ["D"], "C": ["D", "E"], "D": ["E"]}
+bfs(graph, "A", "E")    # ['A', 'C', 'E']
+----
+
+`deque` is thread-safe for `append()` and `popleft()`, but use `queue.Queue` for
+communication between threads, because it supports blocking.
+
+== ChainMap
+
+Groups several mappings into a single, updatable view. Lookups search the
+mappings in order. Writes and deletes affect only the first mapping.
+
+[source,python]
+----
+from collections import ChainMap
+
+defaults = {"color": "red", "user": "guest"}
+env = {"user": "admin"}
+cli = {}
+
+config = ChainMap(cli, env, defaults)
+config["user"]          # 'admin'
+config["color"]         # 'red'
+config["color"] = "blue"   # Written to cli.
+config.maps             # [cli, env, defaults]
+child = config.new_child({"debug": True})   # A new scope in front.
+----
+
+== UserDict, UserList, UserString
+
+Wrapper classes that are easier to subclass than the built-ins. Methods of the
+built-in `dict`, such as `update()` and `get()`, don't call an overridden
+`+__setitem__()+` or `+__getitem__()+`. The `+User*+` classes do, because
+they're implemented in Python.

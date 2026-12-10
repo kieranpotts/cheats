@@ -1,0 +1,210 @@
+= Python: Loops
+
+Python has two loop statements. `for` iterates over the items of an iterable,
+and `while` repeats while a condition is true. There's no C-style
+`for (i = 0; i < n; i++)` loop and no `do`-`while` loop.
+
+== for loops
+
+[source,python]
+----
+for x in [1, 2, 3]:
+    print(x)
+
+for ch in "abc": ...                # Characters of a string.
+for key in {"a": 1}: ...            # Keys of a dict.
+for line in open("file.txt"): ...   # Lines of a file.
+
+for i in range(5): ...              # 0, 1, 2, 3, 4
+for i in range(2, 10, 3): ...       # 2, 5, 8
+for i in range(10, 0, -1): ...      # 10 down to 1
+----
+
+`range()` is lazy. It doesn't build a list. It supports `len()`, indexing,
+slicing, and fast `in` tests.
+
+== Iterating with indexes
+
+Don't loop over `range(len(seq))` to get each item. Use `enumerate()`.
+
+[source,python]
+----
+for i in range(len(items)):          # Not idiomatic.
+    print(i, items[i])
+
+for i, item in enumerate(items):     # Idiomatic.
+    print(i, item)
+
+for i, item in enumerate(items, 1):  # Start counting from 1.
+    ...
+----
+
+== Iterating over several sequences
+
+[source,python]
+----
+for name, age in zip(names, ages):
+    ...
+
+for x, y, z in zip(xs, ys, zs, strict=True):   # Error if the lengths differ (3.10).
+    ...
+----
+
+== Iterating over dictionaries
+
+[source,python]
+----
+d = {"a": 1, "b": 2}
+for key in d: ...
+for value in d.values(): ...
+for key, value in d.items(): ...
+----
+
+== Looping and unpacking
+
+[source,python]
+----
+for x, y in [(1, 2), (3, 4)]:
+    print(x + y)
+
+for i, (x, y) in enumerate([(1, 2), (3, 4)]):
+    ...
+
+for first, *rest in [[1, 2, 3], [4, 5]]:
+    ...
+----
+
+== Iterating over parts of a sequence
+
+[source,python]
+----
+lst = list(range(10))
+for x in lst[2:5]: ...        # A slice (creates a copy).
+for x in lst[::2]: ...        # Every second item.
+for x in lst[::-1]: ...       # Backward (creates a copy).
+for x in reversed(lst): ...   # Backward, without a copy.
+
+import itertools
+for x in itertools.islice(iterable, 2, 8, 2): ...   # Slice any iterable lazily.
+----
+
+== while loops
+
+[source,python]
+----
+i = 0
+while i < 5:
+    print(i)
+    i += 1
+
+while True:                  # Infinite loop, ended with break.
+    line = input("> ")
+    if line == "quit":
+        break
+----
+
+=== The "half loop" do-while
+
+Emulate a `do`-`while` loop, whose body runs at least once, with `while True`
+and a `break` at the end.
+
+[source,python]
+----
+while True:
+    value = get_value()
+    process(value)
+    if not should_continue(value):
+        break
+----
+
+== break and continue
+
+* `break` ends the innermost loop immediately.
+* `continue` skips the rest of the current iteration, and starts the next.
+
+[source,python]
+----
+for i in range(10):
+    if i == 3:
+        continue     # Skip 3.
+    if i == 6:
+        break        # Stop at 6.
+    print(i)         # 0 1 2 4 5
+----
+
+`break` and `continue` only affect the innermost loop. Python has no labeled
+`break`. To leave nested loops, move them into a function and `return`, set a
+flag, or use the `for`-`else` idiom below.
+
+A `return` inside a loop in a function ends both the loop and the function.
+
+[source,python]
+----
+def find_first_negative(nums):
+    for n in nums:
+        if n < 0:
+            return n
+    return None
+----
+
+== Loops with an else clause
+
+A loop's `else` clause runs when the loop ends normally: when a `for` loop runs
+out of items, or a `while` loop's condition becomes false. It doesn't run if the
+loop ends with `break`. Think of it as "no break".
+
+[source,python]
+----
+for n in range(2, 10):
+    for x in range(2, n):
+        if n % x == 0:
+            print(n, "equals", x, "*", n // x)
+            break
+    else:
+        print(n, "is a prime number")   # The inner loop found no factor.
+
+while attempts < 3:
+    if try_connect():
+        break
+    attempts += 1
+else:
+    raise ConnectionError("Gave up after 3 attempts")
+----
+
+== The pass statement
+
+Use `pass` when the syntax requires a loop body but there's nothing to do.
+
+[source,python]
+----
+while not ready():
+    pass       # Busy-wait. Usually better to sleep or wait on an event.
+----
+
+== Modifying a collection while iterating
+
+Don't add or remove items from a list, dict, or set while you iterate over it.
+Iterate over a copy, or build a new collection.
+
+[source,python]
+----
+for x in items[:]:            # Iterate over a copy.
+    if x < 0:
+        items.remove(x)
+
+items = [x for x in items if x >= 0]   # Usually better.
+
+for key in list(d):           # Safe for dicts.
+    if d[key] is None:
+        del d[key]
+----
+
+Assigning to the loop variable doesn't change the collection. Assign by index
+instead.
+
+[source,python]
+----
+for i, x in enumerate(items):
+    if x % 2 == 0:
+        items[i] = "even"
+----

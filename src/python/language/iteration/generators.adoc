@@ -1,0 +1,209 @@
+= Python: Generators
+
+A generator function contains `yield`. Calling it doesn't run the body. It
+returns a generator object, which is an iterator. Each `next()` call runs the
+body until the next `yield`, then pauses, keeping all local state.
+
+[source,python]
+----
+def count_up_to(n):
+    i = 1
+    while i <= n:
+        yield i
+        i += 1
+
+gen = count_up_to(3)
+next(gen)       # 1
+next(gen)       # 2
+list(gen)       # [3]. The rest of the items.
+next(gen)       # StopIteration
+----
+
+Generators produce items lazily, so they use constant memory, however many items
+they produce.
+
+== Refactoring list-building code
+
+A function that builds and returns a list can often be a generator instead.
+
+[source,python]
+----
+def squares_list(n):
+    result = []
+    for i in range(n):
+        result.append(i * i)
+    return result
+
+def squares_gen(n):
+    for i in range(n):
+        yield i * i
+
+list(squares_gen(4))   # [0, 1, 4, 9]
+----
+
+== Generator expressions
+
+[source,python]
+----
+gen = (x * x for x in range(1_000_000))   # Nothing is computed yet.
+sum(x * x for x in range(10))             # Extra parentheses aren't needed as the only argument.
+----
+
+See link:../structs/comprehensions.adoc[Comprehensions].
+
+== Infinite sequences
+
+[source,python]
+----
+def fibonacci():
+    a, b = 0, 1
+    while True:
+        yield a
+        a, b = b, a + b
+
+import itertools
+list(itertools.islice(fibonacci(), 10))   # [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]
+
+for n in fibonacci():
+    if n > 100:
+        break
+
+itertools.count(10, 2)       # 10, 12, 14, ...
+itertools.cycle("ab")        # 'a', 'b', 'a', 'b', ...
+itertools.repeat("x")        # 'x', 'x', ...
+----
+
+== Yielding from another iterable
+
+`yield from iterable` yields every item from another iterable or generator
+(3.3).
+
+[source,python]
+----
+def chain(*iterables):
+    for it in iterables:
+        yield from it
+
+list(chain([1, 2], "ab"))    # [1, 2, 'a', 'b']
+----
+
+`yield from` also passes `send()` and `throw()` calls through to a
+sub-generator, and evaluates to the sub-generator's `return` value.
+
+== Recursive generators
+
+[source,python]
+----
+import os
+
+def list_files(path):
+    for entry in os.scandir(path):
+        if entry.is_dir(follow_symlinks=False):
+            yield from list_files(entry.path)
+        else:
+            yield entry.path
+----
+
+For this specific task, `os.walk()` and `+pathlib.Path.rglob("*")+` already
+exist.
+
+== Sending values into a generator
+
+`gen.send(value)` resumes the generator, and `value` becomes the result of the
+paused `yield` expression. The first call MUST be `next(gen)` or
+`gen.send(None)`, to advance to the first `yield`.
+
+[source,python]
+----
+def accumulator():
+    total = 0
+    while True:
+        value = yield total
+        if value is not None:
+            total += value
+
+acc = accumulator()
+next(acc)        # 0. Prime the generator.
+acc.send(10)     # 10
+acc.send(5)      # 15
+----
+
+== Closing generators and returning values
+
+[source,python]
+----
+gen.close()                    # Raise GeneratorExit inside the generator to stop it.
+gen.throw(ValueError("bad"))   # Raise an exception at the paused yield.
+
+def gen_with_return():
+    yield 1
+    return "finished"          # Becomes StopIteration.value.
+
+g = gen_with_return()
+next(g)                        # 1
+try:
+    next(g)
+except StopIteration as e:
+    e.value                    # 'finished'
+----
+
+A `try`/`finally` block in a generator runs its cleanup code when the generator
+is closed or garbage-collected. Raising `StopIteration` inside a generator is
+converted to `RuntimeError` (3.7). Use `return` instead.
+
+== Coroutines (generator-based)
+
+Before `async` and `await` (3.5), generators that received values with `send()`
+were used as coroutines. A decorator often primed them automatically.
+
+[source,python]
+----
+import functools
+
+def coroutine(func):
+    @functools.wraps(func)
+    def start(*args, **kwargs):
+        gen = func(*args, **kwargs)
+        next(gen)
+        return gen
+    return start
+
+@coroutine
+def printer():
+    while True:
+        item = yield
+        print("Got", item)
+
+p = printer()
+p.send("hello")      # Got hello
+----
+
+For asynchronous I/O, use native coroutines (`async def`). See
+link:../../apis/concurrency/asyncio.adoc[asyncio].
+
+== Iterating over generators in parallel
+
+[source,python]
+----
+for x, y in zip(gen_a(), gen_b()):
+    ...
+----
+
+== Searching with generators
+
+[source,python]
+----
+first_even = next((x for x in numbers if x % 2 == 0), None)
+index = next((i for i, x in enumerate(items) if x == target), -1)
+----
+
+== Checking for generators
+
+[source,python]
+----
+import inspect, types
+
+inspect.isgeneratorfunction(count_up_to)      # True
+inspect.isgenerator(count_up_to(3))           # True
+isinstance(count_up_to(3), types.GeneratorType)   # True
+----

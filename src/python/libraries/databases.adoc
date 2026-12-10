@@ -1,0 +1,151 @@
+= Python: Database libraries
+
+Most relational database drivers implement the DB-API 2.0 interface (PEP 249),
+so they work like `sqlite3`: connect, get a cursor, `execute()` with parameters,
+fetch rows, and commit. See link:../apis/databases/sqlite.adoc[SQLite].
+
+The placeholder style varies by driver. Check the module's `paramstyle`
+attribute.
+
+[cols="1,1,1"]
+|===
+| Database | Driver | Placeholder
+
+| SQLite | `sqlite3` (standard library) | `?`
+| PostgreSQL | `psycopg` (v3), `psycopg2` | `%s`, `%(name)s`
+| MySQL, MariaDB | `mysqlclient` (`MySQLdb`), `PyMySQL`, `mysql-connector-python` | `%s`
+| Oracle | `oracledb` (formerly `cx_Oracle`) | `:1`, `:name`
+| SQL Server | `pyodbc`, `pymssql` | `?` (pyodbc), `%s` (pymssql)
+|===
+
+== PostgreSQL with psycopg2
+
+[source,python]
+----
+import psycopg2
+
+conn = psycopg2.connect(host="localhost", dbname="app", user="postgres", password="secret")
+with conn:                                   # Commits or rolls back the transaction.
+    with conn.cursor() as cur:
+        cur.execute("CREATE TABLE IF NOT EXISTS users (id serial PRIMARY KEY, name text)")
+        cur.execute("INSERT INTO users (name) VALUES (%s) RETURNING id", ("Ann",))
+        new_id = cur.fetchone()[0]
+        cur.execute("SELECT id, name FROM users WHERE name = %(name)s", {"name": "Ann"})
+        rows = cur.fetchall()
+conn.close()                                 # "with conn" doesn't close the connection.
+----
+
+`psycopg` (version 3) is the successor, with a similar API, plus async support.
+Even with `%s` placeholders, never format values into the SQL string yourself.
+Pass them as the second argument to `execute()`.
+
+== MySQL with MySQLdb
+
+[source,python]
+----
+import MySQLdb                               # pip install mysqlclient
+
+conn = MySQLdb.connect(host="localhost", user="root", passwd="secret", db="app", charset="utf8mb4")
+cur = conn.cursor()
+cur.execute("SELECT name FROM users WHERE id = %s", (1,))
+print(cur.fetchone())
+conn.commit()
+cur.close()
+conn.close()
+----
+
+== Oracle
+
+[source,python]
+----
+import oracledb
+
+with oracledb.connect(user="scott", password="tiger", dsn="localhost/orclpdb1") as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT ename FROM emp WHERE deptno = :dept", dept=10)
+        for (name,) in cur:
+            print(name)
+----
+
+== SQL Server
+
+[source,python]
+----
+import pyodbc
+
+conn = pyodbc.connect(
+    "DRIVER={ODBC Driver 18 for SQL Server};SERVER=localhost;DATABASE=app;"
+    "UID=sa;PWD=secret;TrustServerCertificate=yes"
+)
+cur = conn.cursor()
+cur.execute("CREATE TABLE people (id INT PRIMARY KEY, name NVARCHAR(100))")
+cur.execute("INSERT INTO people VALUES (?, ?)", 1, "Ann")
+conn.commit()
+for row in cur.execute("SELECT id, name FROM people"):
+    print(row.id, row.name)
+----
+
+== SQLAlchemy
+
+SQLAlchemy provides a database-independent SQL toolkit (Core) and an
+object-relational mapper (ORM).
+
+[source,python]
+----
+from sqlalchemy import create_engine, text, String, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session
+
+engine = create_engine("postgresql+psycopg2://user:secret@localhost/app", echo=False)
+# Other URLs: "sqlite:///app.db", "mysql+pymysql://...", "mssql+pyodbc://...".
+
+with engine.connect() as conn:                      # Core: SQL with bound parameters.
+    result = conn.execute(text("SELECT name FROM users WHERE id = :id"), {"id": 1})
+    print(result.scalar())
+
+class Base(DeclarativeBase):
+    pass
+
+class User(Base):                                   # ORM model (SQLAlchemy 2.0 style).
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+
+Base.metadata.create_all(engine)
+
+with Session(engine) as session:
+    session.add(User(name="Ann"))
+    session.commit()
+    users = session.scalars(select(User).where(User.name == "Ann")).all()
+----
+
+== Neo4j
+
+Neo4j is a graph database, queried with the Cypher language. `py2neo` is no
+longer maintained. Use the official `neo4j` driver.
+
+[source,python]
+----
+from neo4j import GraphDatabase
+
+driver = GraphDatabase.driver("neo4j://localhost:7687", auth=("neo4j", "password"))
+
+with driver.session() as session:
+    session.run(
+        "MERGE (a:Article {title: $title}) "
+        "MERGE (l:Location {name: $place}) "
+        "MERGE (a)-[:MENTIONS]->(l)",
+        title="Floods hit the coast", place="Lisbon",
+    )
+    result = session.run(
+        "MATCH (a:Article)-[:MENTIONS]->(l:Location {name: $place}) RETURN a.title AS title",
+        place="Lisbon",
+    )
+    titles = [record["title"] for record in result]
+
+driver.close()
+----
+
+Common Cypher patterns are `CREATE` and `MERGE` to add nodes and relationships,
+`+MATCH ... WHERE ... RETURN+` to query, and `STARTS WITH` for
+autocomplete-style searches, eg.
+`MATCH (a:Article) WHERE a.title STARTS WITH $prefix RETURN a.title LIMIT 10`.

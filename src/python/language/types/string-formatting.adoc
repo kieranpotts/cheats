@@ -1,0 +1,224 @@
+= Python: String formatting
+
+Python has four ways to format strings.
+
+* *f-strings (3.6).* `+f"{name} is {age}"+`. The preferred way.
+* *`str.format()`.* `+"{} is {}".format(name, age)+`. Useful when the template
+  is stored separately from the values.
+* *`%` formatting.* `"%s is %d" % (name, age)`. The oldest style, similar to C's
+  `printf`. Still used by the `logging` module.
+* *`string.Template`.* `+Template("$name is $age").substitute(...)+`. Simple
+  substitution, safer for user-supplied templates.
+
+== f-strings
+
+An f-string evaluates expressions inside braces at runtime.
+
+[source,python]
+----
+name, age = "Alice", 30
+f"{name} is {age}"                # 'Alice is 30'
+f"{age + 1}"                      # '31'. Any expression.
+f"{name.upper()}"                 # 'ALICE'
+f"{'yes' if age > 18 else 'no'}"  # 'yes'
+f"{{literal braces}}"             # '{literal braces}'
+f"{name!r}"                       # "'Alice'". Conversion: !r repr(), !s str(), !a ascii().
+f"{age:>5}"                       # '   30'. Format spec after the colon.
+f"{age=}"                         # 'age=30'. Self-documenting expression (3.8).
+f"{age = :5d}"                    # 'age =    30'
+
+width, precision = 10, 3
+f"{3.14159:{width}.{precision}f}" # '     3.142'. Nested replacement fields.
+----
+
+Before Python 3.12, an f-string expression can't contain the f-string's own
+quote character, and it can't contain a backslash.
+
+== str.format()
+
+[source,python]
+----
+"{} and {}".format("a", "b")          # 'a and b'. Automatic numbering.
+"{1} and {0}".format("a", "b")        # 'b and a'. Explicit positions.
+"{0}{0}".format("ab")                 # 'abab'. Reuse an argument.
+"{name} is {age}".format(name="Bob", age=40)
+
+data = {"name": "Bob", "age": 40}
+"{name} is {age}".format(**data)      # Unpack a dict.
+"{d[name]} is {d[age]}".format(d=data)   # Index into an argument.
+"{p.x}, {p.y}".format(p=point)        # Attribute access.
+"{0[0]}".format([10, 20])             # '10'
+"{:>{w}}".format("x", w=4)            # '   x'. Nested fields.
+
+"{name}".format_map(data)             # Like format(**data), but takes the mapping directly.
+----
+
+Indexing in a replacement field uses `+__getitem__()+` and attribute access uses
+`+__getattr__()+`. A key that's all digits is treated as an integer, so
+`+"{d[0]}"+` looks up the integer `0`, not the string `"0"`. Keys can't be
+quoted.
+
+== The format specification mini-language
+
+Both f-strings and `format()` use the same specification after the colon.
+
+----
+[[fill]align][sign][z][#][0][width][grouping][.precision][type]
+----
+
+[cols="1,3"]
+|===
+| Part | Meaning
+
+| `fill` | Any character used for padding. Requires `align`.
+| `align` | `<` left (default for most objects), `>` right (default for numbers), `+^+` center, `=` pad after the sign.
+| `sign` | `+` always show a sign, `-` only for negatives (default), space for a leading space on positives.
+| `z` | Coerce negative zero to positive zero (3.11).
+| `+#+` | Alternate form, eg. a `0x` prefix for hex.
+| `0` | Zero-pad numbers, sign-aware.
+| `width` | The minimum field width.
+| `grouping` | `,` or `+_+` as a thousands separator.
+| `.precision` | Digits after the decimal point for `f` and `e`, significant digits for `g`, or the maximum length for strings.
+| `type` | See the table below.
+|===
+
+[cols="1,3"]
+|===
+| Type | Meaning
+
+| `s` | String (default for strings).
+| `d` | Decimal integer.
+| `b`, `o`, `x`, `X` | Binary, octal, hex (lower or upper case).
+| `c` | Character from an integer code point.
+| `n` | Number with the locale's separators.
+| `f`, `F` | Fixed point. Default precision is 6.
+| `e`, `E` | Exponent (scientific) notation.
+| `g`, `G` | General format. Switches between fixed and exponent depending on magnitude.
+| `%` | Percentage. Multiplies by 100 and adds `%`.
+|===
+
+=== Examples
+
+[source,python]
+----
+# Alignment and padding
+f"{'left':<10}|"      # 'left      |'
+f"{'right':>10}|"     # '     right|'
+f"{'mid':^10}|"       # '   mid    |'
+f"{'mid':*^10}"       # '***mid****'
+f"{-42:=8}"           # '-     42'
+
+# Truncation
+f"{'truncated':.5}"   # 'trunc'
+f"{'abc':10.2}|"      # 'ab        |'. Pad and truncate combined.
+
+# Floats
+f"{3.14159:.2f}"      # '3.14'
+f"{3.14159:8.3f}"     # '   3.142'
+f"{3.14159:08.3f}"    # '0003.142'
+f"{1234.5:e}"         # '1.234500e+03'
+f"{0.000123:g}"       # '0.000123'
+f"{0.25:.0%}"         # '25%'
+f"{1234567.891:,.2f}" # '1,234,567.89'
+f"{1234567:_}"        # '1_234_567'
+
+# Integers
+f"{42:d}"             # '42'
+f"{42:+d}"            # '+42'
+f"{42:05d}"           # '00042'
+f"{255:x}"            # 'ff'
+f"{255:#X}"           # '0XFF'
+f"{5:08b}"            # '00000101'
+f"{0xDEADBEEF:_x}"    # 'dead_beef'
+f"{97:c}"             # 'a'
+----
+
+== Formatting dates and times
+
+`datetime` objects implement `+__format__()+`, so `strftime()` codes work in the
+format spec.
+
+[source,python]
+----
+from datetime import datetime
+now = datetime(2016, 7, 21, 15, 30)
+f"{now:%Y-%m-%d %H:%M}"                 # '2016-07-21 15:30'
+"{:%A, %d %B %Y}".format(now)           # 'Thursday, 21 July 2016'
+----
+
+== Custom formatting for a class
+
+Implement `+__format__(self, format_spec)+` to support a custom format spec. The
+`format()` built-in, f-strings, and `str.format()` all call it.
+
+[source,python]
+----
+class Example:
+    def __init__(self, a, b):
+        self.a, self.b = a, b
+
+    def __format__(self, format_spec):
+        if format_spec == "short":
+            return f"({self.a})"
+        return f"({self.a}, {self.b})"
+
+f"{Example(1, 2):short}"   # '(1)'
+format(Example(1, 2))      # '(1, 2)'
+----
+
+== % formatting
+
+[source,python]
+----
+"%s is %d years" % ("Bob", 40)       # 'Bob is 40 years'
+"%5.2f" % 3.14159                    # ' 3.14'
+"%-6s|" % "ab"                       # 'ab    |'
+"%05d" % 42                          # '00042'
+"%x %o %e %%" % (255, 8, 1234.5)     # 'ff 10 1.234500e+03 %'
+"%(name)s is %(age)d" % {"name": "Bob", "age": 40}
+"%s" % (some_tuple,)                 # Wrap a tuple argument in another tuple.
+----
+
+== string.Template
+
+`Template` substitutes `$name` or `+${name}+` placeholders. It doesn't evaluate
+expressions or format specs, so it's safer for templates that come from users.
+
+[source,python]
+----
+from string import Template
+
+t = Template("$who likes ${what}s")
+t.substitute(who="Tim", what="kung pao")   # 'Tim likes kung paos'
+t.substitute({"who": "Tim", "what": "x"})
+t.safe_substitute(who="Tim")               # 'Tim likes ${what}s'. No KeyError.
+"$$" # An escaped dollar sign in a template.
+----
+
+To change the delimiter, subclass `Template` and override the `delimiter` class
+attribute.
+
+[source,python]
+----
+class MyTemplate(Template):
+    delimiter = "#"
+
+MyTemplate("Hi #name").substitute(name="Ann")   # 'Hi Ann'
+----
+
+== Locale-aware formatting
+
+The `locale` module formats numbers and currency using the conventions of a
+locale. The locale MUST be installed on the system.
+
+[source,python]
+----
+import locale
+
+locale.setlocale(locale.LC_ALL, "en_US.UTF-8")
+locale.currency(123456.789, grouping=True)   # '$123,456.79'
+locale.format_string("%d", 1234567, grouping=True)  # '1,234,567'
+f"{1234567:n}"                               # '1,234,567'
+----
+
+`setlocale()` changes process-wide state. It isn't thread-safe.

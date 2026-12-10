@@ -1,0 +1,150 @@
+= Python: Iterables and iterators
+
+* An *iterable* is any object that can return its items one at a time. It
+  implements `+__iter__()+`, which returns an iterator, or `+__getitem__()+`
+  with indexes starting at 0. Lists, tuples, strings, dicts, sets, files, and
+  generators are iterable.
+* An *iterator* is an object that produces the items. It implements
+  `+__next__()+`, which returns the next item or raises `StopIteration`, and
+  `+__iter__()+`, which returns itself.
+* A *generator* is a kind of iterator created by a generator function or a
+  generator expression.
+
+Every iterator is iterable, but not every iterable is an iterator. A list is
+iterable, and each call to `iter()` on it returns a new, independent iterator.
+
+== Getting items one by one
+
+[source,python]
+----
+s = iter([1, 2, 3])      # Get an iterator from an iterable.
+next(s)                  # 1
+next(s)                  # 2
+next(s)                  # 3
+next(s)                  # StopIteration
+next(s, "done")          # 'done'. A default instead of StopIteration.
+----
+
+== How for loops work
+
+A `for` loop calls `iter()` on the iterable, then calls `next()` until
+`StopIteration` is raised.
+
+[source,python]
+----
+for x in iterable:
+    process(x)
+
+# Is roughly the same as:
+it = iter(iterable)
+while True:
+    try:
+        x = next(it)
+    except StopIteration:
+        break
+    process(x)
+----
+
+== Iterators aren't reentrant
+
+An iterator can be consumed only once. After it's exhausted, it stays exhausted.
+
+[source,python]
+----
+it = iter([1, 2, 3])
+list(it)       # [1, 2, 3]
+list(it)       # []
+
+gen = (x * x for x in range(3))
+sum(gen)       # 5
+sum(gen)       # 0
+----
+
+If you need to iterate more than once, store the items in a list, or recreate
+the iterator. `itertools.tee()` splits one iterator into several independent
+ones, but it buffers items in memory.
+
+== Writing an iterator class
+
+[source,python]
+----
+class Countdown:
+    def __init__(self, start):
+        self.current = start
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.current <= 0:
+            raise StopIteration
+        self.current -= 1
+        return self.current + 1
+
+list(Countdown(3))    # [3, 2, 1]
+----
+
+To make a reusable iterable, have `+__iter__()+` return a new iterator, eg. a
+generator, each time.
+
+[source,python]
+----
+class Countdown:
+    def __init__(self, start):
+        self.start = start
+
+    def __iter__(self):
+        n = self.start
+        while n > 0:
+            yield n
+            n -= 1
+----
+
+== iter() with a sentinel
+
+`iter(callable, sentinel)` calls `callable()` repeatedly until it returns
+`sentinel`.
+
+[source,python]
+----
+from functools import partial
+
+with open("data.bin", "rb") as f:
+    for chunk in iter(partial(f.read, 4096), b""):
+        process(chunk)
+----
+
+== Useful built-ins that consume or produce iterators
+
+[source,python]
+----
+list(it), tuple(it), set(it), dict(pairs)
+sum(it), min(it), max(it), any(it), all(it)
+sorted(it)                  # Returns a list.
+"".join(it)
+enumerate(it, start=0)      # (index, item) pairs.
+zip(a, b)                   # Tuples of corresponding items.
+reversed(seq)               # Requires a sequence or __reversed__().
+map(f, it), filter(f, it)
+----
+
+== Searching iterables
+
+[source,python]
+----
+next((x for x in items if x > 10), None)   # First matching item, or None.
+any(x > 10 for x in items)                 # Whether any item matches.
+5 in iterable                              # Membership. Consumes an iterator up to the match.
+----
+
+`x in obj` uses `+__contains__()+` if the class defines it. Otherwise it
+iterates with `+__iter__()+`, or with `+__getitem__()+` as a last resort.
+
+== What iter() accepts
+
+* Objects with `+__iter__()+`
+* Sequences with `+__getitem__()+` that take integers from 0 and raise
+  `IndexError` at the end
+
+Use `isinstance(obj, collections.abc.Iterable)` to check for `+__iter__()+`, but
+the only reliable test is to call `iter(obj)` and catch `TypeError`.

@@ -1,0 +1,92 @@
+= Python: Boolean operators
+
+[cols="1,3"]
+|===
+| Operator | Result
+
+| `x or y` | If `x` is truthy, `x`. Otherwise `y`.
+| `x and y` | If `x` is falsy, `x`. Otherwise `y`.
+| `not x` | `True` if `x` is falsy, otherwise `False`.
+|===
+
+For which values are truthy and falsy, see
+link:../types/built-in-types.adoc#_truth_values[Truth values].
+
+== and and or return operands, not booleans
+
+`and` and `or` return one of their operands. Only `not` always returns a `bool`.
+
+[source,python]
+----
+0 or "default"        # 'default'
+"value" or "default"  # 'value'
+[] and "x"            # []
+"a" and "b"           # 'b'
+not "a"               # False
+bool("a" and "b")     # True
+----
+
+This is the basis of a common idiom for defaults. It's wrong when a falsy value
+such as `0` or `""` is a valid input.
+
+[source,python]
+----
+name = user_input or "anonymous"
+timeout = timeout or 30          # Bug if 0 is a valid timeout.
+timeout = 30 if timeout is None else timeout
+----
+
+== Short-circuit evaluation
+
+`and` and `or` evaluate the right operand only if they need to.
+
+[source,python]
+----
+def true_func():
+    print("true_func()")
+    return True
+
+def false_func():
+    print("false_func()")
+    return False
+
+true_func() or false_func()    # Prints only "true_func()".
+false_func() and true_func()   # Prints only "false_func()".
+
+if items and items[0] > 0:     # Safe: items[0] isn't evaluated for an empty list.
+    ...
+user = cache.get(key) or load_user(key)   # load_user() is called only on a cache miss.
+----
+
+`any()` and `all()` short-circuit in the same way when given a generator.
+
+== Precedence
+
+`not` binds tighter than `and`, which binds tighter than `or`. All three bind
+more loosely than comparisons.
+
+[source,python]
+----
+not a == b           # not (a == b)
+a or b and c         # a or (b and c)
+----
+
+=== The chained or trap
+
+[source,python]
+----
+if a or b or c == 3:          # WRONG: means (a) or (b) or (c == 3).
+if a == 1 or 2 or 3:          # WRONG: always truthy.
+
+if a == 3 or b == 3 or c == 3:     # Right.
+if 3 in (a, b, c):                 # Right, and shorter.
+if any(x == 3 for x in (a, b, c)): # Right.
+if a in (1, 2, 3):                 # Right.
+----
+
+== Bitwise operators aren't boolean operators
+
+`&`, `|`, and `+~+` are bitwise operators. They don't short-circuit, and they
+bind tighter than comparisons, so `a > 1 & b > 2` doesn't mean what it seems to.
+Use `and` and `or` for logic. NumPy and pandas are the exception, because they
+overload `&` and `|` for element-wise logic.

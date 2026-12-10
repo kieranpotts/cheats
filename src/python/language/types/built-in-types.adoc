@@ -1,0 +1,187 @@
+= Python: Built-in types
+
+== Overview
+
+Everything in Python is an object, including numbers, functions, classes, and
+modules. Every object has an identity (`id(obj)`), a type (`type(obj)`), and a
+value.
+
+[cols="1,2,1,1"]
+|===
+| Type | Example literal | Mutable | Hashable
+
+| `int` | `42`, `0x2A`, `0o52`, `0b101010`, `1_000_000` | No | Yes
+| `float` | `3.14`, `1e-3`, `float("inf")` | No | Yes
+| `complex` | `3 + 4j` | No | Yes
+| `bool` | `True`, `False` | No | Yes
+| `str` | `"text"`, `+'text'+`, `"""multi-line"""` | No | Yes
+| `bytes` | `b"raw"` | No | Yes
+| `bytearray` | `bytearray(b"raw")` | Yes | No
+| `list` | `[1, 2, 3]` | Yes | No
+| `tuple` | `(1, 2, 3)`, `1, 2, 3`, `(1,)` | No | Only if all its items are
+| `range` | `range(10)` | No | Yes
+| `dict` | `+{"a": 1}+` | Yes | No
+| `set` | `+{1, 2, 3}+`, `set()` | Yes | No
+| `frozenset` | `+frozenset({1, 2})+` | No | Yes
+| `NoneType` | `None` | No | Yes
+|===
+
+`+{}+` is an empty `dict`, not an empty set. Use `set()` for an empty set.
+
+Containers are grouped as follows.
+
+* *Sequences.* Ordered and indexable by integer: `str`, `bytes`, `bytearray`,
+  `list`, `tuple`, `range`.
+* *Mappings.* Key-value pairs: `dict`.
+* *Sets.* Unordered collections of unique, hashable items: `set`, `frozenset`.
+
+== Checking types
+
+[source,python]
+----
+type(42)                         # <class 'int'>
+type(42) is int                  # True
+isinstance(42, int)              # True
+isinstance(True, int)            # True. bool is a subclass of int.
+isinstance(3.0, (int, float))    # True. Matches any type in the tuple.
+isinstance(3.0, int | float)     # True (3.10).
+issubclass(bool, int)            # True
+----
+
+Prefer `isinstance()` to comparing `type()` results, because it respects
+inheritance. Better still, rely on duck typing and don't check types at all. See
+link:../idioms/idioms.adoc[Idioms].
+
+== Converting between types
+
+[source,python]
+----
+int("42")          # 42
+int("2A", 16)      # 42
+int("0b101", 0)    # 5. Base 0 infers the base from the prefix.
+int(3.99)          # 3. Truncates toward zero.
+float("3.5")       # 3.5
+str(42)            # '42'
+bool(0)            # False
+list("abc")        # ['a', 'b', 'c']
+tuple([1, 2])      # (1, 2)
+set([1, 1, 2])     # {1, 2}
+dict([("a", 1)])   # {'a': 1}
+chr(97)            # 'a'
+ord("a")           # 97
+hex(255)           # '0xff'
+oct(8)             # '0o10'
+bin(5)             # '0b101'
+----
+
+== Mutable and immutable types
+
+An immutable object can't change after it's created. Operations that seem to
+modify it create a new object instead.
+
+[source,python]
+----
+s = "abc"
+s[0] = "z"           # TypeError: 'str' object does not support item assignment
+t = (1, 2)
+t[0] = 3             # TypeError: 'tuple' object does not support item assignment
+fs = frozenset({1})
+fs.add(2)            # AttributeError: 'frozenset' object has no attribute 'add'
+
+x = "abc"
+y = x
+x += "d"             # Creates a new string and rebinds x.
+print(y)             # abc. y still refers to the original.
+
+a = [1, 2]
+b = a
+a += [3]             # Mutates the list in place.
+print(b)             # [1, 2, 3]
+----
+
+An immutable container can hold mutable objects. A tuple of lists can't have its
+items replaced, but the lists can still change.
+
+[source,python]
+----
+t = ([1], [2])
+t[0].append(9)       # t is ([1, 9], [2])
+----
+
+== Mutable and immutable arguments
+
+Python passes references to objects, sometimes called "call by sharing" or "pass
+by assignment". A function can mutate a mutable argument, and the caller sees
+the change. Rebinding the parameter name inside the function has no effect on
+the caller.
+
+[source,python]
+----
+def append_one(items):
+    items.append(1)      # The caller sees this.
+    items = [99]         # Rebinds the local name only.
+
+lst = []
+append_one(lst)
+print(lst)               # [1]
+
+def increment(n):
+    n += 1               # ints are immutable, so this rebinds the local name.
+
+x = 1
+increment(x)
+print(x)                 # 1
+----
+
+== Hashability
+
+An object is hashable if it has a hash value that never changes during its
+lifetime (`+__hash__()+`), and it can be compared to other objects
+(`+__eq__()+`). Objects that compare equal MUST have the same hash. Only
+hashable objects can be dictionary keys or set members.
+
+[source,python]
+----
+hash("abc")                    # Some int.
+hash((1, 2))                   # Works.
+hash((1, [2]))                 # TypeError: unhashable type: 'list'
+{[1, 2]: "x"}                  # TypeError: unhashable type: 'list'
+{(1, 2): "x"}                  # OK.
+----
+
+Instances of user-defined classes are hashable by default, based on their
+identity. If a class defines `+__eq__()+` without `+__hash__()+`, its instances
+become unhashable.
+
+== Truth values
+
+Any object can be tested for truth in an `if` or `while` condition, or with
+`bool()`. The following values are falsy. Everything else is truthy.
+
+* `None` and `False`
+* Zero of any numeric type: `0`, `0.0`, `0j`, `Decimal(0)`, `Fraction(0, 1)`
+* Empty sequences and collections: `""`, `()`, `[]`, `+{}+`, `set()`, `range(0)`
+* Objects whose `+__bool__()+` returns `False`, or whose `+__len__()+` returns
+  `0`
+
+[source,python]
+----
+if items:            # Pythonic test for a non-empty collection.
+    ...
+if not name:         # True for None and "".
+    ...
+if value is None:    # Use this when 0 or "" are valid values.
+    ...
+----
+
+== None
+
+`None` is the single instance of `NoneType`. It represents the absence of a
+value. Functions without a `return` statement return `None`. Compare with `is`,
+not `==`, because a class can override `==`.
+
+[source,python]
+----
+result = print("hi")
+result is None      # True
+----

@@ -1,0 +1,146 @@
+= Python: Source code, bytecode, and syntax trees
+
+CPython compiles source code to bytecode, then runs the bytecode on a
+stack-based virtual machine. Bytecode is an implementation detail. It changes
+between Python versions, and other implementations don't use it.
+
+== Displaying the source code of an object
+
+[source,python]
+----
+import inspect
+
+inspect.getsource(func)       # The source of a function, class, method, or module.
+inspect.getsourcelines(func)  # (list of lines, starting line number)
+inspect.getfile(func)         # The file it's defined in.
+inspect.getdoc(func)          # The cleaned-up docstring.
+inspect.signature(func)       # <Signature (a, b=1, *args, **kwargs)>
+inspect.getmembers(obj)
+inspect.isfunction(x), inspect.isclass(x), inspect.ismethod(x), inspect.ismodule(x)
+inspect.stack()               # The call stack, as a list of frame records.
+inspect.currentframe()
+----
+
+`getsource()` raises `OSError` for objects defined in the REPL or in C, eg.
+built-in functions.
+
+== Code objects
+
+A function's compiled bytecode and metadata live in its code object,
+`+func.__code__+`.
+
+[source,python]
+----
+def add(a, b=1):
+    c = a + b
+    return c
+
+code = add.__code__
+code.co_name          # 'add'
+code.co_argcount      # 2
+code.co_varnames      # ('a', 'b', 'c'). Arguments and local variables.
+code.co_consts        # Constants used in the body, eg. (None,).
+code.co_names         # Global and attribute names used.
+code.co_freevars      # Variables from enclosing scopes (closures).
+code.co_filename, code.co_firstlineno
+code.co_code          # The raw bytecode, as bytes.
+----
+
+== Disassembling bytecode with dis
+
+[source,python]
+----
+import dis
+
+def hello():
+    print("Hello, World")
+
+dis.dis(hello)
+#   1           0 RESUME                   0
+#   2           2 LOAD_GLOBAL              1 (NULL + print)
+#              12 LOAD_CONST               1 ('Hello, World')
+#              14 CALL                     1
+#              22 POP_TOP
+#              24 RETURN_CONST             0 (None)
+----
+
+The output columns are the source line number, the bytecode offset, the opcode
+name, the argument, and its interpretation. The exact output differs between
+Python versions.
+
+[source,python]
+----
+dis.dis("x = a + 1")              # Disassemble a string of source code.
+dis.dis(SomeClass)                # Every method in a class.
+list(dis.get_instructions(hello)) # Instruction objects, for programmatic analysis.
+dis.opname                        # Opcode names, indexed by opcode number.
+dis.opmap                         # Mapping of names to opcode numbers.
+dis.hasconst, dis.hasjrel, dis.hascompare   # Lists of opcodes that take that kind of argument.
+----
+
+Disassemble a whole module from the command line.
+
+[source,sh]
+----
+python3 -m dis mymodule.py
+----
+
+Compiling a module without running it creates the cached `.pyc` file.
+
+[source,sh]
+----
+python3 -m py_compile mymodule.py
+python3 -m compileall src/
+----
+
+== Abstract syntax trees
+
+The `ast` module parses source code into an abstract syntax tree (AST), which
+can be analyzed or transformed.
+
+[source,python]
+----
+import ast
+
+tree = ast.parse("x = 1 + 2")
+print(ast.dump(tree, indent=2))
+# Module(
+#   body=[
+#     Assign(
+#       targets=[Name(id='x', ctx=Store())],
+#       value=BinOp(left=Constant(value=1), op=Add(), right=Constant(value=2)))],
+#   type_ignores=[])
+
+ast.unparse(tree)              # 'x = 1 + 2' (3.9).
+----
+
+=== Analyzing the functions in a script
+
+`ast.NodeVisitor` calls a `visit_<NodeType>` method for each node of that type.
+
+[source,python]
+----
+import ast
+import sys
+
+class FunctionLister(ast.NodeVisitor):
+    def visit_FunctionDef(self, node):
+        args = [a.arg for a in node.args.args]
+        print(f"{node.name}({', '.join(args)}) at line {node.lineno}")
+        self.generic_visit(node)       # Visit nested functions too.
+
+with open(sys.argv[1]) as f:
+    FunctionLister().visit(ast.parse(f.read()))
+----
+
+`ast.NodeTransformer` can modify the tree. Compile the result with
+`compile(tree, filename, "exec")`.
+
+[source,python]
+----
+for node in ast.walk(tree):          # Every node, in no particular order.
+    if isinstance(node, ast.Call):
+        ...
+----
+
+See also link:./dynamic-code-execution.adoc[Dynamic code execution].

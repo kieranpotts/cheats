@@ -1,0 +1,102 @@
+= Python: Hashing and password storage
+
+== Message digests with hashlib
+
+[source,python]
+----
+import hashlib
+
+hashlib.sha256(b"hello").hexdigest()
+# '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
+
+h = hashlib.sha256()
+h.update(b"hel")              # Feed data incrementally.
+h.update(b"lo")
+h.hexdigest()                 # Same as above.
+h.digest()                    # Raw bytes.
+h.digest_size, h.block_size, h.name
+
+hashlib.md5("text".encode("utf-8")).hexdigest()   # Hash functions take bytes, not str.
+hashlib.sha1(b"x"), hashlib.sha512(b"x"), hashlib.sha3_256(b"x"), hashlib.blake2b(b"x")
+hashlib.new("sha256", b"hello")                   # By name.
+----
+
+== Available algorithms
+
+[source,python]
+----
+hashlib.algorithms_guaranteed    # Available on every platform.
+hashlib.algorithms_available     # Also those provided by the local OpenSSL build.
+hashlib.new("ripemd160")         # Only if OpenSSL provides it.
+----
+
+MD5 and SHA-1 are broken for security purposes, such as signatures. They're
+still fine as checksums to detect accidental corruption. Pass
+`usedforsecurity=False` (3.9) on systems that block MD5 for FIPS compliance.
+
+== Hashing files
+
+[source,python]
+----
+import hashlib
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):   # Read in chunks to limit memory use.
+            h.update(chunk)
+    return h.hexdigest()
+
+with open("big.iso", "rb") as f:
+    digest = hashlib.file_digest(f, "sha256").hexdigest()   # (3.11)
+----
+
+== Message authentication codes with hmac
+
+An HMAC proves that a message came from someone who knows a secret key, and
+wasn't modified.
+
+[source,python]
+----
+import hashlib
+import hmac
+
+key = b"secret-key"
+signature = hmac.new(key, b"message", hashlib.sha256).hexdigest()
+
+def verify(message, received_signature):
+    expected = hmac.new(key, message, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, received_signature)   # Constant time. Never use ==.
+----
+
+== Secure password hashing
+
+Never store passwords in plain text, or as a fast hash like SHA-256. Use a slow,
+salted key derivation function.
+
+[source,python]
+----
+import hashlib
+import hmac
+import os
+
+def hash_password(password: str) -> tuple[bytes, bytes]:
+    salt = os.urandom(16)
+    key = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000)
+    return salt, key
+
+def check_password(password: str, salt: bytes, key: bytes) -> bool:
+    candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000)
+    return hmac.compare_digest(candidate, key)
+
+hashlib.scrypt(b"password", salt=os.urandom(16), n=2**14, r=8, p=1)   # A memory-hard alternative.
+----
+
+Store the salt and the iteration count with the hash. The third-party
+`argon2-cffi` and `bcrypt` packages implement Argon2 and bcrypt, which are
+preferred for new systems.
+
+For tokens and other secrets, see
+link:../utilities/random.adoc#_cryptographically_secure_random_numbers[secrets].
+For encryption and digital signatures, see
+link:../../libraries/cryptography.adoc[Cryptography libraries].

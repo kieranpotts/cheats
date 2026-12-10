@@ -1,0 +1,221 @@
+= Python: Getting started
+
+== Installation
+
+Most Linux distributions and macOS come with a Python 3 interpreter installed.
+Check which version you have.
+
+[source,sh]
+----
+python3 --version
+python3 -c "import sys; print(sys.version)"
+----
+
+On Debian and Ubuntu, install Python and the tools to create virtual
+environments with `apt`.
+
+[source,sh]
+----
+sudo apt install python3 python3-pip python3-venv
+----
+
+On Windows, install Python from https://www.python.org/downloads/[python.org] or
+the Microsoft Store. The installer adds the `py` launcher, which selects between
+installed versions, eg. `py -3.12`.
+
+Python 2 reached end of life in January 2020. See
+link:../python-2-vs-3.adoc[Python 2 vs Python 3] for the differences you might
+meet in legacy code.
+
+== Running Python code
+
+[source,sh]
+----
+python3 script.py arg1 arg2   # Run a script.
+python3 -m module_name        # Run a module (or package with __main__.py) as a script.
+python3 -c "print('hi')"      # Run a string of code.
+python3 -i script.py          # Run a script, then drop into the interactive console.
+python3 -                     # Read the program from stdin.
+----
+
+Other useful command-line options are as follows.
+
+[cols="1,3"]
+|===
+| Option | Effect
+
+| `-B` | Don't write `.pyc` files.
+| `-E` | Ignore `+PYTHON*+` environment variables.
+| `-I` | Isolated mode. Implies `-E` and `-s`, and the script's directory isn't added to `sys.path`.
+| `-O` | Remove `assert` statements and code that depends on `+__debug__+`. `-OO` also removes docstrings.
+| `-s` | Don't add the user's site-packages directory to `sys.path`.
+| `-u` | Unbuffered `stdout` and `stderr`.
+| `-v` | Trace import statements.
+| `-W arg` | Control warnings, eg. `-W error` turns warnings into exceptions.
+| `-X opt` | Implementation-specific options, eg. `-X importtime`, `-X dev`.
+| `-q` | Don't print the version and copyright messages in interactive mode.
+| `-V` | Print the version.
+|===
+
+To make a script executable on Unix, add a shebang line and set the execute bit.
+
+[source,python]
+----
+#!/usr/bin/env python3
+print("Hello, World!")
+----
+
+[source,sh]
+----
+chmod +x hello.py
+./hello.py
+----
+
+== The interactive console (REPL)
+
+Run `python3` with no arguments to open the interactive console, aka. the REPL
+(read–eval–print loop). The `+>>>+` prompt waits for a statement. The `+...+`
+prompt waits for the rest of a multi-line statement. Exit with `exit()`,
+`quit()`, or kbd:[Ctrl+D] (kbd:[Ctrl+Z], kbd:[Enter] on Windows).
+
+In the console, the value of the last expression is stored in the variable
+`+_+`. It's not set by expressions that evaluate to `None`.
+
+[source,python]
+----
+>>> 2 + 2
+4
+>>> _ * 10
+40
+----
+
+The `PYTHONSTARTUP` environment variable can point to a Python file that the
+console runs on startup, eg. to import modules that you always use. It's not run
+for scripts.
+
+[source,sh]
+----
+export PYTHONSTARTUP="$HOME/.pythonrc.py"
+----
+
+IDLE is a simple GUI editor and console that comes with the standard CPython
+distribution. Start it with `idle` or `python3 -m idlelib`. IPython
+(`pip install ipython`) is a popular third-party console with tab completion,
+syntax highlighting, and "magic" commands such as `%timeit`.
+
+== Getting help
+
+[source,python]
+----
+help()            # Start the interactive help utility. Type "quit" to leave.
+help(str)         # Documentation for a type, function, or module.
+help(str.split)
+help("keywords")  # List keywords. Also try "modules", "symbols", and "topics".
+
+dir()             # Names in the current scope.
+dir(str)          # Attributes of an object.
+type(42)          # <class 'int'>
+vars(obj)         # The object's __dict__.
+print(len.__doc__)
+----
+
+The `pydoc` module serves the same documentation from the command line.
+
+[source,sh]
+----
+python3 -m pydoc str.split
+python3 -m pydoc -b      # Browse the docs in a web browser.
+----
+
+== Built-in modules and functions
+
+Built-in functions, eg. `print()`, `len()`, and `abs()`, are available without
+an import. They live in the `builtins` module.
+
+[source,python]
+----
+import builtins
+dir(builtins)
+----
+
+Other parts of the standard library are imported on demand, eg. `import math`.
+To list all importable modules, run `help("modules")`.
+
+== Creating a module
+
+Any `.py` file is a module. Its name is the filename without the extension.
+
+[source,python]
+----
+# hello.py
+def say_hello():
+    print("Hello!")
+----
+
+[source,python]
+----
+>>> import hello
+>>> hello.say_hello()
+Hello!
+----
+
+See link:../modules/modules-and-packages.adoc[Modules and packages] and
+link:../modules/importing.adoc[Importing].
+
+== The +__main__+ guard
+
+When a file is run as a script, its `+__name__+` variable is `+"__main__"+`.
+When it's imported, `+__name__+` is the module's name. Guard code that should
+run only as a script, so that importing the module doesn't run it.
+
+[source,python]
+----
+def main():
+    ...
+
+if __name__ == "__main__":
+    main()
+----
+
+This guard is also REQUIRED for scripts that use `multiprocessing` on platforms
+that start child processes by importing the main module, such as Windows and
+macOS.
+
+== str() and repr()
+
+* `str(obj)` returns a readable string for end users. `print()` uses it.
+* `repr(obj)` returns an unambiguous string for developers. Where possible,
+  `eval(repr(obj)) == obj`. The REPL uses it to echo values.
+
+[source,python]
+----
+>>> s = "It's"
+>>> print(str(s))
+It's
+>>> print(repr(s))
+"It's"
+>>> import datetime
+>>> today = datetime.date(2024, 1, 31)
+>>> str(today)
+'2024-01-31'
+>>> repr(today)
+'datetime.date(2024, 1, 31)'
+----
+
+See link:../oop/dunder-methods.adoc[Dunder methods] for how to implement
+`+__str__()+` and `+__repr__()+` in your own classes.
+
+== Installing external modules
+
+Third-party packages are installed from the Python Package Index (PyPI) with
+`pip`, preferably in a virtual environment.
+
+[source,sh]
+----
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install requests
+----
+
+See link:../../tools/pip.adoc[pip] and
+link:../../tools/virtual-environments.adoc[Virtual environments].

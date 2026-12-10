@@ -1,0 +1,202 @@
+= Python: Parsing command-line arguments
+
+`argparse` parses `sys.argv`, converts and validates values, and generates help
+and error messages.
+
+== Hello world
+
+[source,python]
+----
+import argparse
+
+parser = argparse.ArgumentParser(description="Greet someone.")
+parser.add_argument("name", help="who to greet")              # Positional, required.
+parser.add_argument("-g", "--greeting", default="Hello")      # Optional.
+parser.add_argument("-n", "--times", type=int, default=1)
+parser.add_argument("-v", "--verbose", action="store_true")   # A flag.
+args = parser.parse_args()
+
+for _ in range(args.times):
+    print(f"{args.greeting}, {args.name}!")
+----
+
+[source,console]
+----
+$ python3 greet.py Ann -g Hi -n 2
+Hi, Ann!
+Hi, Ann!
+$ python3 greet.py --help
+usage: greet.py [-h] [-g GREETING] [-n TIMES] [-v] name
+
+Greet someone.
+
+positional arguments:
+  name                  who to greet
+
+options:
+  -h, --help            show this help message and exit
+  -g GREETING, --greeting GREETING
+  -n TIMES, --times TIMES
+  -v, --verbose
+----
+
+Dashes in option names become underscores in attribute names, eg. `+--dry-run+`
+becomes `args.dry_run`. `parse_args()` prints an error and exits with status 2
+for invalid arguments.
+
+== add_argument() options
+
+[source,python]
+----
+parser.add_argument("files", nargs="+")              # One or more. Also "*", "?", or an int.
+parser.add_argument("--mode", choices=["fast", "slow"])
+parser.add_argument("--port", type=int, required=True)
+parser.add_argument("--tag", action="append")        # Repeatable: --tag a --tag b.
+parser.add_argument("-v", action="count", default=0) # -vvv gives 3.
+parser.add_argument("--no-cache", dest="cache", action="store_false")
+parser.add_argument("--color", action=argparse.BooleanOptionalAction)   # --color / --no-color (3.9).
+parser.add_argument("--out", type=argparse.FileType("w"), default="-")  # "-" is stdout.
+parser.add_argument("--level", metavar="N", help="level (default: %(default)s)", default=3)
+parser.add_argument("--version", action="version", version="%(prog)s 1.0")
+----
+
+`type` can be any callable that takes a string, eg. `float`, `pathlib.Path`, or
+your own validation function, which raises `argparse.ArgumentTypeError` for bad
+values.
+
+== Mutually exclusive arguments
+
+[source,python]
+----
+group = parser.add_mutually_exclusive_group(required=False)
+group.add_argument("-q", "--quiet", action="store_true")
+group.add_argument("-v", "--verbose", action="store_true")
+----
+
+[source,console]
+----
+$ python3 app.py -q -v
+usage: app.py [-h] [-q | -v]
+app.py: error: argument -v/--verbose: not allowed with argument -q/--quiet
+----
+
+== Grouping arguments in the help output
+
+[source,python]
+----
+db = parser.add_argument_group("database", "Database connection options")
+db.add_argument("--host", default="localhost")
+db.add_argument("--port", type=int, default=5432)
+----
+
+== Custom error messages
+
+[source,python]
+----
+args = parser.parse_args()
+if args.start > args.end:
+    parser.error("--start must not be after --end")   # Prints usage and exits with status 2.
+----
+
+== Subcommands
+
+[source,python]
+----
+import argparse
+
+parser = argparse.ArgumentParser(prog="tool")
+subparsers = parser.add_subparsers(dest="command", required=True)
+
+status = subparsers.add_parser("status", help="show the status")
+status.add_argument("--short", action="store_true")
+status.set_defaults(func=lambda a: print("status", a.short))
+
+push = subparsers.add_parser("push", help="push changes")
+push.add_argument("remote")
+push.set_defaults(func=lambda a: print("push to", a.remote))
+
+args = parser.parse_args()
+args.func(args)
+----
+
+=== Customizing help output
+
+The formatter class controls how help text is laid out.
+
+[source,python]
+----
+parser = argparse.ArgumentParser(
+    formatter_class=argparse.RawDescriptionHelpFormatter,   # Keep description line breaks.
+    description="""\
+Examples:
+  tool status --short
+  tool push origin
+""",
+)
+# Others: RawTextHelpFormatter, ArgumentDefaultsHelpFormatter, MetavarTypeHelpFormatter.
+----
+
+To hide a subcommand's metavar list, eg. `+{status,push}+`, pass
+`metavar="<command>"` to `add_subparsers()`.
+
+=== Without libraries
+
+For very simple tools, dispatch on `sys.argv` yourself.
+
+[source,python]
+----
+import sys
+
+USAGE = "usage: tool {status|push} [args]"
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        print(USAGE)
+        return 0
+    command, *rest = argv[1:]
+    if command == "status":
+        ...
+    elif command == "push":
+        ...
+    else:
+        print(f"unknown command: {command}\n{USAGE}", file=sys.stderr)
+        return 2
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
+----
+
+== Parsing a list, and unknown arguments
+
+[source,python]
+----
+args = parser.parse_args(["Ann", "-n", "2"])     # Useful in tests.
+args, extra = parser.parse_known_args()          # Leave unrecognized arguments in extra.
+vars(args)                                       # Namespace as a dict.
+----
+
+== docopt
+
+The third-party `docopt` package builds a parser from the usage text in a
+docstring. It's no longer maintained, and `docopt-ng` is a maintained fork.
+Click and Typer are popular modern alternatives to `argparse`.
+
+[source,python]
+----
+"""Naval Fate.
+
+Usage:
+  naval_fate.py ship new <name>...
+  naval_fate.py ship <name> move <x> <y> [--speed=<kn>]
+  naval_fate.py (-h | --help)
+
+Options:
+  -h --help     Show this screen.
+  --speed=<kn>  Speed in knots [default: 10].
+"""
+from docopt import docopt
+
+args = docopt(__doc__)
+# {'ship': True, 'new': False, '<name>': ['Guardian'], '--speed': '10', ...}
+----

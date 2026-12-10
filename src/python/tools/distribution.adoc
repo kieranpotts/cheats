@@ -1,0 +1,140 @@
+= Python: Distributing applications
+
+To give an application to users who don't have Python installed, "freeze" it:
+bundle the interpreter, your code, and its dependencies into an executable.
+Freezing tools don't cross-compile. Build on each target operating system.
+
+== PyInstaller
+
+PyInstaller supports Windows, macOS, and Linux. It analyzes imports to find
+dependencies.
+
+[source,sh]
+----
+python3 -m pip install pyinstaller
+pyinstaller myscript.py              # Bundle to one folder: dist/myscript/
+pyinstaller --onefile myscript.py    # Bundle to a single file: dist/myscript
+pyinstaller --onefile --windowed --name MyApp --icon app.ico myscript.py   # GUI app, no console.
+pyinstaller --add-data "templates:templates" app.py   # Include data files (src:dest).
+pyinstaller myscript.spec            # Rebuild from the generated spec file.
+----
+
+* *One folder* (default). Starts faster, and is easier to debug. Distribute the
+  whole `dist/myscript/` directory.
+* *One file.* Easier to distribute. It unpacks itself to a temporary directory
+  on every start, so it starts more slowly.
+
+Imports that the analysis can't see, eg. from `importlib.import_module()`, need
+`+--hidden-import name+`. A bundled app finds its data files relative to
+`sys._MEIPASS`.
+
+[source,python]
+----
+import os
+import sys
+
+def resource_path(relative):
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, relative)
+----
+
+== cx_Freeze
+
+A cross-platform alternative to PyInstaller, configured with a `setup.py` or
+`pyproject.toml`.
+
+[source,sh]
+----
+python3 -m pip install cx_Freeze
+cxfreeze --script myscript.py --target-dir dist   # Quick build. Syntax varies by version.
+----
+
+[source,python]
+----
+# setup.py
+from cx_Freeze import setup, Executable
+
+setup(
+    name="myapp",
+    version="1.0",
+    options={"build_exe": {"packages": ["requests"], "include_files": ["data/"]}},
+    executables=[Executable("myscript.py", base="gui")],   # base="gui" hides the console on Windows.
+)
+----
+
+[source,sh]
+----
+python setup.py build       # Builds into build/.
+python setup.py bdist_msi   # Windows installer.
+python setup.py bdist_mac   # macOS .app bundle.
+----
+
+== py2app
+
+py2app builds macOS application bundles (`.app`).
+
+[source,sh]
+----
+python3 -m pip install py2app
+py2applet --make-setup myscript.py    # Generates setup.py.
+python setup.py py2app -A             # Alias mode, for development. Links to your source.
+python setup.py py2app                # Standalone bundle in dist/.
+----
+
+== Other options
+
+* *Nuitka.* Compiles Python to C, then to a native executable.
+* *Briefcase (BeeWare).* Packages apps for desktop and mobile platforms.
+* *shiv and zipapp.* Bundle code into a single `.pyz` file that still needs a
+  Python interpreter on the target.
+
+[source,sh]
+----
+python3 -m zipapp myapp -m "myapp.cli:main" -o myapp.pyz   # Standard library.
+python3 myapp.pyz
+----
+
+== Running as a Windows service
+
+The `pywin32` package can run a Python script as a Windows service, by
+subclassing `win32serviceutil.ServiceFramework`.
+
+[source,python]
+----
+import servicemanager
+import win32event
+import win32service
+import win32serviceutil
+
+class AppService(win32serviceutil.ServiceFramework):
+    _svc_name_ = "MyPythonService"
+    _svc_display_name_ = "My Python Service"
+
+    def __init__(self, args):
+        super().__init__(args)
+        self.stop_event = win32event.CreateEvent(None, 0, 0, None)
+
+    def SvcStop(self):
+        self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
+        win32event.SetEvent(self.stop_event)
+
+    def SvcDoRun(self):
+        servicemanager.LogInfoMsg("Service started")
+        while win32event.WaitForSingleObject(self.stop_event, 5000) != win32event.WAIT_OBJECT_0:
+            do_work()
+
+if __name__ == "__main__":
+    win32serviceutil.HandleCommandLine(AppService)
+----
+
+[source,sh]
+----
+python service.py install
+python service.py start
+python service.py stop
+python service.py remove
+----
+
+To run a Flask app as a service, start a production WSGI server such as Waitress
+in `SvcDoRun()`. Tools such as NSSM wrap any executable as a service without
+code changes. On Linux, use a systemd unit instead.

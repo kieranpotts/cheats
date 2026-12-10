@@ -1,0 +1,51 @@
+= Python: Operator precedence
+
+Operators are listed from the highest precedence (binds tightest) to the lowest.
+Operators in the same row have the same precedence and group left to right,
+except `+**+`, which groups right to left, and comparisons, which chain.
+
+[cols="2,3"]
+|===
+| Operator | Description
+
+| `+(...)+`, `+[...]+`, `+{...}+` | Parenthesized expressions, displays (literals)
+| `x[i]`, `x[i:j]`, `+f(...)+`, `x.attr` | Subscription, slicing, call, attribute reference
+| `await x` | Await expression
+| `+**+` | Exponentiation
+| `+x`, `-x`, `+~x+` | Unary plus, minus, bitwise NOT
+| `+*+`, `@`, `/`, `//`, `%` | Multiplication, matrix multiplication, division, floor division, modulus
+| `+`, `-` | Addition, subtraction
+| `+<<+`, `+>>+` | Shifts
+| `&` | Bitwise AND
+| `+^+` | Bitwise XOR
+| `+\|+` | Bitwise OR
+| `in`, `not in`, `is`, `is not`, `<`, `+<=+`, `>`, `+>=+`, `!=`, `==` | Comparisons, membership, identity
+| `not x` | Boolean NOT
+| `and` | Boolean AND
+| `or` | Boolean OR
+| `x if c else y` | Conditional expression
+| `lambda` | Lambda expression
+| `:=` | Assignment expression
+|===
+
+== Examples
+
+[source,python]
+----
+2 + 3 * 4        # 14
+(2 + 3) * 4      # 20
+-2 ** 2          # -4. ** binds tighter than unary minus: -(2 ** 2).
+(-2) ** 2        # 4
+2 ** -1          # 0.5. Unary minus on the RIGHT of ** binds tighter.
+2 ** 3 ** 2      # 512. Right to left: 2 ** (3 ** 2).
+10 - 4 - 3       # 3. Left to right: (10 - 4) - 3.
+1 + 2 << 1       # 6. (1 + 2) << 1.
+4 & 1 == 0       # True. & binds tighter than ==: (4 & 1) == 0.
+x > 1 & y > 2    # Means x > (1 & y) > 2, a chained comparison. Use "and".
+not 1 == 2       # True. not (1 == 2).
+True or False and False   # True. True or (False and False).
+x = 5 if a else 6 + 1     # The conditional expression is lowest: 5 if a else 7.
+----
+
+Use parentheses whenever precedence isn't obvious. They cost nothing and make
+the intent clear.

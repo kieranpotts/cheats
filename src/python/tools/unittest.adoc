@@ -1,0 +1,184 @@
+= Python: unittest
+
+`unittest` is the standard library's xUnit-style testing framework. pytest can
+also run `unittest` tests. See link:./pytest.adoc[pytest].
+
+== Writing tests
+
+[source,python]
+----
+# test_calc.py
+import unittest
+from calc import add, divide
+
+class TestCalc(unittest.TestCase):
+    def test_add(self):                    # Test methods MUST start with "test".
+        self.assertEqual(add(2, 3), 5)
+
+    def test_divide_by_zero(self):
+        with self.assertRaises(ZeroDivisionError):
+            divide(1, 0)
+
+if __name__ == "__main__":
+    unittest.main()
+----
+
+[source,sh]
+----
+python3 -m unittest                         # Discover test*.py files under the current directory.
+python3 -m unittest test_calc               # One module.
+python3 -m unittest test_calc.TestCalc.test_add   # One test.
+python3 -m unittest discover -s tests -p "test_*.py" -v
+python3 -m unittest -k divide               # Tests whose names match a pattern.
+----
+
+== Setup and teardown
+
+[source,python]
+----
+class TestDatabase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):                    # Once, before all tests in the class.
+        cls.engine = create_engine()
+
+    @classmethod
+    def tearDownClass(cls):                 # Once, after all tests in the class.
+        cls.engine.dispose()
+
+    def setUp(self):                        # Before each test.
+        self.conn = self.engine.connect()
+        self.addCleanup(self.conn.close)    # Runs after tearDown(), even if setUp() fails later.
+
+    def tearDown(self):                     # After each test, if setUp() succeeded.
+        self.conn.rollback()
+----
+
+Module-level `setUpModule()` and `tearDownModule()` functions run once per
+module.
+
+== Choosing assertions
+
+Specific assertions produce more useful failure messages than `assertTrue()`.
+
+[cols="1,1"]
+|===
+| Method | Checks
+
+| `assertEqual(a, b)`, `assertNotEqual(a, b)` | `a == b`, `a != b`
+| `assertTrue(x)`, `assertFalse(x)` | `bool(x) is True`, `bool(x) is False`
+| `assertIs(a, b)`, `assertIsNot(a, b)` | `a is b`, `a is not b`
+| `assertIsNone(x)`, `assertIsNotNone(x)` | `x is None`, `x is not None`
+| `assertIn(a, b)`, `assertNotIn(a, b)` | `a in b`, `a not in b`
+| `assertIsInstance(a, cls)` | `isinstance(a, cls)`
+| `assertAlmostEqual(a, b, places=7)` | `round(a - b, 7) == 0`
+| `assertGreater(a, b)`, `assertLessEqual(a, b)` | `a > b`, `+a <= b+`
+| `assertRegex(s, r)` | `r.search(s)`
+| `assertCountEqual(a, b)` | Same items, in any order.
+| `assertListEqual`, `assertDictEqual`, `assertSetEqual` | Detailed diffs for containers.
+|===
+
+[source,python]
+----
+self.assertEqual(result, expected, msg="Custom failure message")
+----
+
+== Testing exceptions
+
+[source,python]
+----
+def test_invalid(self):
+    with self.assertRaises(ValueError) as cm:
+        int("x")
+    self.assertIn("invalid literal", str(cm.exception))
+
+    with self.assertRaisesRegex(ValueError, r"invalid literal"):
+        int("x")
+
+    self.assertRaises(ZeroDivisionError, divide, 1, 0)   # Callable form.
+
+    with self.assertWarns(DeprecationWarning):
+        old_function()
+
+    with self.assertLogs("app", level="INFO") as logs:
+        do_something()
+    self.assertIn("INFO:app:done", logs.output)
+----
+
+== Skipping tests and expected failures
+
+[source,python]
+----
+@unittest.skip("Not implemented yet")
+def test_future(self): ...
+
+@unittest.skipIf(sys.platform == "win32", "Unix only")
+def test_unix(self): ...
+
+@unittest.expectedFailure
+def test_known_bug(self): ...
+
+def test_conditional(self):
+    if not network_available():
+        self.skipTest("No network")
+----
+
+== Subtests
+
+[source,python]
+----
+def test_even(self):
+    for n in (0, 2, 4, 5):
+        with self.subTest(n=n):            # Each failure is reported separately.
+            self.assertEqual(n % 2, 0)
+----
+
+== Mocking with unittest.mock
+
+[source,python]
+----
+from unittest import mock
+from unittest.mock import Mock, MagicMock, patch
+
+m = Mock(return_value=42)
+m(1, x=2)                          # 42
+m.assert_called_once_with(1, x=2)
+m.call_count                       # 1
+m.method.return_value = "hi"       # Attributes are created on demand.
+m.side_effect = ValueError("boom") # Raise when called.
+m.side_effect = [1, 2, 3]          # Return successive values.
+
+@patch("myapp.services.requests.get")      # Patch the name where it's LOOKED UP.
+def test_fetch(self, mock_get):
+    mock_get.return_value.json.return_value = {"ok": True}
+    self.assertEqual(fetch_status(), True)
+
+with patch.object(SomeClass, "method", return_value=1):
+    ...
+
+with patch.dict("os.environ", {"DEBUG": "1"}):
+    ...
+----
+
+=== Autospec
+
+A plain `Mock` accepts any arguments and any attribute names, so tests can pass
+even when the code calls a function incorrectly. `create_autospec()` and
+`autospec=True` create mocks with the same signature as the real object.
+
+[source,python]
+----
+from unittest.mock import create_autospec
+
+def add(a, b):
+    return a + b
+
+mock_add = create_autospec(add, return_value=3)
+mock_add(1, 2)          # 3
+mock_add(1)             # TypeError: missing a required argument: 'b'
+
+@patch("myapp.client.send", autospec=True)
+def test_send(self, mock_send): ...
+----
+
+`AsyncMock` (3.8) mocks coroutine functions, and `IsolatedAsyncioTestCase` (3.8)
+runs `async def` test methods.

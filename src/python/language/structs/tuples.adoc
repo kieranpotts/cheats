@@ -1,0 +1,116 @@
+= Python: Tuples
+
+A `tuple` is an immutable, ordered sequence. Use it for fixed collections of
+values, eg. coordinates or records, and anywhere you need a hashable sequence,
+such as a dict key.
+
+== Creating tuples
+
+The comma makes the tuple, not the parentheses. Parentheses are needed only for
+the empty tuple, and to avoid ambiguity, eg. in function calls.
+
+[source,python]
+----
+t = (1, 2, 3)
+t = 1, 2, 3          # Same thing.
+empty = ()
+empty = tuple()
+single = (1,)        # One-item tuple. The trailing comma is REQUIRED.
+single = 1,
+not_a_tuple = (1)    # Just the int 1.
+t = tuple([1, 2])    # From any iterable.
+t = tuple("abc")     # ('a', 'b', 'c')
+----
+
+== Immutability
+
+Tuple items can't be reassigned, added, or removed.
+
+[source,python]
+----
+t = (1, 2, 3)
+t[0] = 9           # TypeError: 'tuple' object does not support item assignment
+t.append(4)        # AttributeError
+
+t = (1, [2, 3])
+t[1].append(4)     # OK. The list inside the tuple is mutable: (1, [2, 3, 4]).
+t[1] += [5]        # Raises TypeError, but the list IS modified first!
+----
+
+`+=` creates a new tuple and rebinds the name, so it works on a variable that
+holds a tuple.
+
+[source,python]
+----
+t = (1, 2)
+t += (3,)          # t is now a new tuple: (1, 2, 3).
+----
+
+== Indexing and slicing
+
+[source,python]
+----
+t = (1, 2, 3, 4)
+t[0]       # 1
+t[-1]      # 4
+t[1:3]     # (2, 3)
+t[::-1]    # (4, 3, 2, 1). Reversed.
+tuple(reversed(t))
+----
+
+== Packing and unpacking
+
+[source,python]
+----
+point = 3, 4          # Packing.
+x, y = point          # Unpacking.
+a, b = b, a           # Swap.
+
+first, *rest = (1, 2, 3, 4)    # first = 1, rest = [2, 3, 4]. rest is a list.
+_, second, *_ = (1, 2, 3, 4)   # Ignore values with _.
+
+def min_max(items):
+    return min(items), max(items)   # Return several values as a tuple.
+
+lo, hi = min_max([3, 1, 2])
+----
+
+See link:./unpacking.adoc[Unpacking].
+
+== Built-in operations
+
+[source,python]
+----
+t = (3, 1, 2, 1)
+len(t)           # 4
+min(t), max(t)   # (1, 3)
+sum(t)           # 7
+t.count(1)       # 2
+t.index(2)       # 2
+1 in t           # True
+t + (5,)         # (3, 1, 2, 1, 5)
+t * 2            # (3, 1, 2, 1, 3, 1, 2, 1)
+sorted(t)        # [1, 1, 2, 3]. Returns a list.
+----
+
+== Comparison and hashing
+
+Tuples compare element-wise, lexicographically, like lists. A tuple is hashable
+if all its items are hashable.
+
+[source,python]
+----
+(1, 2) == (1, 2)    # True
+(1, 2) < (1, 3)     # True
+(1, 2) < (1, 2, 0)  # True
+
+locations = {(51.5, -0.1): "London"}   # A tuple as a dict key.
+hash((1, 2))        # Works.
+hash((1, [2]))      # TypeError: unhashable type: 'list'
+----
+
+== Named tuples
+
+`collections.namedtuple` and `typing.NamedTuple` create tuple subclasses with
+named fields. See link:../../apis/structs/collections.adoc[collections] and
+link:../typing/type-hints.adoc[Type hints].

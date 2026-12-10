@@ -1,0 +1,139 @@
+= Python: requests
+
+`requests` is the most popular third-party HTTP client. It's simpler than
+`urllib.request`. Install it with `pip install requests`. For async support or
+HTTP/2, consider `httpx`, which has a very similar API.
+
+== GET requests
+
+[source,python]
+----
+import requests
+
+r = requests.get("https://httpbin.org/get", params={"q": "python"}, timeout=10)
+r.status_code               # 200
+r.ok                        # True for status codes below 400.
+r.headers["Content-Type"]   # Case-insensitive.
+r.url                       # The final URL, including the query string.
+r.text                      # Body decoded as str, using r.encoding.
+r.content                   # Body as bytes.
+r.json()                    # Body parsed as JSON.
+r.encoding                  # Guessed from the headers. Can be overridden.
+r.elapsed, r.history        # Time taken, and any redirects.
+r.raise_for_status()        # Raise requests.HTTPError for 4xx and 5xx responses.
+----
+
+Always set a `timeout`. Without one, a request can hang forever.
+
+== POST requests
+
+[source,python]
+----
+r = requests.post("https://httpbin.org/post", json={"name": "Ann"})       # JSON body.
+r = requests.post("https://httpbin.org/post", data={"name": "Ann"})       # Form-encoded body.
+r = requests.post(url, data="raw string", headers={"Content-Type": "text/plain"})
+requests.put(url, json=payload)
+requests.patch(url, json=payload)
+requests.delete(url)
+----
+
+`data=` with a dict sends `application/x-www-form-urlencoded`. `json=`
+serializes the object and sets `Content-Type: application/json`.
+
+== File uploads
+
+[source,python]
+----
+with open("report.pdf", "rb") as f:
+    r = requests.post(url, files={"file": f})
+
+files = {"file": ("report.pdf", open("report.pdf", "rb"), "application/pdf", {"Expires": "0"})}
+r = requests.post(url, files=files, data={"description": "Q1 report"})
+
+files = {"file": ("notes.txt", "contents as a string")}   # Upload a string as a file.
+----
+
+== Responses
+
+[source,python]
+----
+r.json()["args"]
+r.status_code == requests.codes.ok
+r.cookies["session"]
+
+with requests.get(url, stream=True, timeout=30) as r:     # Stream large downloads.
+    r.raise_for_status()
+    with open("big.zip", "wb") as f:
+        for chunk in r.iter_content(chunk_size=8192):
+            f.write(chunk)
+
+for line in requests.get(url, stream=True).iter_lines():  # eg. server-sent events.
+    ...
+----
+
+== Headers and authentication
+
+[source,python]
+----
+requests.get(url, headers={"User-Agent": "my-app/1.0", "Accept": "application/json"})
+requests.get(url, auth=("user", "pass"))                  # HTTP Basic authentication.
+
+from requests.auth import HTTPDigestAuth
+requests.get(url, auth=HTTPDigestAuth("user", "pass"))
+
+requests.get(url, headers={"Authorization": f"Bearer {token}"})
+----
+
+== Proxies and TLS
+
+[source,python]
+----
+proxies = {
+    "http": "http://10.10.1.10:3128",
+    "https": "http://user:pass@10.10.1.10:1080",
+}
+requests.get(url, proxies=proxies)
+requests.get(url, verify="/path/to/ca-bundle.pem")        # A custom CA bundle.
+requests.get(url, cert=("client.crt", "client.key"))      # A client certificate.
+----
+
+`requests` also honors the `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`
+environment variables. Never use `verify=False` in production.
+
+== Sessions
+
+A `Session` keeps cookies between requests, reuses connections, and applies
+default headers. Use one for several requests to the same host, eg. when
+scraping a site that needs a login.
+
+[source,python]
+----
+with requests.Session() as s:
+    s.headers.update({"User-Agent": "my-app/1.0"})
+    s.post("https://example.com/login", data={"user": "ann", "pass": "secret"})
+    r = s.get("https://example.com/dashboard")      # Sends the session cookie.
+
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+s = requests.Session()
+s.mount("https://", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=0.5,
+                                                  status_forcelist=[502, 503, 504])))
+----
+
+== Exceptions
+
+[source,python]
+----
+try:
+    r = requests.get(url, timeout=5)
+    r.raise_for_status()
+except requests.Timeout:
+    ...
+except requests.ConnectionError:
+    ...
+except requests.HTTPError as e:
+    print(e.response.status_code)
+except requests.RequestException:     # Base class of all requests exceptions.
+    ...
+----

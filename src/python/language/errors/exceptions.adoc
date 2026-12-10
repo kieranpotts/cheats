@@ -1,0 +1,331 @@
+= Python: Exceptions
+
+== Catching exceptions
+
+[source,python]
+----
+try:
+    x = 1 / 0
+except ZeroDivisionError:
+    print("Can't divide by zero")
+
+try:
+    value = int(text)
+except ValueError as e:              # Bind the exception object to a name.
+    print("Invalid:", e)
+----
+
+The name bound with `as` is deleted at the end of the `except` block, to avoid
+reference cycles through the traceback.
+
+== Catching several exceptions
+
+[source,python]
+----
+try:
+    risky()
+except (KeyError, IndexError) as e:     # One handler for several types.
+    handle_lookup_error(e)
+except ValueError:                      # Handlers are checked in order.
+    handle_value_error()
+except Exception as e:                  # Catch-all for ordinary errors. Put it last.
+    log.exception("Unexpected error")
+    raise
+----
+
+A handler for a base class also catches its subclasses, so list more specific
+exceptions first.
+
+== else and finally
+
+[source,python]
+----
+try:
+    f = open("data.txt")
+except OSError:
+    print("Could not open file")
+else:
+    # Runs only if the try block raised no exception.
+    # Code here isn't protected by the except clauses above.
+    data = f.read()
+    f.close()
+finally:
+    # ALWAYS runs: after success, after an exception, and after return or break.
+    print("Done")
+----
+
+Put only the code that can raise the expected exception in the `try` block, and
+the rest in `else`. That way, you don't accidentally catch exceptions from other
+code.
+
+A `return` in `finally` overrides any earlier `return` and silently swallows an
+in-flight exception. Don't do it. Python 3.14 warns about it.
+
+[source,python]
+----
+def f():
+    try:
+        return "try"
+    finally:
+        return "finally"   # f() returns 'finally'.
+----
+
+== Don't catch everything
+
+A bare `except:` catches every exception, including `KeyboardInterrupt` and
+`SystemExit`, which can make a program impossible to stop with kbd:[Ctrl+C].
+`except Exception:` is better, but still hides bugs, eg. a `NameError` from a
+typo. Catch the specific exceptions that you expect and can handle.
+
+[source,python]
+----
+try:
+    do_something()
+except:                 # Bad.
+    pass
+
+try:
+    do_something()
+except Exception:       # Better, if you log or re-raise.
+    logging.exception("do_something failed")
+----
+
+== Raising exceptions
+
+[source,python]
+----
+raise ValueError("Age must be positive")
+raise ValueError          # A class is instantiated with no arguments.
+
+def withdraw(amount):
+    if amount > balance:
+        raise InsufficientFunds(f"Balance is {balance}")
+----
+
+== Re-raising exceptions
+
+A bare `raise` in an `except` block re-raises the current exception with its
+original traceback.
+
+[source,python]
+----
+try:
+    5 / 0
+except ZeroDivisionError:
+    print("Got an error")
+    raise
+----
+
+== Chaining exceptions with raise from
+
+`raise NewError from original` records the original exception as the cause
+(`+__cause__+`). The traceback shows both, with "The above exception was the
+direct cause of the following exception".
+
+[source,python]
+----
+try:
+    config = json.load(f)
+except json.JSONDecodeError as e:
+    raise ConfigError("Invalid config file") from e
+
+raise ConfigError("...") from None     # Suppress the context.
+----
+
+Raising inside an `except` block without `from` still records the original
+exception in `+__context__+`, and the traceback says "During handling of the
+above exception, another exception occurred".
+
+== Custom exceptions
+
+Subclass `Exception`, or a more specific built-in exception. Create a base
+exception for your library or application, so callers can catch all of its
+errors at once.
+
+[source,python]
+----
+class AppError(Exception):
+    """Base class for this application's errors."""
+
+class ValidationError(AppError):
+    def __init__(self, field, message):
+        super().__init__(f"{field}: {message}")
+        self.field = field
+
+try:
+    raise ValidationError("email", "is required")
+except AppError as e:
+    print(e)          # email: is required
+    print(e.field)    # email
+----
+
+Names of exception classes conventionally end in `Error`.
+
+== Exceptions are objects
+
+[source,python]
+----
+try:
+    int("x")
+except ValueError as e:
+    e.args              # ("invalid literal for int() with base 10: 'x'",)
+    str(e)              # The message.
+    repr(e)
+    type(e).__name__    # 'ValueError'
+    e.__traceback__     # The traceback object.
+    e.add_note("Extra context")   # (3.11) Shown in the traceback.
+
+import traceback
+traceback.print_exc()             # Print the current exception's traceback.
+text = traceback.format_exc()     # As a string.
+----
+
+== The exception hierarchy
+
+The built-in exceptions form a class hierarchy. The most commonly used are as
+follows.
+
+----
+BaseException
+ ├── BaseExceptionGroup
+ ├── GeneratorExit
+ ├── KeyboardInterrupt
+ ├── SystemExit
+ └── Exception
+      ├── ArithmeticError
+      │    ├── FloatingPointError
+      │    ├── OverflowError
+      │    └── ZeroDivisionError
+      ├── AssertionError
+      ├── AttributeError
+      ├── BufferError
+      ├── EOFError
+      ├── ExceptionGroup
+      ├── ImportError
+      │    └── ModuleNotFoundError
+      ├── LookupError
+      │    ├── IndexError
+      │    └── KeyError
+      ├── MemoryError
+      ├── NameError
+      │    └── UnboundLocalError
+      ├── OSError
+      │    ├── BlockingIOError
+      │    ├── ChildProcessError
+      │    ├── ConnectionError
+      │    │    ├── BrokenPipeError
+      │    │    ├── ConnectionAbortedError
+      │    │    ├── ConnectionRefusedError
+      │    │    └── ConnectionResetError
+      │    ├── FileExistsError
+      │    ├── FileNotFoundError
+      │    ├── InterruptedError
+      │    ├── IsADirectoryError
+      │    ├── NotADirectoryError
+      │    ├── PermissionError
+      │    ├── ProcessLookupError
+      │    └── TimeoutError
+      ├── ReferenceError
+      ├── RuntimeError
+      │    ├── NotImplementedError
+      │    └── RecursionError
+      ├── StopAsyncIteration
+      ├── StopIteration
+      ├── SyntaxError
+      │    └── IndentationError
+      │         └── TabError
+      ├── SystemError
+      ├── TypeError
+      ├── ValueError
+      │    └── UnicodeError
+      │         ├── UnicodeDecodeError
+      │         ├── UnicodeEncodeError
+      │         └── UnicodeTranslateError
+      └── Warning
+           ├── DeprecationWarning
+           ├── FutureWarning
+           ├── RuntimeWarning
+           ├── SyntaxWarning
+           ├── UserWarning
+           └── ...
+----
+
+`IOError` and `EnvironmentError` are aliases for `OSError` in Python 3.
+
+== Exception groups (3.11)
+
+An `ExceptionGroup` carries several unrelated exceptions at once, eg. from
+concurrent tasks. `+except*+` handles the matching parts of a group.
+
+[source,python]
+----
+try:
+    raise ExceptionGroup("many", [ValueError("a"), TypeError("b")])
+except* ValueError as eg:
+    print("Values:", eg.exceptions)
+except* TypeError as eg:
+    print("Types:", eg.exceptions)
+----
+
+== EAFP versus LBYL
+
+Python favors EAFP ("easier to ask forgiveness than permission"): try the
+operation and handle the exception. LBYL ("look before you leap") checks first.
+EAFP avoids race conditions, eg. a file being deleted between a check and an
+`open()` call, and avoids doing expensive checks twice.
+
+[source,python]
+----
+# LBYL
+if os.path.exists(path):
+    with open(path) as f:
+        data = f.read()
+
+# EAFP
+try:
+    with open(path) as f:
+        data = f.read()
+except FileNotFoundError:
+    data = None
+----
+
+== Suppressing exceptions
+
+[source,python]
+----
+from contextlib import suppress
+
+with suppress(FileNotFoundError):
+    os.remove("temp.txt")
+----
+
+== Practical examples
+
+[source,python]
+----
+def get_number(prompt):
+    while True:
+        try:
+            return float(input(prompt))
+        except ValueError:
+            print("Not a number. Try again.")
+        except (EOFError, KeyboardInterrupt):
+            return None
+
+try:
+    import ujson as json            # Optional, faster dependency.
+except ImportError:
+    import json
+----
+
+== Assertions
+
+`assert condition, message` raises `AssertionError` if the condition is false.
+Assertions are removed when Python runs with `-O`, so never use them to validate
+input or enforce security checks.
+
+[source,python]
+----
+assert isinstance(n, int), "n must be an int"
+assert (a, b)       # Always true: a non-empty tuple. Python warns about this.
+----

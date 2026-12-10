@@ -1,0 +1,123 @@
+= Python: Running external commands
+
+The `subprocess` module starts new processes, connects to their input and
+output, and gets their exit codes. It replaces `os.system()`, `os.popen()`, and
+the `commands` module.
+
+== subprocess.run()
+
+`run()` (3.5) runs a command, waits for it to finish, and returns a
+`CompletedProcess`.
+
+[source,python]
+----
+import subprocess
+
+result = subprocess.run(["ls", "-l", "/tmp"])
+result.returncode                    # 0 for success.
+
+result = subprocess.run(["git", "status", "--short"],
+                        capture_output=True, text=True)   # (3.7)
+result.stdout                        # str, because text=True. bytes otherwise.
+result.stderr
+
+subprocess.run(["false"], check=True)   # Raises CalledProcessError for a non-zero exit code.
+
+subprocess.run(["sort"], input="b\na\n", text=True, capture_output=True).stdout   # 'a\nb\n'
+subprocess.run(["sleep", "10"], timeout=1)   # Raises TimeoutExpired.
+subprocess.run(["make"], cwd="/path/to/project", env={**os.environ, "DEBUG": "1"})
+subprocess.run(["cmd"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+----
+
+== Older convenience functions
+
+[source,python]
+----
+subprocess.call(["ls", "-l"])                      # Returns the exit code.
+subprocess.check_call(["ls", "-l"])                # Raises CalledProcessError on failure.
+output = subprocess.check_output(["ls", "-l"], text=True)   # Returns stdout.
+----
+
+== Building the command list
+
+Pass the command as a list of arguments. Each argument is passed to the program
+exactly as given, without a shell, so spaces and special characters need no
+quoting.
+
+[source,python]
+----
+subprocess.run(["grep", "-r", "some pattern", "my dir"])
+
+import shlex
+shlex.split('grep -r "some pattern" "my dir"')    # ['grep', '-r', 'some pattern', 'my dir']
+shlex.quote("file with spaces; rm -rf ~")         # Safe quoting for a shell command string.
+shlex.join(["echo", "a b"])                       # "echo 'a b'" (3.8)
+----
+
+== shell=True
+
+With `shell=True`, the command is a string passed to `/bin/sh` (or `cmd.exe`).
+You get shell features such as pipes, globs, and variable expansion.
+
+[source,python]
+----
+subprocess.run("ls *.py | wc -l", shell=True)
+----
+
+[WARNING]
+====
+Never build a `shell=True` command from untrusted input.
+`+subprocess.run(f"ls {user_input}", shell=True)+` with the input `+; rm -rf ~+`
+runs both commands. Use a list of arguments, or `shlex.quote()` every untrusted
+value.
+====
+
+== More flexibility with Popen
+
+`Popen` starts a process without waiting, so you can interact with it while it
+runs.
+
+[source,python]
+----
+import subprocess
+
+proc = subprocess.Popen(["ping", "-c", "3", "example.com"],
+                        stdout=subprocess.PIPE, text=True)
+for line in proc.stdout:          # Read output as it's produced.
+    print(line, end="")
+proc.wait()                       # Wait and return the exit code.
+
+with subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+    out, err = proc.communicate("hello\n", timeout=5)   # Send input, read all output, wait.
+
+proc.poll()          # The exit code, or None if it's still running.
+proc.terminate()     # SIGTERM.
+proc.kill()          # SIGKILL.
+proc.pid
+proc.returncode
+----
+
+Use `communicate()` rather than writing to `stdin` and reading from `stdout`
+directly, which can deadlock when a pipe's buffer fills.
+
+=== Pipelines
+
+[source,python]
+----
+p1 = subprocess.Popen(["ps", "aux"], stdout=subprocess.PIPE)
+p2 = subprocess.Popen(["grep", "python"], stdin=p1.stdout, stdout=subprocess.PIPE, text=True)
+p1.stdout.close()        # Let p1 receive SIGPIPE if p2 exits first.
+output = p2.communicate()[0]
+----
+
+== Running Python code in a subprocess
+
+[source,python]
+----
+import sys
+subprocess.run([sys.executable, "-m", "pip", "install", "requests"])
+subprocess.run([sys.executable, "child.py"])
+----
+
+`sys.executable` is the current interpreter, so the subprocess uses the same
+environment.

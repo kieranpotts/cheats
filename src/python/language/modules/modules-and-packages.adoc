@@ -1,0 +1,159 @@
+= Python: Modules and packages
+
+* A *module* is a single Python file. Its name is the filename without the `.py`
+  extension. Modules can also be written in C, or be built into the interpreter.
+* A *package* is a directory of modules, imported as a single namespace.
+  Packages can contain subpackages.
+
+== Modules
+
+[source,python]
+----
+# greetings.py
+"""Functions for greeting people."""
+
+DEFAULT = "Hello"
+
+def greet(name, greeting=DEFAULT):
+    return f"{greeting}, {name}"
+----
+
+[source,python]
+----
+import greetings
+greetings.greet("Ann")
+greetings.__name__       # 'greetings'
+greetings.__file__       # The path to greetings.py.
+greetings.__doc__        # 'Functions for greeting people.'
+----
+
+A module's code runs once, the first time it's imported in a process. Later
+imports reuse the module object stored in `sys.modules`. Module-level variables
+therefore act like singletons.
+
+== Packages
+
+A regular package is a directory that contains an `+__init__.py+` file. The file
+runs when the package is first imported, and its names become the package's
+attributes. It can be empty.
+
+----
+mypackage/
+├── __init__.py
+├── core.py
+└── utils/
+    ├── __init__.py
+    └── strings.py
+----
+
+[source,python]
+----
+import mypackage.core
+from mypackage.utils import strings
+from mypackage.utils.strings import slugify
+----
+
+`+__init__.py+` often re-exports the public API, so users can import from the
+package directly.
+
+[source,python]
+----
+# mypackage/__init__.py
+from .core import Engine, run
+__all__ = ["Engine", "run"]
+__version__ = "1.0.0"
+----
+
+A directory without `+__init__.py+` is a _namespace package_ (3.3). Its contents
+can be spread over several directories on `sys.path`. Prefer regular packages
+unless you need that.
+
+== Running modules and packages as scripts
+
+[source,sh]
+----
+python3 -m mypackage.core      # Runs core.py with __name__ == "__main__".
+python3 -m mypackage           # Runs mypackage/__main__.py.
+python3 -m http.server         # Many stdlib modules have a CLI.
+----
+
+Running with `-m` sets up `sys.path` and the package context correctly, so
+relative imports work. Running `python3 mypackage/core.py` directly doesn't.
+
+A `+__main__.py+` file makes a package executable.
+
+[source,python]
+----
+# mypackage/__main__.py
+from .cli import main
+
+main()
+----
+
+== The +__name__+ special variable
+
+* When a module is imported, `+__name__+` is its full dotted name, eg.
+  `mypackage.core`.
+* When a module is run as the main program, `+__name__+` is `+"__main__"+`.
+
+[source,python]
+----
+def main():
+    ...
+
+if __name__ == "__main__":     # Runs only when executed, not when imported.
+    main()
+----
+
+The convention for loggers relies on `+__name__+`, so each module's logger is
+named after the module.
+
+[source,python]
+----
+import logging
+logger = logging.getLogger(__name__)
+----
+
+Functions, classes, and modules all have a `+__name__+` attribute.
+
+[source,python]
+----
+def f(): ...
+class C: ...
+import os.path
+
+f.__name__          # 'f'
+C.__name__          # 'C'
+os.path.__name__    # 'posixpath' on Unix.
+C.__qualname__      # The qualified name, including enclosing classes and functions.
+----
+
+== Module search path
+
+When you import `foo`, Python checks `sys.modules`, then searches the
+directories in `sys.path`, in order.
+
+. The directory that contains the script being run, or the current directory for
+  `-c`, `-m`, and the REPL.
+. Directories listed in the `PYTHONPATH` environment variable.
+. The standard library.
+. The `site-packages` directory of the active environment, where `pip` installs
+  packages.
+
+[source,python]
+----
+import sys
+sys.path                     # List of directories.
+sys.modules                  # Dict of already-imported modules.
+sys.builtin_module_names     # Modules compiled into the interpreter.
+sys.stdlib_module_names      # (3.10)
+----
+
+A file in your project with the same name as a standard library module, eg.
+`random.py` or `email.py`, shadows that module.
+
+== Compiled bytecode
+
+Python caches compiled bytecode in `+__pycache__/module.cpython-312.pyc+` files,
+and recompiles when the source changes. These files are safe to delete, and
+SHOULD be listed in `.gitignore`.

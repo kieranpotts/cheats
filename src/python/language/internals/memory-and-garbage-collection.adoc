@@ -1,0 +1,157 @@
+= Python: Memory and garbage collection
+
+CPython frees memory with two mechanisms.
+
+* *Reference counting.* Every object counts the references to it. When the count
+  drops to zero, the object is freed immediately.
+* *A cyclic garbage collector.* It periodically finds and frees groups of
+  objects that refer to each other but are no longer reachable. Reference
+  counting alone can't free these cycles.
+
+Other implementations, such as PyPy and Jython, use different garbage
+collectors. Don't rely on objects being freed at a particular moment.
+
+== Reference counting
+
+[source,python]
+----
+import sys
+
+a = []
+sys.getrefcount(a)      # 2. The name "a", plus the temporary reference held by the argument.
+b = a
+sys.getrefcount(a)      # 3
+del b
+sys.getrefcount(a)      # 2
+----
+
+A reference is added by assignment, by putting the object in a container, and by
+passing it as an argument. It's removed when a name is rebound or deleted, when
+the object is removed from a container, or when a local scope ends.
+
+== The del statement
+
+`del x` removes the name `x`, which decrements the object's reference count. The
+object is freed only if that was the last reference.
+
+[source,python]
+----
+class Track:
+    def __del__(self):
+        print("Freed")
+
+a = Track()
+b = a
+del a          # Nothing printed. b still refers to the object.
+del b          # Freed
+----
+
+`+__del__()+` is a finalizer. It runs when the object is about to be destroyed,
+which, for objects in reference cycles, happens only when the cyclic collector
+runs. Exceptions raised in `+__del__()+` are ignored, with a warning printed to
+`stderr`. Use context managers or `weakref.finalize()` for cleanup instead.
+
+== Reference cycles
+
+[source,python]
+----
+import gc
+
+class Node:
+    pass
+
+a, b = Node(), Node()
+a.other, b.other = b, a     # A cycle.
+del a, b                    # Reference counts never reach zero.
+gc.collect()                # Returns the number of unreachable objects found.
+----
+
+== Managing the garbage collector
+
+[source,python]
+----
+import gc
+
+gc.collect()                # Run a full collection now.
+gc.disable()                # Turn off automatic cyclic collection. Reference counting continues.
+gc.enable()
+gc.isenabled()
+gc.get_threshold()          # (700, 10, 10) by default. Thresholds for generations 0, 1, 2.
+gc.set_threshold(1000, 15, 15)
+gc.get_count()              # Allocations since the last collection, per generation.
+gc.get_objects()            # Every object tracked by the collector.
+gc.get_referrers(obj)       # Objects that refer to obj.
+gc.freeze()                 # (3.7) Exclude existing objects from future collections.
+----
+
+The collector is generational. New objects start in generation 0. Objects that
+survive a collection move to an older generation, which is collected less often.
+
+Some applications disable automatic collection during latency-sensitive work,
+and call `gc.collect()` at convenient times.
+
+== Don't wait for garbage collection to release resources
+
+Close files, sockets, and connections explicitly, preferably with `with`.
+Relying on the garbage collector to close them works by accident in CPython, but
+not in other implementations, and not for objects in cycles.
+
+[source,python]
+----
+with open("data.txt") as f:
+    data = f.read()
+----
+
+== Reuse of immutable objects
+
+CPython reuses some immutable objects to save memory. Don't rely on this
+behavior.
+
+* Integers from −5 to 256 are created once, at startup.
+* Short strings that look like identifiers are interned.
+* `None`, `True`, `False`, `()`, and `""` are singletons.
+* Equal constants in the same code object can be merged.
+
+[source,python]
+----
+import sys
+
+a = sys.intern("some runtime string")   # Intern explicitly, for fast "is" comparisons.
+id(a)                                   # The object's identity (its address in CPython).
+----
+
+== Weak references
+
+A weak reference refers to an object without keeping it alive. It's useful for
+caches and back-references.
+
+[source,python]
+----
+import weakref
+
+class Big:
+    pass
+
+obj = Big()
+ref = weakref.ref(obj)
+ref() is obj                # True
+del obj
+ref()                       # None. The object was freed.
+
+cache = weakref.WeakValueDictionary()
+----
+
+== Measuring memory
+
+[source,python]
+----
+import sys
+sys.getsizeof([1, 2, 3])     # Size of the list object itself, in bytes. Not its items.
+
+import tracemalloc
+tracemalloc.start()
+...
+snapshot = tracemalloc.take_snapshot()
+for stat in snapshot.statistics("lineno")[:10]:
+    print(stat)
+----

@@ -1,0 +1,187 @@
+= Python: Type hints
+
+Type hints (PEP 484, 3.5) annotate the expected types of variables, parameters,
+and return values. Python doesn't enforce them at runtime. Static type checkers,
+such as mypy and Pyright, and IDEs use them to find bugs.
+
+== Functions
+
+[source,python]
+----
+def greet(name: str, times: int = 1) -> str:
+    return ", ".join([f"Hello {name}"] * times)
+
+def log(message: str) -> None:       # Returns nothing.
+    print(message)
+
+greet.__annotations__   # {'name': <class 'str'>, 'times': <class 'int'>, 'return': <class 'str'>}
+----
+
+== Built-in and generic types
+
+Since Python 3.9, the built-in collection types can be parameterized directly.
+Before that, use the capitalized aliases from `typing`, eg. `typing.List[int]`.
+
+[source,python]
+----
+names: list[str] = []
+scores: dict[str, float] = {}
+point: tuple[int, int] = (1, 2)
+values: tuple[int, ...] = (1, 2, 3)       # Variable length.
+unique: set[int] = set()
+matrix: list[list[float]] = []
+----
+
+== Optional and union types
+
+[source,python]
+----
+def find(name: str) -> str | None:        # (3.10). Same as Optional[str].
+    ...
+
+def parse(value: int | str) -> int:       # (3.10). Same as Union[int, str].
+    ...
+
+from typing import Optional, Union        # The pre-3.10 spelling.
+def find(name: str) -> Optional[str]: ...
+----
+
+`Optional[X]` means "X or None". It doesn't mean that the parameter is optional.
+
+== Variables and attributes
+
+[source,python]
+----
+count: int = 0
+name: str                       # Annotation without a value. Declares, doesn't bind.
+
+class Point:
+    x: int                      # Instance attribute annotation.
+    y: int
+    origin: "Point"             # A forward reference, as a string.
+
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+
+from typing import ClassVar
+class Config:
+    instances: ClassVar[int] = 0     # A class attribute, not an instance attribute.
+----
+
+== Class members and methods
+
+[source,python]
+----
+from typing import Self     # (3.11)
+
+class Node:
+    def __init__(self, value: int, next: "Node | None" = None) -> None:
+        self.value = value
+        self.next = next
+
+    def append(self, value: int) -> Self:
+        ...
+        return self
+
+    @classmethod
+    def from_list(cls, values: list[int]) -> "Node":
+        ...
+----
+
+`+from __future__ import annotations+` (3.7) stores all annotations as strings
+and evaluates them lazily, so forward references don't need quotes. Python 3.14
+evaluates annotations lazily by default.
+
+== Keyword arguments
+
+The annotation on `+*args+` or `+**kwargs+` describes each value.
+
+[source,python]
+----
+def configure(*paths: str, **options: bool) -> None:
+    ...   # paths: tuple[str, ...], options: dict[str, bool]
+----
+
+== Named tuples
+
+`typing.NamedTuple` is a typed version of `collections.namedtuple`.
+
+[source,python]
+----
+from typing import NamedTuple
+
+class Employee(NamedTuple):
+    name: str
+    id: int = 3          # A default value.
+
+e = Employee("Guido")
+e.name, e.id             # ('Guido', 3)
+e[0]                     # 'Guido'. Still a tuple.
+----
+
+== Generic types
+
+[source,python]
+----
+from typing import TypeVar, Generic, Sequence
+
+T = TypeVar("T")
+
+def first(items: Sequence[T]) -> T:
+    return items[0]
+
+class Box(Generic[T]):
+    def __init__(self, item: T) -> None:
+        self.item = item
+
+# Python 3.12 syntax (PEP 695):
+def first[T](items: Sequence[T]) -> T:
+    return items[0]
+
+class Box[T]:
+    def __init__(self, item: T) -> None:
+        self.item = item
+
+type Pair[T] = tuple[T, T]       # A type alias statement (3.12).
+----
+
+== Other useful types
+
+[source,python]
+----
+from typing import Any, Callable, Iterable, Iterator, Literal, Protocol, TypedDict, Final
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence   # Preferred (3.9).
+
+def apply(func: Callable[[int, int], int], a: int, b: int) -> int: ...
+def process(items: Iterable[str]) -> Iterator[str]: ...
+def set_mode(mode: Literal["r", "w"]) -> None: ...
+MAX_SIZE: Final = 100            # Mustn't be reassigned.
+anything: Any                    # Opt out of type checking.
+
+class Movie(TypedDict):          # A dict with specific keys.
+    title: str
+    year: int
+
+class SupportsClose(Protocol):   # Structural typing ("static duck typing").
+    def close(self) -> None: ...
+
+def shutdown(resource: SupportsClose) -> None:
+    resource.close()             # Any object with close() is accepted.
+----
+
+Prefer abstract types such as `Iterable`, `Sequence`, and `Mapping` for
+parameters, so callers can pass any suitable collection. Return concrete types.
+
+== Checking types
+
+[source,sh]
+----
+pip install mypy
+mypy src/
+----
+
+`typing.reveal_type(x)` prints the inferred type during type checking.
+`typing.TYPE_CHECKING` is `True` only for type checkers, so imports used only in
+annotations can go inside `if TYPE_CHECKING:` to avoid circular imports at
+runtime.

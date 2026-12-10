@@ -1,0 +1,167 @@
+= Python: Functional programming
+
+Python supports a functional style. Functions are first-class objects, and the
+built-ins `map()`, `filter()`, and the `functools` and `itertools` modules
+provide higher-order functions. Python isn't a pure functional language, though.
+It has no tail call optimization, and comprehensions are usually preferred to
+`map()` and `filter()`.
+
+== map()
+
+`+map(func, *iterables)+` applies a function to every item and returns a lazy
+iterator.
+
+[source,python]
+----
+list(map(len, ["a", "bb", "ccc"]))        # [1, 2, 3]
+list(map(str.upper, ["a", "b"]))          # ['A', 'B']
+list(map(abs, [-1, -2, 3]))               # [1, 2, 3]
+
+# Several iterables: func receives one item from each. Stops at the shortest.
+list(map(pow, [2, 3], [3, 2]))            # [8, 9]
+list(map(lambda a, b: a + b, [1, 2], [10, 20]))   # [11, 22]
+
+import operator
+list(map(operator.add, [1, 2], [10, 20])) # [11, 22]
+----
+
+In Python 2, `map()` returned a list, `itertools.imap()` was the lazy version,
+and `map(None, a, b)` transposed lists, padding with `None`. In Python 3, use
+`zip(a, b)` or `itertools.zip_longest(a, b)` instead.
+
+=== Series and parallel mapping
+
+[source,python]
+----
+# Series: compose functions over one iterable.
+list(map(str.strip, map(str.lower, ["  A ", " B"])))   # ['a', 'b']
+
+# Parallel: map one function over several iterables at once.
+list(map(max, [1, 5], [4, 2], [3, 3]))                  # [4, 5]
+
+# Map several functions over one value.
+funcs = [len, str.upper]
+[f("abc") for f in funcs]                               # [3, 'ABC']
+----
+
+To map a function over items that are already tuples of arguments, use
+`itertools.starmap()`.
+
+[source,python]
+----
+from itertools import starmap
+list(starmap(pow, [(2, 3), (3, 2)]))   # [8, 9]
+----
+
+== filter()
+
+`filter(func, iterable)` returns a lazy iterator of the items for which
+`func(item)` is truthy. With `None` as the function, it keeps truthy items.
+
+[source,python]
+----
+list(filter(lambda x: x % 2 == 0, range(10)))   # [0, 2, 4, 6, 8]
+list(filter(None, [0, 1, "", "a", None, []]))   # [1, 'a']
+list(filter(str.isdigit, ["1", "a", "2"]))      # ['1', '2']
+
+from itertools import filterfalse
+list(filterfalse(lambda x: x % 2, range(6)))    # [0, 2, 4]. The complement.
+----
+
+Because `filter()` is lazy, `next(filter(pred, iterable), default)` finds the
+first matching item and stops.
+
+[source,python]
+----
+next(filter(lambda x: x > 10, [5, 20, 30]), None)   # 20
+----
+
+== functools.reduce()
+
+`reduce(func, iterable[, initial])` combines items left to right into a single
+value. It was a built-in in Python 2, but moved to `functools` in Python 3.
+
+[source,python]
+----
+from functools import reduce
+import operator
+
+reduce(operator.add, [1, 2, 3, 4])           # 10. ((1 + 2) + 3) + 4
+reduce(operator.mul, range(1, 6))            # 120. Product.
+reduce(lambda acc, x: acc + [x * 2], [1, 2], [])   # [2, 4]
+reduce(operator.add, [], 0)                  # 0. Without the initial value, an empty iterable raises TypeError.
+----
+
+Specialized built-ins are clearer when they exist: `sum()`, `math.prod()`,
+`max()`, `min()`, `any()`, `all()`, and `"".join()`.
+
+=== Cumulative results
+
+`itertools.accumulate()` yields each intermediate result of a reduction.
+
+[source,python]
+----
+from itertools import accumulate
+import operator
+
+list(accumulate([1, 2, 3, 4]))                 # [1, 3, 6, 10]. Running sum.
+list(accumulate([1, 2, 3, 4], operator.mul))   # [1, 2, 6, 24]. Running product.
+list(accumulate([3, 1, 4, 1, 5], max))         # [3, 3, 4, 4, 5]. Running maximum.
+----
+
+=== Non-short-circuiting any() and all()
+
+`any()` and `all()` stop at the first decisive item. To evaluate every item, eg.
+for side effects, use `reduce()`.
+
+[source,python]
+----
+from functools import reduce
+import operator
+
+reduce(operator.or_, (check(x) for x in items), False)   # Calls check() for every item.
+reduce(operator.and_, (check(x) for x in items), True)
+----
+
+== Partial functions
+
+`+functools.partial(func, *args, **kwargs)+` creates a new callable with some
+arguments fixed.
+
+[source,python]
+----
+from functools import partial
+
+def power(base, exponent):
+    return base ** exponent
+
+square = partial(power, exponent=2)
+cube = partial(power, exponent=3)
+square(5), cube(2)              # (25, 8)
+
+base_two = partial(int, base=2)
+base_two("1010")                # 10
+
+square.func, square.args, square.keywords   # (power, (), {'exponent': 2})
+----
+
+`functools.partialmethod` does the same for methods in a class.
+
+== Function composition
+
+Python has no built-in composition operator, but it's easy to write one.
+
+[source,python]
+----
+from functools import reduce
+
+def compose(*funcs):
+    return reduce(lambda f, g: lambda x: f(g(x)), funcs)
+
+shout = compose(str.upper, str.strip)
+shout("  hi  ")     # 'HI'
+----
+
+See also link:../../apis/functional/itertools.adoc[itertools],
+link:../../apis/functional/functools.adoc[functools], and
+link:../../apis/functional/operator.adoc[operator].

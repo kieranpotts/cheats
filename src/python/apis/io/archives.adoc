@@ -1,0 +1,127 @@
+= Python: Archives and compression
+
+== ZIP archives with zipfile
+
+=== Examining contents
+
+[source,python]
+----
+import zipfile
+
+with zipfile.ZipFile("archive.zip") as zf:
+    zf.namelist()                  # ['a.txt', 'dir/b.txt']
+    for info in zf.infolist():
+        print(info.filename, info.file_size, info.compress_size, info.date_time)
+    zf.printdir()                  # A table of the contents.
+    zf.getinfo("a.txt")
+    zf.testzip()                   # Name of the first corrupt file, or None.
+
+zipfile.is_zipfile("archive.zip")  # True
+----
+
+=== Reading and extracting
+
+[source,python]
+----
+with zipfile.ZipFile("archive.zip") as zf:
+    data = zf.read("a.txt")              # bytes
+    with zf.open("a.txt") as f:          # A file-like object.
+        text = f.read().decode("utf-8")
+    zf.extract("a.txt", path="out")      # One file.
+    zf.extractall("out")                 # Everything.
+    zf.extractall("out", pwd=b"secret")  # Encrypted archives (legacy ZipCrypto only).
+----
+
+[WARNING]
+====
+Archives from untrusted sources can contain paths like `../../etc/passwd`.
+`zipfile` strips absolute paths and `..` components when extracting, but check
+member names before you extract archives with other tools.
+====
+
+=== Creating archives
+
+[source,python]
+----
+with zipfile.ZipFile("new.zip", "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    zf.write("a.txt")                            # Add a file.
+    zf.write("a.txt", arcname="renamed.txt")     # With a different name in the archive.
+    zf.writestr("generated.txt", "contents")     # From a string or bytes.
+
+with zipfile.ZipFile("new.zip", "a") as zf:      # Append to an existing archive.
+    zf.write("b.txt")
+----
+
+The modes are `r` (read), `w` (write, truncating), `a` (append), and `x`
+(exclusive create). Compression options are `ZIP_STORED` (none, the default),
+`ZIP_DEFLATED`, `ZIP_BZIP2`, and `ZIP_LZMA`.
+
+== Tarballs with tarfile
+
+[source,python]
+----
+import tarfile
+
+with tarfile.open("archive.tar.gz") as tar:        # Detects the compression.
+    tar.getnames()
+    tar.extractall("out", filter="data")           # The "data" filter blocks unsafe members (3.12).
+
+with tarfile.open("backup.tar.gz", "w:gz") as tar:  # Also "w:bz2", "w:xz", "w" (uncompressed).
+    tar.add("project", arcname="project")          # Directories are added recursively.
+
+with tarfile.open("archive.tar.gz") as tar:
+    member = tar.getmember("project/README.md")
+    f = tar.extractfile(member)
+    content = f.read()
+----
+
+`extractall()` without a filter trusts the archive, which can contain absolute
+paths, `..` components, and links outside the target directory. Python 3.14 uses
+the `"data"` filter by default.
+
+== gzip files
+
+[source,python]
+----
+import gzip
+
+with gzip.open("file.txt.gz", "wt", encoding="utf-8") as f:   # Text mode with "t".
+    f.write("Hello, gzip\n")
+
+with gzip.open("file.txt.gz", "rt", encoding="utf-8") as f:
+    content = f.read()
+
+with gzip.open("data.gz", "rb") as f:                         # Binary mode (default).
+    data = f.read()
+
+compressed = gzip.compress(b"data" * 100)
+gzip.decompress(compressed)
+
+import shutil
+with open("big.log", "rb") as src, gzip.open("big.log.gz", "wb") as dst:
+    shutil.copyfileobj(src, dst)                              # Compress a file in chunks.
+----
+
+== Other compression modules
+
+[source,python]
+----
+import bz2, lzma, zlib
+
+bz2.compress(data), bz2.decompress(blob)
+lzma.compress(data), lzma.decompress(blob)    # .xz files.
+zlib.compress(data), zlib.decompress(blob)    # Raw DEFLATE streams.
+bz2.open("f.bz2", "rt"), lzma.open("f.xz", "rt")
+----
+
+The `shutil` functions `make_archive()` and `unpack_archive()` create and
+extract `zip`, `tar`, `gztar`, `bztar`, and `xztar` archives in one call.
+
+[source,sh]
+----
+python3 -m zipfile -l archive.zip          # List contents.
+python3 -m zipfile -e archive.zip out/     # Extract.
+python3 -m zipfile -c new.zip a.txt b/     # Create.
+python3 -m tarfile -l archive.tar.gz
+python3 -m gzip file.txt                   # Creates file.txt.gz.
+----

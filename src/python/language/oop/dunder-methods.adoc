@@ -1,0 +1,204 @@
+= Python: Dunder methods
+
+Special methods, aka. "magic" or "dunder" (double underscore) methods, let a
+class hook into Python's syntax and built-in functions. Python calls them
+implicitly, eg. `a + b` calls `+a.__add__(b)+` and `len(x)` calls
+`+x.__len__()+`. Together they make up the Python data model.
+
+Python looks up special methods on the type, not the instance. Assigning
+`+obj.__len__ = ...+` on an instance has no effect on `len(obj)`.
+
+== String representations: +__str__+ and +__repr__+
+
+* `+__repr__()+` returns an unambiguous representation for developers. It's used
+  by `repr()`, the REPL, and containers. Ideally it looks like a valid
+  expression that recreates the object.
+* `+__str__()+` returns a readable representation for users. It's used by
+  `str()`, `print()`, and `format()`. If it's missing, Python falls back to
+  `+__repr__()+`.
+
+[source,python]
+----
+class Card:
+    def __init__(self, suit, pips):
+        self.suit = suit
+        self.pips = pips
+
+    def __repr__(self):
+        return f"Card({self.suit!r}, {self.pips!r})"   # eval-round-trip style.
+
+    def __str__(self):
+        return f"{self.pips} of {self.suit}"
+
+c = Card("Spades", 7)
+print(c)        # 7 of Spades
+repr(c)         # "Card('Spades', 7)"
+[c]             # [Card('Spades', 7)]. Containers use repr() for their items.
+f"{c!r}"        # "Card('Spades', 7)"
+----
+
+Without either method, the default looks like
+`+<__main__.Card object at 0x7f...>+`. Implement at least `+__repr__()+`.
+
+== Operator overloading
+
+[cols="1,2"]
+|===
+| Operator | Method
+
+| `+`, `-`, `+*+`, `@` | `+__add__+`, `+__sub__+`, `+__mul__+`, `+__matmul__+`
+| `/`, `//`, `%`, `+**+` | `+__truediv__+`, `+__floordiv__+`, `+__mod__+`, `+__pow__+`
+| `&`, `+\|+`, `+^+`, `+<<+`, `+>>+` | `+__and__+`, `+__or__+`, `+__xor__+`, `+__lshift__+`, `+__rshift__+`
+| `-x`, `+x`, `+~x+`, `abs(x)` | `+__neg__+`, `+__pos__+`, `+__invert__+`, `+__abs__+`
+| `==`, `!=`, `<`, `+<=+`, `>`, `+>=+` | `+__eq__+`, `+__ne__+`, `+__lt__+`, `+__le__+`, `+__gt__+`, `+__ge__+`
+| `divmod(a, b)`, `round(x)` | `+__divmod__+`, `+__round__+`
+| `int(x)`, `float(x)`, `complex(x)`, `bool(x)` | `+__int__+`, `+__float__+`, `+__complex__+`, `+__bool__+`
+| `hash(x)` | `+__hash__+`
+| `format(x, spec)` | `+__format__+`
+| `x[i]` as an integer index | `+__index__+`
+|===
+
+Each binary operator also has a reflected version, eg. `+__radd__()+`, called on
+the right operand when the left operand doesn't support the operation, and an
+in-place version, eg. `+__iadd__()+`, for `+=`.
+
+[source,python]
+----
+class Vector:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x + other.x, self.y + other.y)
+
+    def __sub__(self, other):
+        return Vector(self.x - other.x, self.y - other.y)
+
+    def __mul__(self, scalar):              # Vector * 3
+        return Vector(self.x * scalar, self.y * scalar)
+
+    __rmul__ = __mul__                      # 3 * Vector
+
+    def __truediv__(self, scalar):
+        return Vector(self.x / scalar, self.y / scalar)
+
+    def __neg__(self):
+        return Vector(-self.x, -self.y)
+
+    def __abs__(self):
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+
+    def __eq__(self, other):
+        return isinstance(other, Vector) and (self.x, self.y) == (other.x, other.y)
+
+    def __hash__(self):
+        return hash((self.x, self.y))
+
+    def __bool__(self):
+        return bool(self.x or self.y)
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+
+Vector(3, 5) + Vector(2, 7)   # Vector(5, 12)
+3 * Vector(1, 2)              # Vector(3, 6)
+abs(Vector(3, 4))             # 5.0
+----
+
+== Handling unsupported operations
+
+Return the `NotImplemented` singleton (not the `NotImplementedError` exception)
+when an operand type isn't supported. Python then tries the reflected method on
+the other operand, and raises `TypeError` if that fails too.
+
+[source,python]
+----
+class NotAddable:
+    def __add__(self, other):
+        return NotImplemented
+
+class Addable:
+    def __radd__(self, other):
+        return "Addable handled it"
+
+NotAddable() + Addable()     # 'Addable handled it'
+NotAddable() + 1             # TypeError: unsupported operand type(s)
+----
+
+== Container and sequence types
+
+[cols="1,2"]
+|===
+| Operation | Method
+
+| `len(x)` | `+__len__+`
+| `x[key]` | `+__getitem__+`
+| `x[key] = v` | `+__setitem__+`
+| `del x[key]` | `+__delitem__+`
+| `iter(x)`, `for` loops | `+__iter__+`
+| `reversed(x)` | `+__reversed__+`
+| `item in x` | `+__contains__+`
+| `d[missing]` (dict subclasses) | `+__missing__+`
+|===
+
+[source,python]
+----
+class Deck:
+    def __init__(self, cards):
+        self._cards = list(cards)
+
+    def __len__(self):
+        return len(self._cards)
+
+    def __getitem__(self, index):      # Supports indexing, slicing, iteration, "in", reversed().
+        return self._cards[index]
+
+    def __contains__(self, card):      # Optional. Faster than iterating.
+        return card in self._cards
+
+deck = Deck("A23456789TJQK")
+len(deck), deck[0], deck[-1], deck[:3]    # (13, 'A', 'K', ['A', '2', '3'])
+"Q" in deck                               # True
+----
+
+The abstract base classes in `collections.abc`, such as `Sequence` and
+`MutableMapping`, provide many methods for free once you implement the core
+ones. See link:./abstract-base-classes.adoc[Abstract base classes].
+
+== Callable types
+
+Instances of a class with `+__call__()+` can be called like functions.
+
+[source,python]
+----
+class Multiplier:
+    def __init__(self, factor):
+        self.factor = factor
+
+    def __call__(self, x):
+        return x * self.factor
+
+double = Multiplier(2)
+double(21)            # 42
+callable(double)      # True
+----
+
+== Other special methods
+
+[cols="1,2"]
+|===
+| Method | Purpose
+
+| `+__new__(cls, ...)+` | Create the instance. Override it for immutable types and singletons.
+| `+__init__(self, ...)+` | Initialize the instance.
+| `+__del__(self)+` | Finalizer. Called when the object is about to be destroyed. Timing isn't guaranteed.
+| `+__enter__+`, `+__exit__+` | Context manager protocol. See link:../errors/context-managers.adoc[Context managers].
+| `+__get__+`, `+__set__+`, `+__delete__+`, `+__set_name__+` | Descriptor protocol. See link:./properties-and-descriptors.adoc[Properties and descriptors].
+| `+__getattr__+`, `+__getattribute__+`, `+__setattr__+`, `+__delattr__+` | Attribute access.
+| `+__init_subclass__+`, `+__class_getitem__+` | Class creation hooks.
+| `+__copy__+`, `+__deepcopy__+` | Copying.
+| `+__getstate__+`, `+__setstate__+`, `+__reduce__+` | Pickling.
+| `+__aiter__+`, `+__anext__+`, `+__aenter__+`, `+__aexit__+`, `+__await__+` | Asynchronous protocols.
+|===

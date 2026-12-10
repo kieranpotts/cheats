@@ -1,0 +1,169 @@
+= Python: Profiling and performance
+
+Measure before you optimize. Use `timeit` for small snippets, and a profiler to
+find where a whole program spends its time.
+
+== timeit
+
+`timeit` runs a statement many times, and reports the time, which reduces noise
+from other processes.
+
+[source,sh]
+----
+python3 -m timeit "'-'.join(str(n) for n in range(100))"
+# 20000 loops, best of 5: 11.7 usec per loop
+python3 -m timeit -n 1000 -r 3 -s "import math" "math.sqrt(2)"   # -s runs setup code once.
+----
+
+[source,python]
+----
+import timeit
+
+timeit.timeit("'-'.join(map(str, range(100)))", number=10_000)    # Total seconds.
+timeit.repeat("sorted(data)", setup="data = list(range(1000))[::-1]", repeat=5, number=1000)
+timeit.timeit(lambda: sum(range(100)), number=10_000)              # A callable.
+timeit.timeit("f(10)", globals=globals())                          # Use names from the current module.
+----
+
+Report the minimum of several repeats, which is the time with the least
+interference.
+
+=== %timeit and %%timeit in IPython and Jupyter
+
+[source,python]
+----
+%timeit sum(range(1000))        # Time one line.
+
+%%timeit                        # Time a whole cell.
+total = 0
+for i in range(1000):
+    total += i
+----
+
+== cProfile
+
+`cProfile` is a deterministic profiler. It records every function call, and how
+long each one took.
+
+[source,sh]
+----
+python3 -m cProfile -s cumulative script.py          # Sort by cumulative time.
+python3 -m cProfile -o profile.out script.py         # Save the results.
+python3 -m pstats profile.out                        # Browse saved results interactively.
+----
+
+[source,python]
+----
+import cProfile
+import pstats
+
+cProfile.run("main()", "profile.out")
+
+with cProfile.Profile() as pr:                       # (3.8)
+    main()
+stats = pstats.Stats(pr)
+stats.sort_stats("cumulative").print_stats(10)       # The top 10 functions.
+----
+
+The output columns are as follows.
+
+* *ncalls.* Number of calls.
+* *tottime.* Time spent in the function itself, excluding sub-calls.
+* *cumtime.* Time spent in the function, including sub-calls.
+* *percall.* `tottime` or `cumtime` divided by `ncalls`.
+
+Graphical viewers include SnakeViz (`snakeviz profile.out`) and gprof2dot.
+
+== line_profiler
+
+`line_profiler` measures the time spent on each line of selected functions.
+
+[source,python]
+----
+@profile                 # Injected by kernprof. No import needed.
+def slow_function():
+    ...
+----
+
+[source,sh]
+----
+pip install line_profiler
+kernprof -l -v script.py
+----
+
+Sampling profilers, such as `py-spy` and Scalene, have low overhead, and can
+attach to running processes without code changes.
+
+[source,sh]
+----
+py-spy top --pid 12345
+py-spy record -o profile.svg -- python3 script.py    # A flame graph.
+----
+
+== Time complexity of built-in types
+
+Big O notation describes how an operation's cost grows with the number of items,
+n. These are average-case costs in CPython.
+
+=== list
+
+[cols="2,1"]
+|===
+| Operation | Average case
+
+| `copy()` | O(n)
+| `append()` | O(1)
+| `pop()` (last item) | O(1)
+| `pop(i)`, `insert(i, x)` | O(n)
+| `lst[i]`, `lst[i] = x` | O(1)
+| `del lst[i]` | O(n)
+| Iteration | O(n)
+| `lst[a:b]` (slice of length k) | O(k)
+| `extend(iterable)` (k items) | O(k)
+| `sort()` | O(n log n)
+| `x in lst`, `min()`, `max()`, `len()` | O(n), O(n), O(n), O(1)
+|===
+
+=== collections.deque
+
+[cols="2,1"]
+|===
+| Operation | Average case
+
+| `append()`, `appendleft()` | O(1)
+| `pop()`, `popleft()` | O(1)
+| `extend()`, `extendleft()` (k items) | O(k)
+| `rotate(k)` | O(k)
+| `remove()` | O(n)
+| Indexing at either end | O(1)
+| Indexing in the middle | O(n)
+|===
+
+=== set and dict
+
+[cols="2,1"]
+|===
+| Operation | Average case
+
+| `x in s`, `d[k]`, `d[k] = v`, `del d[k]` | O(1)
+| `+s \| t+` | O(len(s) + len(t))
+| `s & t` | O(min(len(s), len(t)))
+| `s - t` | O(len(s))
+| Iteration | O(n)
+|===
+
+The worst case for set and dict operations is O(n), when many keys have
+colliding hashes.
+
+== Performance tips
+
+* Choose the right data structure. Membership tests on a set are O(1), but O(n)
+  on a list.
+* Use built-in functions and the standard library, which are implemented in C:
+  `sum()`, `sorted()`, `"".join()`, `collections`, and `itertools`.
+* Avoid repeated work in loops. Hoist invariant expressions and attribute
+  lookups out of the loop.
+* Use comprehensions and generator expressions instead of `append()` in a loop.
+* Cache results with `functools.lru_cache`.
+* For numeric work, use NumPy. For CPU-bound parallelism, use processes.
+* Use PyPy, Cython, or a C extension when pure Python is still too slow.

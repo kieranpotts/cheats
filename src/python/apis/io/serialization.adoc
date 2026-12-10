@@ -1,0 +1,146 @@
+= Python: Serialization with pickle and shelve
+
+Serialization converts objects to a format that can be stored or transmitted,
+and deserialization converts them back.
+
+[cols="1,2,2"]
+|===
+| Format | Pros | Cons
+
+| JSON (`json`) | Human-readable, language-independent, safe to load. | Only basic types. No sets, dates, or custom classes without extra code.
+| Pickle (`pickle`) | Almost any Python object, including custom classes and cycles. | Python-only. Unsafe with untrusted data. Not human-readable.
+| `shelve` | A persistent, dict-like store of pickled objects. | Same as pickle. Not safe for concurrent writers.
+| `marshal` | Used for `.pyc` files. | Format changes between versions. Don't use it for data.
+|===
+
+== Pickle
+
+[WARNING]
+====
+Unpickling data can run arbitrary code. Never unpickle data from an untrusted or
+unauthenticated source. Use JSON instead, or sign the data with `hmac` and
+verify it before loading.
+====
+
+[source,python]
+----
+import pickle
+
+data = {"name": "Ann", "scores": [1, 2, 3], "tags": {"a", "b"}}
+
+with open("data.pkl", "wb") as f:      # Binary mode is REQUIRED.
+    pickle.dump(data, f)
+
+with open("data.pkl", "rb") as f:
+    loaded = pickle.load(f)
+
+blob = pickle.dumps(data)              # To bytes.
+loaded = pickle.loads(blob)            # From bytes.
+
+pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
+pickle.DEFAULT_PROTOCOL                # 5 (3.14), 4 (3.8–3.13).
+----
+
+Pickle stores a reference to an object's class (module and name), not its code.
+The class MUST be importable, under the same name, when the data is loaded.
+Lambdas, nested functions, open files, sockets, and database connections can't
+be pickled.
+
+=== Saving and loading several objects
+
+[source,python]
+----
+def save(path, *objects):
+    with open(path, "wb") as f:
+        for obj in objects:
+            pickle.dump(obj, f)
+
+def load(path):
+    with open(path, "rb") as f:
+        while True:
+            try:
+                yield pickle.load(f)
+            except EOFError:
+                return
+----
+
+=== Customizing pickled data
+
+Implement `+__getstate__()+` and `+__setstate__()+` to control what's pickled,
+eg. to leave out an unpicklable resource and re-create it on load.
+
+[source,python]
+----
+class Connection:
+    def __init__(self, url):
+        self.url = url
+        self.socket = open_socket(url)     # Can't be pickled.
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        del state["socket"]
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.socket = open_socket(self.url)
+----
+
+`+__reduce__()+` gives complete control. It returns a callable and its
+arguments, which recreate the object. This is also why unpickling is unsafe. A
+malicious pickle's `+__reduce__()+` can name `os.system`.
+
+== Shelve
+
+A shelf is a persistent dictionary. Keys are strings, and values are any
+picklable objects. It's stored in a `dbm` database file.
+
+[source,python]
+----
+import shelve
+
+with shelve.open("mydata") as db:      # Creates the file(s) if needed.
+    db["user"] = {"name": "Ann", "visits": 1}
+    db["scores"] = [1, 2, 3]
+
+with shelve.open("mydata") as db:
+    user = db["user"]
+    print(list(db.keys()))
+    del db["scores"]
+    "user" in db
+----
+
+=== Write-back
+
+Retrieving a value gives you an unpickled copy. Mutating that copy doesn't
+change the shelf.
+
+[source,python]
+----
+with shelve.open("mydata") as db:
+    db["scores"] = [1]
+    db["scores"].append(2)      # Lost: modifies a temporary copy.
+    temp = db["scores"]
+    temp.append(2)
+    db["scores"] = temp         # Assign it back to store it.
+
+with shelve.open("mydata", writeback=True) as db:
+    db["scores"].append(3)      # Works. Entries are cached and written on sync() or close().
+----
+
+`writeback=True` uses more memory and makes closing slower, because every
+accessed entry is written back.
+
+The interface is summarized as follows.
+
+[source,python]
+----
+d = shelve.open(filename)  # Open. flag="r" for read-only, "n" to always create a new, empty shelf.
+d[key] = data              # Store data at key. Overwrites existing data.
+data = d[key]              # Retrieve a copy. KeyError if missing.
+del d[key]                 # Delete. KeyError if missing.
+flag = key in d            # True if the key exists.
+klist = list(d.keys())     # All existing keys. Slow for big shelves.
+d.sync()                   # Write cached entries (with writeback=True).
+d.close()
+----

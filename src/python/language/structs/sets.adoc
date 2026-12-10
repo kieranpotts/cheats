@@ -1,0 +1,114 @@
+= Python: Sets
+
+A `set` is a mutable, unordered collection of unique, hashable items. A
+`frozenset` is the immutable, hashable version. Sets are implemented as hash
+tables, so membership tests are O(1) on average.
+
+== Creating sets
+
+[source,python]
+----
+s = {1, 2, 3}
+empty = set()             # {} is an empty dict, not a set.
+s = set([1, 2, 2, 3])     # {1, 2, 3}. Duplicates are dropped.
+s = set("hello")          # {'h', 'e', 'l', 'o'}
+s = {x % 3 for x in range(10)}   # Set comprehension: {0, 1, 2}.
+fs = frozenset([1, 2])
+----
+
+== Getting the unique items of a list
+
+[source,python]
+----
+restaurants = ["McDonald's", "Burger King", "McDonald's", "Chicken Chicken"]
+unique = set(restaurants)          # Order is lost.
+unique = list(dict.fromkeys(restaurants))   # Keeps first-seen order.
+----
+
+== Adding and removing items
+
+[source,python]
+----
+s.add(4)
+s.update([5, 6], {7})   # Add all items of one or more iterables.
+s.remove(4)             # KeyError if missing.
+s.discard(4)            # No error if missing.
+s.pop()                 # Remove and return an arbitrary item. KeyError if empty.
+s.clear()
+----
+
+== Set operations
+
+[cols="2,2,3"]
+|===
+| Operator | Method | Result
+
+| `+a \| b+` | `a.union(b)` | Items in either.
+| `a & b` | `a.intersection(b)` | Items in both.
+| `a - b` | `a.difference(b)` | Items in `a` but not `b`.
+| `+a ^ b+` | `a.symmetric_difference(b)` | Items in exactly one.
+| `+a <= b+` | `a.issubset(b)` | Every item of `a` is in `b`.
+| `a < b` | | Proper subset.
+| `+a >= b+` | `a.issuperset(b)` | Every item of `b` is in `a`.
+| `a > b` | | Proper superset.
+| | `a.isdisjoint(b)` | No items in common.
+| `x in a` | | Membership.
+|===
+
+[source,python]
+----
+a = {1, 2, 3, 4}
+b = {3, 4, 5}
+a | b          # {1, 2, 3, 4, 5}
+a & b          # {3, 4}
+a - b          # {1, 2}
+a ^ b          # {1, 2, 5}
+{1, 2} <= a    # True
+----
+
+The methods accept any iterable, eg. `a.union([5, 6])`, and they accept several
+arguments, eg. `a.intersection(b, c)`. The operators require both operands to be
+sets.
+
+Each operation has an in-place version: `|=` (`update()`), `&=`
+(`intersection_update()`), `-=` (`difference_update()`), and `+^=+`
+(`symmetric_difference_update()`).
+
+== Sets of sets
+
+Set items MUST be hashable, so a set can't contain another `set`. Use
+`frozenset` for the inner sets.
+
+[source,python]
+----
+{{1, 2}, {3, 4}}                          # TypeError: unhashable type: 'set'
+{frozenset({1, 2}), frozenset({3, 4})}    # OK.
+----
+
+== Sets versus multisets
+
+A set records only whether an item is present. To count how many times each item
+occurs, use `collections.Counter`, which is a multiset.
+
+[source,python]
+----
+from collections import Counter
+
+set("aabbbc")       # {'a', 'b', 'c'}
+Counter("aabbbc")   # Counter({'b': 3, 'a': 2, 'c': 1})
+----
+
+== Performance
+
+[cols="1,1"]
+|===
+| Operation | Average time complexity
+
+| `x in s`, `add()`, `remove()`, `discard()` | O(1)
+| `+a \| b+` | O(len(a) + len(b))
+| `a & b` | O(min(len(a), len(b)))
+| `a - b` | O(len(a))
+|===
+
+Converting a list to a set to test membership many times is much faster than
+repeated `in` tests on the list.

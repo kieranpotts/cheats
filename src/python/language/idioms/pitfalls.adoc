@@ -1,0 +1,253 @@
+= Python: Common pitfalls and anti-patterns
+
+== Mutable default arguments
+
+Default values are evaluated once, when the function is defined.
+
+[source,python]
+----
+def foo(li=[]):          # The SAME list is reused on every call.
+    li.append(1)
+    return li
+
+foo()   # [1]
+foo()   # [1, 1]
+
+def foo(li=None):
+    if li is None:
+        li = []
+    li.append(1)
+    return li
+----
+
+== List multiplication creates shared references
+
+[source,python]
+----
+li = [[]] * 3
+li[0].append(1)
+li                       # [[1], [1], [1]]
+li = [[] for _ in range(3)]
+----
+
+== Changing a sequence while iterating over it
+
+[source,python]
+----
+alist = [0, 1, 2]
+for index, value in enumerate(alist):
+    alist.pop(index)
+alist                    # [1]. One item was skipped.
+----
+
+Build a new list with a comprehension, iterate over a copy, or iterate backward
+when deleting by index.
+
+[source,python]
+----
+alist = [x for x in alist if x % 2]
+for index in reversed(range(len(alist))):
+    if alist[index] % 2 == 0:
+        del alist[index]
+----
+
+Inserting items while iterating can loop forever. Assigning to the loop variable
+doesn't change the list.
+
+== Integer and string identity
+
+`is` checks identity. CPython caches small integers and interns some strings, so
+`is` sometimes appears to compare values, then fails in production with other
+values. Use `==` for values.
+
+[source,python]
+----
+int("256") is int("256")   # True (cached, -5 to 256).
+int("257") is int("257")   # False
+----
+
+== Late binding closures
+
+[source,python]
+----
+funcs = [lambda: i for i in range(3)]
+[f() for f in funcs]     # [2, 2, 2]
+funcs = [lambda i=i: i for i in range(3)]   # [0, 1, 2]
+----
+
+== Loop variables leak
+
+`for` loop variables remain after the loop, with their last value. Comprehension
+variables don't leak in Python 3, but they did in Python 2.
+
+[source,python]
+----
+for i in range(3):
+    pass
+print(i)    # 2
+----
+
+== Chaining or incorrectly
+
+[source,python]
+----
+if a or b == 3:        # Means: a or (b == 3)
+if a == 1 or 2:        # Always true.
+if 3 in (a, b):        # Right.
+if a in (1, 2):        # Right.
+----
+
+== Comparing with True, False, or None using ==
+
+[source,python]
+----
+if var == True:     # Also true for 1 and 1.0.
+if var:             # Truthiness. Usually what you want.
+if var is True:     # Only the bool True.
+if var is None:     # The right way to test for None.
+----
+
+== Returning several values
+
+A function that returns `a, b` returns a tuple. Assigning the result to one
+name, then treating it as a single value, causes confusing errors far from the
+cause.
+
+[source,python]
+----
+t = divmod(7, 2)    # (3, 1)
+q, r = divmod(7, 2)
+----
+
+== sys.argv[0] is the script name
+
+[source,python]
+----
+# python script.py fizz buzz
+sys.argv            # ['script.py', 'fizz', 'buzz']
+sys.argv[1:]        # The actual arguments.
+----
+
+== Attributes of integer literals
+
+[source,python]
+----
+7.bit_length()      # SyntaxError
+(7).bit_length()    # 3
+----
+
+== Dictionary keys are expressions
+
+Unlike JavaScript object keys, bare names in a dict literal are variables.
+
+[source,python]
+----
+my_var = "bla"
+{my_var: 1}          # {'bla': 1}, not {'my_var': 1}
+----
+
+== Python versus JavaScript: in with lists
+
+In Python, `2 in [2, 3]` is `True`, because `in` tests list membership. In
+JavaScript, `in` tests for an object property, so `2 in [2, 3]` is `false`
+(there's no index `2`).
+
+== Initializing instance data as class attributes
+
+[source,python]
+----
+class Car:
+    wheels = []            # Shared by every Car.
+
+class Car:
+    def __init__(self):
+        self.wheels = []   # One list per Car.
+----
+
+== Overzealous except clauses
+
+A bare `except:`, or `except Exception:` that silently passes, hides bugs and
+can catch `KeyboardInterrupt`. Catch specific exceptions.
+
+[source,python]
+----
+try:
+    import ujson as json
+except:                 # Also hides typos and SystemExit.
+    import json
+
+try:
+    import ujson as json
+except ImportError:
+    import json
+----
+
+== Looking before you leap with expensive checks
+
+Checking a condition, then acting on it, does the work twice and is racy. Try
+the operation and handle the exception.
+
+[source,python]
+----
+if os.path.isfile(path):       # The file can be deleted between check and open.
+    f = open(path)
+
+try:
+    f = open(path)
+except OSError:
+    ...
+----
+
+== Checking types instead of behavior
+
+[source,python]
+----
+def foo(name):
+    if isinstance(name, str):      # Rejects other string-like values.
+        print(name.lower())
+
+def foo(name):
+    print(str(name).lower())       # Accepts anything that converts.
+----
+
+== The GIL and blocking threads
+
+A thread that calls a long-running C function, eg. `math.factorial(600000)`,
+holds the GIL for the whole call. Other Python threads, including the main
+thread, can't run until it returns. Use processes for CPU-bound work. See
+link:../../apis/concurrency/overview.adoc[Concurrency overview].
+
+== Mixing tabs and spaces
+
+Python 3 raises `TabError` when indentation depends on the tab width. Use four
+spaces.
+
+== Shadowing built-ins and standard modules
+
+[source,python]
+----
+list = [1, 2, 3]      # Hides the list type for the rest of the module.
+list("abc")           # TypeError: 'list' object is not callable
+----
+
+A local file named like a standard module, eg. `random.py`, `json.py`, or
+`test.py`, shadows that module for imports.
+
+== Floating-point equality
+
+[source,python]
+----
+0.1 + 0.2 == 0.3                  # False
+math.isclose(0.1 + 0.2, 0.3)      # True
+----
+
+== Methods that return None
+
+`list.sort()`, `list.append()`, `list.reverse()`, `dict.update()`, and
+`random.shuffle()` modify in place and return `None`.
+
+[source,python]
+----
+items = items.sort()    # items is now None.
+items = sorted(items)   # Right.
+----

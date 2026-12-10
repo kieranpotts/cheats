@@ -1,0 +1,125 @@
+= Python: Recursion
+
+A recursive function calls itself. It needs a _base case_, which returns without
+recursing, and a _recursive case_, which moves toward the base case.
+
+[source,python]
+----
+def factorial(n):
+    if n <= 1:                  # Base case.
+        return 1
+    return n * factorial(n - 1) # Recursive case.
+
+def sum_to(n):
+    """Sum of the numbers from 1 to n."""
+    return 0 if n == 0 else n + sum_to(n - 1)
+
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)   # Exponential time!
+----
+
+Recursion suits problems with a recursive structure, such as trees, nested data,
+and divide-and-conquer algorithms. For simple repetition, a loop is faster and
+can't overflow the stack.
+
+== Tree exploration
+
+[source,python]
+----
+tree = {"value": 1, "children": [
+    {"value": 2, "children": []},
+    {"value": 3, "children": [{"value": 4, "children": []}]},
+]}
+
+def tree_sum(node):
+    return node["value"] + sum(tree_sum(c) for c in node["children"])
+
+tree_sum(tree)    # 10
+
+def flatten(items):
+    for item in items:
+        if isinstance(item, list):
+            yield from flatten(item)
+        else:
+            yield item
+
+list(flatten([1, [2, [3, [4]]]]))   # [1, 2, 3, 4]
+----
+
+== Memoization
+
+Cache results to avoid recomputing overlapping subproblems.
+
+[source,python]
+----
+from functools import cache   # (3.9). Use lru_cache(maxsize=None) on older versions.
+
+@cache
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+fib(100)    # 354224848179261915075, instantly.
+----
+
+== The recursion limit
+
+CPython limits the depth of the call stack to protect the C stack. The default
+limit is 1000. Exceeding it raises `RecursionError`.
+
+[source,python]
+----
+import sys
+
+sys.getrecursionlimit()      # 1000
+sys.setrecursionlimit(5000)  # Raise it, with care.
+----
+
+Setting the limit too high can crash the interpreter with a segmentation fault,
+when the real C stack overflows. Running deep recursion in a thread with a
+bigger stack (`threading.stack_size()`) can help. Rewriting the function
+iteratively is usually better.
+
+== Tail recursion
+
+A call is a tail call if it's the last thing a function does. Python doesn't
+optimize tail calls, on purpose, so that tracebacks stay complete. A
+tail-recursive function still uses one stack frame per call.
+
+[source,python]
+----
+def countdown(n):
+    if n == 0:
+        return "done"
+    return countdown(n - 1)    # Tail call. Still hits the recursion limit.
+
+countdown(10_000)              # RecursionError
+----
+
+Convert tail recursion into a loop.
+
+[source,python]
+----
+def countdown(n):
+    while n != 0:
+        n -= 1
+    return "done"
+----
+
+Tricks that emulate tail call optimization, eg. by inspecting the stack in a
+decorator and raising an exception to unwind it, are slow and fragile. Avoid
+them in real code.
+
+== Converting recursion to iteration
+
+Use an explicit stack to replace recursion for deep structures.
+
+[source,python]
+----
+def tree_sum(root):
+    total, stack = 0, [root]
+    while stack:
+        node = stack.pop()
+        total += node["value"]
+        stack.extend(node["children"])
+    return total
+----

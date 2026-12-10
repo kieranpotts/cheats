@@ -1,0 +1,248 @@
+= Python: Numbers
+
+Python has three built-in numeric types: `int`, `float`, and `complex`. `bool`
+is a subclass of `int`, where `True == 1` and `False == 0`.
+
+* `int` has arbitrary precision. It never overflows.
+* `float` is a C `double`: 64-bit IEEE 754, with about 15–17 significant decimal
+  digits.
+* `complex` has a real part and an imaginary part, each a `float`.
+
+For the arithmetic operators, see link:../operators/arithmetic.adoc[Arithmetic
+operators].
+
+== Integers
+
+[source,python]
+----
+1_000_000        # Underscores group digits for readability.
+0b1010           # 10, binary.
+0o17             # 15, octal. (Python 2's 017 syntax is an error in Python 3.)
+0xFF             # 255, hexadecimal.
+int("ff", 16)    # 255
+
+2 ** 100         # 1267650600228229401496703205376. No overflow.
+(255).bit_length()      # 8
+(255).to_bytes(2, "big")         # b'\x00\xff'
+int.from_bytes(b"\x00\xff", "big")  # 255
+----
+
+Methods of `int` literals need parentheses or a space, because `7.` is parsed as
+the start of a float.
+
+[source,python]
+----
+7.bit_length()     # SyntaxError
+(7).bit_length()   # 3
+7 .bit_length()    # 3
+7.2.as_integer_ratio()  # OK. A float literal can't contain two dots.
+----
+
+== Floats
+
+[source,python]
+----
+0.1 + 0.2              # 0.30000000000000004
+0.1 + 0.2 == 0.3       # False
+
+import math
+math.isclose(0.1 + 0.2, 0.3)                     # True
+math.isclose(a, b, rel_tol=1e-9, abs_tol=0.0)    # Defaults shown.
+
+(0.5).as_integer_ratio()   # (1, 2)
+(3.0).is_integer()          # True
+import sys
+sys.float_info.max          # 1.7976931348623157e+308
+sys.float_info.epsilon      # 2.220446049250313e-16
+----
+
+For exact decimal arithmetic, eg. money, use `decimal.Decimal`. For exact
+fractions, use `fractions.Fraction`.
+
+[source,python]
+----
+from decimal import Decimal
+Decimal("0.1") + Decimal("0.2")   # Decimal('0.3')
+
+from fractions import Fraction
+Fraction(1, 3) + Fraction(1, 6)   # Fraction(1, 2)
+----
+
+== Infinity and NaN
+
+[source,python]
+----
+import math
+
+pos_inf = float("inf")      # Or math.inf.
+neg_inf = float("-inf")
+nan = float("nan")          # Or math.nan.
+
+math.isinf(pos_inf)         # True
+math.isnan(nan)             # True
+math.isfinite(1.0)          # True
+
+nan == nan                  # False. NaN isn't equal to anything, even itself.
+nan != nan                  # True
+pos_inf > 1e308             # True
+pos_inf - pos_inf           # nan
+1 / 0                       # ZeroDivisionError. Python doesn't return inf.
+1e308 * 10                  # inf. Float overflow in multiplication gives inf...
+math.exp(1000)              # ...but OverflowError from most math functions.
+----
+
+== Rounding
+
+[source,python]
+----
+import math
+
+round(2.5)           # 2. Ties round to the nearest even number ("banker's rounding").
+round(3.5)           # 4
+round(-2.5)          # -2
+round(3.14159, 2)    # 3.14. Returns a float when ndigits is given.
+round(1234, -2)      # 1200
+round(2.675, 2)      # 2.67, not 2.68, because 2.675 can't be stored exactly.
+
+math.floor(-2.5)     # -3. Toward negative infinity. Returns an int.
+math.ceil(-2.5)      # -2. Toward positive infinity.
+math.trunc(-2.5)     # -2. Toward zero. Same as int(-2.5).
+----
+
+`round()`, `math.floor()`, `math.ceil()`, and `math.trunc()` return `int` when
+they're called with one argument. To round half up, use `decimal` with
+`ROUND_HALF_UP`.
+
+[source,python]
+----
+from decimal import Decimal, ROUND_HALF_UP
+Decimal("2.5").quantize(Decimal("1"), rounding=ROUND_HALF_UP)   # Decimal('3')
+----
+
+== The math module
+
+[source,python]
+----
+import math
+
+# Constants
+math.pi, math.e, math.tau, math.inf, math.nan
+
+# Powers and roots
+math.sqrt(16)          # 4.0. ValueError for negative numbers.
+math.isqrt(17)         # 4. Integer square root (3.8).
+math.pow(2, 3)         # 8.0. Always returns a float.
+math.exp(1)            # 2.718281828459045
+math.expm1(1e-10)      # More accurate than exp(x) - 1 for small x.
+math.cbrt(27)          # 3.0000000000000004 (3.11). Floats aren't exact.
+
+# Logarithms
+math.log(math.e)       # 1.0. Natural log.
+math.log(8, 2)         # 3.0. Log to any base.
+math.log2(8)           # 3.0. More accurate than log(x, 2).
+math.log10(100)        # 2.0
+math.log1p(1e-10)      # More accurate than log(1 + x) for small x.
+
+# Trigonometry. Angles are in radians.
+math.sin(math.pi / 2)  # 1.0
+math.cos(0), math.tan(0), math.asin(1), math.acos(1), math.atan(1)
+math.atan2(1, -1)      # 2.356... Considers the signs of both arguments.
+math.hypot(3, 4)       # 5.0. Euclidean norm. Takes any number of args (3.8).
+math.degrees(math.pi)  # 180.0
+math.radians(180)      # 3.141592653589793
+math.sinh(0), math.cosh(0), math.tanh(0)
+
+# Number theory and others
+math.factorial(5)      # 120
+math.gcd(12, 18)       # 6
+math.lcm(4, 6)         # 12 (3.9).
+math.comb(5, 2)        # 10 (3.8).
+math.perm(5, 2)        # 20 (3.8).
+math.prod([1, 2, 3])   # 6 (3.8).
+math.fsum([0.1] * 10)  # 1.0. Accurate float sum. sum() gives 0.9999999999999999.
+math.copysign(3, -0.0) # -3.0
+math.fabs(-3)          # 3.0
+math.fmod(-7, 3)       # -1.0. Unlike -7 % 3, which is 2.
+math.modf(3.5)         # (0.5, 3.0)
+math.dist((0, 0), (3, 4))  # 5.0 (3.8).
+----
+
+`math.copysign(x, y)` returns `x` with the sign of `y`. It distinguishes `0.0`
+from `-0.0`.
+
+== Exponentiation and roots
+
+[source,python]
+----
+2 ** 3            # 8
+pow(2, 3)         # 8. Same as **.
+2 ** -1           # 0.5. A negative exponent gives a float.
+(-8) ** (1/3)     # A complex number, not -2.0.
+8 ** (1/3)        # 2.0. The nth root via a fractional exponent.
+
+pow(3, 4, 5)      # 1. Modular exponentiation: (3 ** 4) % 5, computed efficiently.
+pow(38, -1, 97)   # 23. Modular inverse (3.8).
+----
+
+`+**+` and `pow()` return an `int` for integer arguments with a non-negative
+exponent. `math.pow()` always converts to `float`, so it loses precision for big
+integers and raises `OverflowError` for results that are too big for a float.
+
+`+x ** 0.5+` and `math.sqrt()` work with floats, so they can be imprecise for
+big integers. Use `math.isqrt()` for exact integer square roots. For integer nth
+roots, use Newton's method with integers.
+
+[source,python]
+----
+def nth_root(x, n):
+    """Return the integer part of the nth root of a non-negative int."""
+    high = 1
+    while high ** n <= x:
+        high *= 2
+    low = high // 2
+    while low < high:
+        mid = (low + high) // 2
+        if low < mid and mid ** n < x:
+            low = mid
+        elif high > mid and mid ** n > x:
+            high = mid
+        else:
+            return mid
+    return mid + 1
+----
+
+== Complex numbers
+
+[source,python]
+----
+z = 3 + 4j
+z = complex(3, 4)
+z.real               # 3.0
+z.imag               # 4.0
+z.conjugate()        # (3-4j)
+abs(z)               # 5.0. The modulus.
+z * (1 - 2j)         # (11-2j)
+1j ** 2              # (-1+0j)
+
+import cmath
+cmath.sqrt(-1)       # 1j. math.sqrt(-1) raises ValueError.
+cmath.phase(z)       # 0.927... The argument, in radians.
+cmath.polar(z)       # (5.0, 0.927...)
+cmath.rect(5.0, 0.9272952180016122)   # Back to (3+4j), approximately.
+cmath.exp(1j * cmath.pi)              # (-1+1.2246467991473532e-16j)
+cmath.log(-1)        # 3.141592653589793j
+cmath.isclose(a, b)
+cmath.isinf(z), cmath.isnan(z), cmath.isfinite(z)
+cmath.infj, cmath.nanj
+----
+
+The `cmath` module has complex versions of most of the `math` functions. They
+accept and return complex numbers.
+
+== Exponentiation dunder methods
+
+`+x ** y+` and `pow(x, y)` call `+x.__pow__(y)+`, or `+y.__rpow__(x)+` as a
+fallback. `+x **= y+` calls `+x.__ipow__(y)+`. Three-argument `pow(x, y, z)`
+calls `+x.__pow__(y, z)+`. `math.pow()` and `cmath.pow` don't use these methods.
+They convert their arguments to `float` or `complex` first, using
+`+__float__()+` or `+__complex__()+`.

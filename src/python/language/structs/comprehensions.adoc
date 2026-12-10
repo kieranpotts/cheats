@@ -1,0 +1,163 @@
+= Python: Comprehensions
+
+Comprehensions build a list, set, dict, or generator from an iterable in a
+single expression.
+
+[source,python]
+----
+[expression for item in iterable]                  # List
+{expression for item in iterable}                  # Set
+{key: value for item in iterable}                  # Dict
+(expression for item in iterable)                  # Generator expression
+[expression for item in iterable if condition]     # With a filter
+----
+
+== List comprehensions
+
+[source,python]
+----
+squares = [x ** 2 for x in range(10)]
+# Same as:
+squares = []
+for x in range(10):
+    squares.append(x ** 2)
+
+words = ["Hello", "World"]
+[w.lower() for w in words]          # ['hello', 'world']
+[int(s) for s in "1 2 3".split()]   # [1, 2, 3]. Changing types.
+----
+
+== Conditional comprehensions
+
+A trailing `if` clause filters items. A conditional expression
+(`a if cond else b`) in the expression part transforms every item. They can be
+combined.
+
+[source,python]
+----
+[x for x in range(10) if x % 2 == 0]                 # [0, 2, 4, 6, 8]
+[x if x % 2 == 0 else None for x in range(5)]        # [0, None, 2, None, 4]
+[x if x > 2 else "*" for x in range(6) if x % 2]     # ['*', 3, 5]
+[x for x in range(30) if x % 2 == 0 if x % 3 == 0]   # Several if clauses are ANDed.
+----
+
+The position matters. `[x for x in xs if c else y]` is a syntax error.
+
+== Avoiding repeated expensive calls
+
+[source,python]
+----
+# Calls f(x) twice per item:
+[f(x) for x in data if f(x) > 10]
+
+# Assignment expression, aka. the walrus operator (3.8):
+[y for x in data if (y := f(x)) > 10]
+
+# Or a nested generator:
+[y for y in (f(x) for x in data) if y > 10]
+----
+
+== Nested loops
+
+`for` clauses are evaluated left to right, as if they were nested loops written
+in the same order.
+
+[source,python]
+----
+[(x, y) for x in [1, 2] for y in "ab"]   # [(1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')]
+
+matrix = [[1, 2, 3], [4, 5, 6]]
+[x for row in matrix for x in row]       # Flatten: [1, 2, 3, 4, 5, 6]
+----
+
+== Nested comprehensions
+
+A comprehension can be the expression of another comprehension. The inner one
+runs once per item of the outer one.
+
+[source,python]
+----
+[[x * y for y in range(3)] for x in range(3)]   # [[0, 0, 0], [0, 1, 2], [0, 2, 4]]
+
+matrix = [[1, 2, 3], [4, 5, 6]]
+[[row[i] for row in matrix] for i in range(3)]  # Transpose: [[1, 4], [2, 5], [3, 6]]
+----
+
+Deeply nested comprehensions are hard to read. Prefer explicit loops beyond two
+levels.
+
+== Iterating over several lists at once
+
+[source,python]
+----
+[a + b for a, b in zip([1, 2, 3], [10, 20, 30])]     # [11, 22, 33]
+[(i, x) for i, x in enumerate("abc")]                # [(0, 'a'), (1, 'b'), (2, 'c')]
+----
+
+== Comprehensions with tuples
+
+[source,python]
+----
+[x + y for x, y in [(1, 2), (3, 4)]]    # [3, 7]
+[(x, x ** 2) for x in range(3)]         # [(0, 0), (1, 1), (2, 4)]. Parentheses REQUIRED.
+----
+
+== Set comprehensions
+
+[source,python]
+----
+{len(w) for w in ["a", "bb", "cc"]}    # {1, 2}
+----
+
+== Dict comprehensions
+
+[source,python]
+----
+{x: x ** 2 for x in range(4)}               # {0: 0, 1: 1, 2: 4, 3: 9}
+{k: v for k, v in d.items() if v > 1}       # Filter a dict.
+{v: k for k, v in d.items()}                # Invert a dict.
+dict((x, x ** 2) for x in range(4))         # The older equivalent.
+----
+
+== Generator expressions
+
+A generator expression produces items lazily, one at a time, instead of building
+a list in memory. Use it when you iterate over the result once, especially for
+large or infinite inputs.
+
+[source,python]
+----
+total = sum(x ** 2 for x in range(1_000_000))   # Parentheses of the call suffice.
+gen = (x ** 2 for x in range(3))
+next(gen)     # 0
+list(gen)     # [1, 4]. A generator can be consumed only once.
+any(line.startswith("#") for line in open("file.txt"))
+----
+
+See link:../iteration/generators.adoc[Generators].
+
+== Counting with comprehensions
+
+[source,python]
+----
+sum(1 for x in range(1000) if x % 2 == 0 and "9" in str(x))    # 95
+sum(x % 2 == 0 for x in nums)   # True counts as 1.
+----
+
+== Replacing map() and filter()
+
+[source,python]
+----
+list(map(str, nums))                       # ->  [str(x) for x in nums]
+list(filter(lambda x: x > 0, nums))        # ->  [x for x in nums if x > 0]
+list(map(f, filter(pred, nums)))           # ->  [f(x) for x in nums if pred(x)]
+----
+
+Comprehensions are usually clearer than `map()` and `filter()` with a `lambda`.
+With an existing function, `map(str, nums)` is fine.
+
+== Scope
+
+In Python 3, comprehension variables don't leak into the enclosing scope. Python
+2 list comprehensions did leak. Don't use comprehensions only for their side
+effects, eg. `[print(x) for x in items]`. Use a `for` loop.

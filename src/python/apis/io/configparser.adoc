@@ -1,0 +1,91 @@
+= Python: INI configuration files
+
+The `configparser` module reads and writes INI-style configuration files.
+
+[source,ini]
+----
+[DEFAULT]
+compression = yes
+level = 9
+
+[database]
+host = localhost
+port = 5432
+user = admin
+
+[paths]
+root = /srv/app
+logs = ${root}/logs
+----
+
+== Reading
+
+[source,python]
+----
+import configparser
+
+config = configparser.ConfigParser()
+config.read("config.ini")             # Missing files are silently skipped.
+config.read_string(text)
+config.read_dict({"section": {"key": "value"}})
+
+config.sections()                     # ['database', 'paths']. DEFAULT isn't included.
+config["database"]["host"]            # 'localhost'. Values are always strings.
+config.get("database", "host")
+config.getint("database", "port")     # 5432
+config.getboolean("DEFAULT", "compression")   # True. Accepts yes/no, on/off, true/false, 1/0.
+config.getfloat("section", "ratio", fallback=1.0)
+config["database"].get("timeout", "30")       # A default for a missing key.
+config["database"]["level"]           # '9'. Inherited from DEFAULT.
+"database" in config                  # True
+config.has_option("database", "user")
+
+for key, value in config["database"].items():
+    print(key, value)
+----
+
+Keys are case-insensitive, and stored in lowercase.
+
+== Interpolation
+
+`ConfigParser` uses `BasicInterpolation` by default, with `%(name)s` references
+to other keys in the same section or in `DEFAULT`. `ExtendedInterpolation` uses
+`+${name}+` and `+${section:name}+`.
+
+[source,python]
+----
+config = configparser.ConfigParser(interpolation=configparser.ExtendedInterpolation())
+config.read("config.ini")
+config["paths"]["logs"]               # '/srv/app/logs'
+
+raw = configparser.ConfigParser(interpolation=None)   # Treat % and $ literally.
+config.get("paths", "logs", raw=True)                 # '${root}/logs'
+----
+
+== Creating a configuration file programmatically
+
+[source,python]
+----
+import configparser
+
+config = configparser.ConfigParser()
+config["DEFAULT"] = {"debug": "false"}
+config["server"] = {"host": "0.0.0.0", "port": "8000"}
+config["server"]["workers"] = "4"     # Values MUST be strings.
+config.add_section("paths")
+config.set("paths", "root", "/srv/app")
+
+with open("config.ini", "w") as f:
+    config.write(f)
+----
+
+For other formats, Python 3.11 includes `tomllib` for reading TOML, eg.
+`pyproject.toml`. It can't write TOML.
+
+[source,python]
+----
+import tomllib
+
+with open("pyproject.toml", "rb") as f:    # Binary mode is REQUIRED.
+    data = tomllib.load(f)
+----

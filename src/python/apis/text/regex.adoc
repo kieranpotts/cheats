@@ -1,0 +1,190 @@
+= Python: Regular expressions
+
+The `re` module provides Perl-style regular expressions. Write patterns as raw
+strings (`+r"..."+`), so backslashes reach the regex engine unchanged.
+
+== Functions
+
+[cols="2,3"]
+|===
+| Function | Purpose
+
+| `re.match(p, s)` | Match at the START of the string only. Returns a `Match` or `None`.
+| `re.fullmatch(p, s)` | Match the WHOLE string.
+| `re.search(p, s)` | Find the first match anywhere.
+| `re.findall(p, s)` | List of all non-overlapping matches (strings, or tuples of groups).
+| `re.finditer(p, s)` | Iterator of `Match` objects.
+| `re.sub(p, repl, s, count=0)` | Replace matches.
+| `re.subn(p, repl, s)` | Like `sub()`, but returns `(new_string, number_of_subs)`.
+| `re.split(p, s, maxsplit=0)` | Split the string by matches.
+| `re.compile(p, flags=0)` | Compile a pattern for reuse.
+| `re.escape(s)` | Escape special characters in a literal string.
+|===
+
+== Matching the beginning of a string
+
+[source,python]
+----
+import re
+
+re.match(r"\d+", "123abc")     # <re.Match object; span=(0, 3), match='123'>
+re.match(r"\d+", "abc123")     # None. match() only looks at the start.
+re.search(r"\d+", "abc123")    # <re.Match object; span=(3, 6), match='123'>
+re.fullmatch(r"\d+", "123")    # Matches only if the whole string is digits.
+----
+
+`re.match(p, s)` is like `++re.search(r"\A" + p, s)++`. With `re.MULTILINE`,
+`+^+` matches at line starts, but `match()` still only matches at the start of
+the string.
+
+== Match objects
+
+[source,python]
+----
+m = re.search(r"(\w+)@(\w+)\.com", "Email: ann@example.com")
+if m:                       # Always check for None.
+    m.group()               # 'ann@example.com'. Same as m.group(0).
+    m.group(1)              # 'ann'
+    m.group(1, 2)           # ('ann', 'example')
+    m.groups()              # ('ann', 'example')
+    m.start(), m.end()      # (7, 22)
+    m.span(2)               # (11, 18)
+    m[1]                    # 'ann'. Indexing (3.6).
+----
+
+== Grouping
+
+[source,python]
+----
+m = re.match(r"(?P<year>\d{4})-(?P<month>\d{2})", "2024-01")
+m.group("year")             # '2024'
+m.groupdict()               # {'year': '2024', 'month': '01'}
+
+re.findall(r"(?:ab)+", "ababab abc")   # ['ababab', 'ab']. (?:...) doesn't capture.
+re.findall(r"(\w)=(\d)", "a=1 b=2")    # [('a', '1'), ('b', '2')]. Groups become tuples.
+re.search(r"(\w)\1", "hello")          # Backreference: matches 'll'.
+----
+
+== Finding all matches
+
+[source,python]
+----
+re.findall(r"\d+", "a1b22c333")        # ['1', '22', '333']
+
+for m in re.finditer(r"\d+", "a1b22c333"):
+    print(m.group(), m.start())        # 1 1, 22 3, 333 6
+----
+
+Matches don't overlap. To find overlapping matches, wrap the pattern in a
+lookahead: `re.findall(r"(?=(aa))", "aaaa")` gives `+['aa', 'aa', 'aa']+`.
+
+== Replacing
+
+[source,python]
+----
+re.sub(r"\s+", " ", "too   many    spaces")       # 'too many spaces'
+re.sub(r"(\w+) (\w+)", r"\2 \1", "hello world")   # 'world hello'. Group references.
+re.sub(r"(?P<w>\w+)", r"<\g<w>>", "hi")          # '<hi>'. Named group reference.
+re.sub(r"\d+", lambda m: str(int(m.group()) * 2), "a1 b20")   # 'a2 b40'. A function.
+re.sub(r"a", "b", "aaa", count=2)                 # 'bba'
+----
+
+== Splitting
+
+[source,python]
+----
+re.split(r"[,;\s]+", "a, b;c  d")      # ['a', 'b', 'c', 'd']
+re.split(r"(,)", "a,b")                # ['a', ',', 'b']. Captured separators are kept.
+re.split(r",", "a,b,c", maxsplit=1)    # ['a', 'b,c']
+----
+
+== Precompiled patterns
+
+`re.compile()` returns a `Pattern` object with the same methods. The `re`
+functions cache recently used patterns, so compiling is mainly for readability
+and reuse.
+
+[source,python]
+----
+pattern = re.compile(r"\b\w{5}\b")
+pattern.findall("Hello there world")   # ['Hello', 'there', 'world']
+pattern.search(text, pos=10)           # Methods accept start and end positions.
+pattern.pattern, pattern.flags
+----
+
+== Flags
+
+[cols="1,1,3"]
+|===
+| Flag | Inline | Effect
+
+| `re.IGNORECASE`, `re.I` | `(?i)` | Case-insensitive matching.
+| `re.MULTILINE`, `re.M` | `(?m)` | `+^+` and `$` match at the start and end of each line.
+| `re.DOTALL`, `re.S` | `(?s)` | `.` also matches newlines.
+| `re.VERBOSE`, `re.X` | `(?x)` | Ignore whitespace and allow `+#+` comments in the pattern.
+| `re.ASCII`, `re.A` | `(?a)` | `+\w+`, `+\d+`, `+\s+`, and `+\b+` match ASCII only.
+|===
+
+[source,python]
+----
+re.findall(r"^\w+", "one\ntwo", flags=re.M)     # ['one', 'two']
+re.search(r"hello", "HELLO", re.I | re.M)       # Combine flags with |.
+
+phone = re.compile(r"""
+    (\d{3})     # Area code
+    [-.\s]?
+    (\d{4})     # Number
+""", re.VERBOSE)
+----
+
+== Checking for allowed characters
+
+[source,python]
+----
+def is_allowed(s):
+    return re.fullmatch(r"[a-zA-Z0-9_]+", s) is not None
+
+bool(re.search(r"[^a-z0-9]", "abc!"))   # True: contains a disallowed character.
+----
+
+== Escaping special characters
+
+[source,python]
+----
+re.escape("1+1=2?")                     # '1\\+1=2\\?'
+re.search(re.escape(user_input), text)  # Match user input literally.
+----
+
+== Matching in specific locations
+
+[source,python]
+----
+re.findall(r"\bcat\b", "cat concat cats")   # ['cat']. Word boundaries.
+re.search(r"\d+$", "abc123")               # Anchored at the end.
+re.findall(r"\d+(?=px)", "10px 20em 30px") # ['10', '30']. Lookahead.
+re.findall(r"(?<=\$)\d+", "$10 and $20")   # ['10', '20']. Lookbehind.
+re.findall(r"\b\w+(?<!ing)\b", "sing going go")   # ['go']. Negative lookbehind.
+----
+
+== Syntax summary
+
+[cols="1,3"]
+|===
+| Pattern | Matches
+
+| `.` | Any character except newline.
+| `+^+`, `$` | Start, end of the string (or line, with `re.M`).
+| `+\A+`, `+\Z+` | Start, end of the string only.
+| `+*+`, `+`, `?` | 0 or more, 1 or more, 0 or 1 (greedy).
+| `+*?+`, `+?`, `??` | Non-greedy versions.
+| `+{m}+`, `+{m,n}+`, `+{m,}+` | Exactly m, m to n, m or more.
+| `[abc]`, `+[^abc]+`, `[a-z]` | Character sets.
+| `+\d+`, `+\D+` | Digit, non-digit.
+| `+\w+`, `+\W+` | Word character (letters, digits, underscore), non-word.
+| `+\s+`, `+\S+` | Whitespace, non-whitespace.
+| `+\b+`, `+\B+` | Word boundary, non-boundary.
+| `+a\|b+` | `a` or `b`.
+| `+(...)+`, `+(?:...)+`, `+(?P<name>...)+` | Capturing, non-capturing, named group.
+| `+(?=...)+`, `+(?!...)+` | Positive, negative lookahead.
+| `+(?<=...)+`, `+(?<!...)+` | Positive, negative lookbehind.
+|===

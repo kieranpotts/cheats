@@ -1,0 +1,140 @@
+= Python: Logging
+
+The `logging` module provides a flexible logging system, shared by your code and
+the libraries you use.
+
+* *Loggers* are named, hierarchical objects that your code calls, eg.
+  `logger.info()`. A logger named `app.db` is a child of `app`.
+* *Handlers* send log records to destinations: the console, files, sockets,
+  email, syslog.
+* *Formatters* control the layout of each record.
+* *Levels* filter records by severity.
+
+== Levels
+
+[cols="1,1,3"]
+|===
+| Level | Value | Use
+
+| `DEBUG` | 10 | Detailed diagnostic information.
+| `INFO` | 20 | Confirmation that things are working as expected.
+| `WARNING` | 30 | Something unexpected, or a problem coming soon. The default level.
+| `ERROR` | 40 | A function failed.
+| `CRITICAL` | 50 | The program might not be able to continue.
+|===
+
+== Basic usage
+
+[source,python]
+----
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+
+logger = logging.getLogger(__name__)     # One logger per module, named after it.
+
+logger.debug("Not shown at INFO level")
+logger.info("Server started on port %d", 8000)   # Lazy %-formatting of arguments.
+logger.warning("Disk %s is %d%% full", "/", 91)
+logger.error("Could not connect")
+logger.critical("Shutting down")
+----
+
+Pass values as arguments rather than formatting them yourself, eg.
+`logger.info("x=%s", x)` rather than `+logger.info(f"x={x}")+`. The string is
+only formatted if the record is actually emitted.
+
+`basicConfig()` does nothing if the root logger already has handlers. Pass
+`force=True` (3.8) to reconfigure it. Libraries MUST NOT call `basicConfig()`.
+Only the application configures logging.
+
+== Logging exceptions
+
+`logger.exception()` logs at `ERROR` level, and adds the traceback. Call it from
+an `except` block.
+
+[source,python]
+----
+try:
+    1 / 0
+except ZeroDivisionError:
+    logger.exception("Calculation failed")
+
+logger.error("Failed", exc_info=True)    # Same, at any level.
+logger.warning("Odd", stack_info=True)   # Include the current stack, without an exception.
+----
+
+== Handlers and formatters
+
+[source,python]
+----
+import logging
+from logging.handlers import RotatingFileHandler, TimedRotatingFileHandler
+
+logger = logging.getLogger("app")
+logger.setLevel(logging.DEBUG)
+
+console = logging.StreamHandler()              # stderr by default.
+console.setLevel(logging.INFO)
+
+file_handler = RotatingFileHandler("app.log", maxBytes=1_000_000, backupCount=5)
+file_handler.setLevel(logging.DEBUG)
+
+formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s:%(lineno)d %(message)s")
+console.setFormatter(formatter)
+file_handler.setFormatter(formatter)
+
+logger.addHandler(console)
+logger.addHandler(file_handler)
+----
+
+A record must pass both the logger's level and each handler's level. Records
+propagate to the ancestors' handlers, so set `logger.propagate = False` to avoid
+duplicate output.
+
+Common format attributes are `%(asctime)s`, `%(levelname)s`, `%(name)s`,
+`%(message)s`, `%(module)s`, `%(funcName)s`, `%(lineno)d`, `%(process)d`, and
+`%(threadName)s`.
+
+== Configuring with a dictionary
+
+[source,python]
+----
+import logging.config
+
+logging.config.dictConfig({
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "standard"},
+        "file": {
+            "class": "logging.FileHandler",
+            "filename": "app.log",
+            "formatter": "standard",
+        },
+    },
+    "loggers": {
+        "app": {"level": "DEBUG", "handlers": ["console", "file"], "propagate": False},
+    },
+    "root": {"level": "WARNING", "handlers": ["console"]},
+})
+----
+
+`logging.config.fileConfig()` reads the older INI-style configuration format.
+
+== Other tips
+
+[source,python]
+----
+logging.getLogger("urllib3").setLevel(logging.WARNING)   # Quieten a noisy library.
+logging.disable(logging.CRITICAL)                        # Turn off all logging, eg. in tests.
+logger.isEnabledFor(logging.DEBUG)                       # Guard expensive debug code.
+logging.captureWarnings(True)                            # Route warnings to logging.
+logging.getLogger("mylib").addHandler(logging.NullHandler())   # In libraries.
+----

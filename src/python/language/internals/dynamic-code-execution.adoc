@@ -1,0 +1,102 @@
+= Python: Dynamic code execution
+
+Python can compile and run code from strings at runtime.
+
+[cols="1,3"]
+|===
+| Function | Purpose
+
+| `eval(expression, globals=None, locals=None)` | Evaluate a single expression and return its value.
+| `exec(code, globals=None, locals=None)` | Run statements. Always returns `None`.
+| `compile(source, filename, mode)` | Compile source to a code object, for `eval()` or `exec()`. `mode` is `"eval"`, `"exec"`, or `"single"`.
+| `ast.literal_eval(string)` | Safely evaluate a string that contains only Python literals.
+|===
+
+[WARNING]
+====
+Never pass untrusted input to `eval()` or `exec()`. They can run arbitrary code,
+eg. `+__import__('os').system('rm -rf ~')+`. Restricting `globals` doesn't make
+them safe, because the built-ins and introspection offer many ways to escape.
+====
+
+== Evaluating an expression with eval()
+
+[source,python]
+----
+eval("2 + 3 * 4")              # 14
+x = 10
+eval("x * 2")                  # 20. Uses the current globals and locals by default.
+eval("[i ** 2 for i in range(3)]")   # [0, 1, 4]
+eval("x = 1")                  # SyntaxError. Statements aren't expressions.
+----
+
+=== Custom globals and locals
+
+[source,python]
+----
+variables = {"a": 6, "b": 7}
+eval("a * b", {"__builtins__": {}}, variables)   # 42
+
+eval("a * b", globals={"a": 6, "b": 7})          # 42 (3.13 accepts keyword arguments).
+----
+
+When `globals` is given without a `+__builtins__+` key, Python inserts the real
+built-ins. Passing `+{"__builtins__": {}}+` removes easy access to them, but
+still isn't a security boundary.
+
+== Running statements with exec()
+
+[source,python]
+----
+code = """
+def greet(name):
+    return f"Hello, {name}"
+result = greet("Ann")
+"""
+namespace = {}
+exec(code, namespace)          # Definitions go into the namespace dict.
+namespace["result"]            # 'Hello, Ann'
+namespace["greet"]("Bob")      # 'Hello, Bob'
+----
+
+In Python 2, `exec` was a statement. In Python 3, it's a function. Inside a
+function, `exec()` can't create or change local variables reliably. Pass an
+explicit dict and read the results from it.
+
+== Precompiling code
+
+If you evaluate the same code many times, compile it once.
+
+[source,python]
+----
+compiled = compile("x ** 2 + 1", "<string>", "eval")
+[eval(compiled, {"x": x}) for x in range(5)]   # [1, 2, 5, 10, 17]
+
+program = compile(source_text, "script.py", "exec")
+exec(program, {})
+----
+
+== Evaluating literals safely
+
+`ast.literal_eval()` accepts only strings, bytes, numbers, tuples, lists, dicts,
+sets, booleans, `None`, and `Ellipsis`. It raises `ValueError` for anything
+else, such as names or function calls.
+
+[source,python]
+----
+import ast
+
+ast.literal_eval("[1, 2, {'a': (3, 4)}]")   # [1, 2, {'a': (3, 4)}]
+ast.literal_eval("__import__('os')")        # ValueError: malformed node or string
+----
+
+It's still possible to make `literal_eval()` use a lot of memory or CPU, or
+crash the interpreter with deeply nested input. Limit the input size for
+untrusted data. For data interchange, prefer JSON.
+
+== Executing code from untrusted users
+
+There's no safe way to run untrusted Python code with `exec()` or `eval()` in
+the same process. Run it in a separate, sandboxed process with OS-level
+restrictions, such as a container, or a restricted subprocess with resource
+limits.

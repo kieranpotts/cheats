@@ -1,0 +1,168 @@
+= Python: pytest
+
+pytest is the most popular third-party testing framework. Tests are plain
+functions that use the `assert` statement. pytest rewrites assertions to show
+detailed failure messages.
+
+== Setting up
+
+[source,sh]
+----
+python3 -m pip install pytest
+----
+
+[source,python]
+----
+# test_calc.py
+from calc import add
+
+def test_add():
+    assert add(2, 3) == 5
+
+class TestAdd:                      # Optional grouping. No base class needed.
+    def test_negative(self):
+        assert add(-1, -1) == -2
+----
+
+pytest discovers files named `+test_*.py+` or `+*_test.py+`, functions named
+`+test_*+`, and methods named `+test_*+` in classes named `+Test*+`.
+
+== Running tests
+
+[source,sh]
+----
+pytest                              # Run all tests under the current directory.
+pytest tests/test_calc.py           # One file.
+pytest tests/test_calc.py::test_add # One test.
+pytest -k "add and not negative"    # Tests whose names match an expression.
+pytest -m slow                      # Tests with a marker.
+pytest -x                           # Stop at the first failure.
+pytest --lf                         # Re-run only the tests that failed last time.
+pytest -v                           # Verbose: one line per test.
+pytest -q                           # Quiet.
+pytest -s                           # Don't capture stdout (show print() output).
+pytest --pdb                        # Open the debugger on failures.
+pytest -n auto                      # Run in parallel (needs pytest-xdist).
+pytest --cov=myapp                  # Coverage report (needs pytest-cov).
+pytest --durations=10               # The 10 slowest tests.
+----
+
+== Failing tests and assertions
+
+[source,python]
+----
+import pytest
+
+def test_values():
+    assert [1, 2, 3] == [1, 2, 4]          # Shows exactly which item differs.
+    assert "abc" in "xyz", "custom message"
+    assert 0.1 + 0.2 == pytest.approx(0.3)
+
+def test_raises():
+    with pytest.raises(ZeroDivisionError):
+        1 / 0
+    with pytest.raises(ValueError, match=r"invalid literal"):
+        int("x")
+
+def test_warns():
+    with pytest.warns(DeprecationWarning):
+        old_function()
+----
+
+== Fixtures
+
+Fixtures provide test data and resources. A test requests a fixture by naming it
+as a parameter. Code after `yield` is the teardown.
+
+[source,python]
+----
+import pytest
+
+@pytest.fixture
+def db():
+    conn = connect(":memory:")
+    yield conn                    # The value passed to the test.
+    conn.close()                  # Teardown, after the test.
+
+def test_query(db):
+    assert db.execute("SELECT 1").fetchone() == (1,)
+
+@pytest.fixture(scope="module")   # Share one instance per module. Also "function", "class", "package", "session".
+def client():
+    return make_client()
+
+@pytest.fixture(autouse=True)     # Used by every test automatically.
+def reset_state():
+    state.clear()
+----
+
+Put shared fixtures in a `conftest.py` file. pytest loads it automatically for
+tests in the same directory and below.
+
+=== Built-in fixtures
+
+[cols="1,3"]
+|===
+| Fixture | Provides
+
+| `tmp_path` | A temporary directory, as a `pathlib.Path`, unique to the test.
+| `monkeypatch` | Temporarily set attributes, dict items, and environment variables.
+| `capsys`, `capfd` | Captured `stdout` and `stderr`.
+| `caplog` | Captured log records.
+| `request` | Information about the requesting test.
+|===
+
+[source,python]
+----
+def test_env(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("APP_MODE", "test")
+    monkeypatch.setattr("myapp.config.TIMEOUT", 1)
+    (tmp_path / "data.txt").write_text("hello")
+    print("output")
+    assert capsys.readouterr().out == "output\n"
+----
+
+== Parametrizing tests
+
+[source,python]
+----
+@pytest.mark.parametrize("a, b, expected", [
+    (1, 2, 3),
+    (0, 0, 0),
+    (-1, 1, 0),
+])
+def test_add(a, b, expected):
+    assert add(a, b) == expected
+----
+
+== Markers
+
+[source,python]
+----
+@pytest.mark.skip(reason="Not implemented")
+def test_future(): ...
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="Needs 3.12")
+def test_new(): ...
+
+@pytest.mark.xfail(reason="Known bug")
+def test_bug(): ...
+
+@pytest.mark.slow                  # A custom marker. Register it in the configuration.
+def test_big(): ...
+----
+
+== Configuration
+
+[source,toml]
+----
+# pyproject.toml
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["slow: marks slow tests"]
+----
+
+Plugins extend pytest, eg. `pytest-cov` (coverage), `pytest-xdist` (parallel
+runs), `pytest-mock` (a `mocker` fixture for `unittest.mock`), and
+`pytest-asyncio` (async tests).

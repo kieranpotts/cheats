@@ -1,0 +1,189 @@
+= Python: Dictionaries
+
+A `dict` is a mutable mapping of keys to values, implemented as a hash table.
+Keys MUST be hashable. Values can be anything. Since Python 3.7, dicts preserve
+insertion order as part of the language specification.
+
+== Creating dictionaries
+
+[source,python]
+----
+d = {}
+d = dict()
+d = {"a": 1, "b": 2}
+d = dict(a=1, b=2)                    # Keyword arguments. Keys must be valid identifiers.
+d = dict([("a", 1), ("b", 2)])        # From an iterable of pairs.
+d = dict(zip(["a", "b"], [1, 2]))     # From two parallel sequences.
+d = dict({"a": 1}, b=2)               # A mapping plus keyword arguments.
+d = dict.fromkeys(["a", "b"], 0)      # {'a': 0, 'b': 0}
+d = {k: v for k, v in pairs}          # Comprehension.
+d = {**d1, **d2}                      # Unpacking (3.5).
+----
+
+A trailing comma after the last item is allowed. It makes diffs cleaner when you
+add items.
+
+[source,python]
+----
+config = {
+    "host": "localhost",
+    "port": 8080,
+}
+----
+
+`dict.fromkeys(keys, [])` shares ONE list between all keys. Use a comprehension
+instead: `+{k: [] for k in keys}+`.
+
+== Accessing values
+
+[source,python]
+----
+d = {"a": 1, "b": 2}
+d["a"]               # 1
+d["z"]               # KeyError: 'z'
+d.get("z")           # None
+d.get("z", 0)        # 0. A default value.
+"a" in d             # True. Tests keys, not values. O(1).
+1 in d.values()      # True. O(n).
+len(d)               # 2
+----
+
+== Avoiding KeyError
+
+[source,python]
+----
+value = d.get(key, default)        # Look up with a default.
+
+try:                               # EAFP: "easier to ask forgiveness than permission".
+    value = d[key]
+except KeyError:
+    value = default
+
+if key in d:                       # LBYL: "look before you leap".
+    value = d[key]
+
+d.setdefault(key, []).append(x)    # Insert a default if missing, then return the value.
+
+from collections import defaultdict
+d = defaultdict(list)              # Missing keys get list() automatically.
+d[key].append(x)
+----
+
+A `dict` subclass can define `+__missing__(key)+`, which `d[key]` calls for a
+missing key. `defaultdict` is implemented this way.
+
+== Modifying
+
+[source,python]
+----
+d["c"] = 3                   # Add or replace.
+d.update({"a": 10, "d": 4})  # Merge another mapping in.
+d.update(e=5)
+del d["a"]                   # KeyError if missing.
+d.pop("b")                   # Remove and return the value. KeyError if missing.
+d.pop("b", None)             # No error if missing.
+d.popitem()                  # Remove and return the last inserted (key, value) pair.
+d.clear()
+----
+
+== Iterating
+
+[source,python]
+----
+for key in d:                     # Keys.
+    ...
+for key in d.keys(): ...
+for value in d.values(): ...
+for key, value in d.items(): ...
+
+for key in sorted(d): ...         # In key order.
+for key, value in sorted(d.items(), key=lambda kv: kv[1]): ...   # By value.
+----
+
+`keys()`, `values()`, and `items()` return _view_ objects. They reflect later
+changes to the dict. Key and item views support set operations.
+
+[source,python]
+----
+d1 = {"a": 1, "b": 2}
+d2 = {"b": 3, "c": 4}
+d1.keys() & d2.keys()     # {'b'}
+d1.keys() - d2.keys()     # {'a'}
+----
+
+Adding or removing keys while iterating over a dict raises
+`RuntimeError: dictionary changed size during iteration`. Iterate over `list(d)`
+instead.
+
+== Merging dictionaries
+
+When keys clash, the right-most value wins.
+
+[source,python]
+----
+merged = {**d1, **d2}        # (3.5)
+merged = d1 | d2             # (3.9)
+d1 |= d2                     # In place (3.9). Same as d1.update(d2).
+
+from collections import ChainMap
+view = ChainMap(d2, d1)      # A live view. Looks up d2 first. No copying.
+----
+
+== Unpacking with **
+
+`+**+` unpacks a dict into keyword arguments in a function call, or into another
+dict literal.
+
+[source,python]
+----
+def greet(name, greeting):
+    return f"{greeting}, {name}"
+
+args = {"name": "Ann", "greeting": "Hi"}
+greet(**args)                       # 'Hi, Ann'
+
+defaults = {"color": "red", "size": "M"}
+order = {**defaults, "size": "L"}   # {'color': 'red', 'size': 'L'}
+----
+
+== Inverting a dictionary
+
+[source,python]
+----
+inverted = {v: k for k, v in d.items()}   # Values MUST be unique and hashable.
+keys_for_value = [k for k, v in d.items() if v == target]
+----
+
+== All combinations of dictionary values
+
+[source,python]
+----
+import itertools
+
+options = {"size": ["S", "M"], "color": ["red", "blue"]}
+combos = [dict(zip(options, values))
+          for values in itertools.product(*options.values())]
+# [{'size': 'S', 'color': 'red'}, {'size': 'S', 'color': 'blue'},
+#  {'size': 'M', 'color': 'red'}, {'size': 'M', 'color': 'blue'}]
+----
+
+== Ordered dictionaries
+
+Plain dicts preserve insertion order (3.7). `collections.OrderedDict` is still
+useful for its extra behavior.
+
+* Equality between two `OrderedDict` objects considers order. Equality between
+  plain dicts doesn't.
+* `move_to_end(key, last=True)` moves a key to either end.
+* `popitem(last=False)` removes the first item, which is useful for LRU caches.
+
+== Keys are evaluated
+
+Dictionary keys in a literal are expressions. A bare name is a variable, not a
+string, as it would be in JavaScript.
+
+[source,python]
+----
+my_var = "bla"
+params = {"language": "en", my_var: "key"}   # {'language': 'en', 'bla': 'key'}
+----

@@ -1,0 +1,125 @@
+= Python: Unicode and bytes
+
+In Python 3, text and binary data are separate types.
+
+* `str` is a sequence of Unicode code points. Use it for text.
+* `bytes` is an immutable sequence of integers in the range 0–255. Use it for
+  binary data and for encoded text.
+* `bytearray` is the mutable version of `bytes`.
+
+Converting `str` to `bytes` is _encoding_. Converting `bytes` to `str` is
+_decoding_. Both need a character encoding, which is UTF-8 by default.
+
+[source,python]
+----
+"café".encode("utf-8")           # b'caf\xc3\xa9'
+b"caf\xc3\xa9".decode("utf-8")   # 'café'
+"café".encode()                  # UTF-8 is the default.
+len("café")                      # 4 code points.
+len("café".encode("utf-8"))      # 5 bytes.
+----
+
+Python 3 never mixes the two types implicitly.
+
+[source,python]
+----
+"abc" + b"def"          # TypeError: can only concatenate str (not "bytes") to str
+"abc" == b"abc"         # False
+----
+
+== Bytes
+
+[source,python]
+----
+b = b"hello"
+b[0]                    # 104. Indexing gives an int.
+b[0:1]                  # b'h'. Slicing gives bytes.
+list(b)                 # [104, 101, 108, 108, 111]
+bytes([104, 105])       # b'hi'
+bytes(3)                # b'\x00\x00\x00'
+b"hi" * 2               # b'hihi'
+b.upper(), b.split(), b.replace(b"l", b"L")   # Most str methods work on bytes.
+
+ba = bytearray(b"hello")
+ba[0] = ord("H")        # Mutable.
+ba.extend(b"!")         # bytearray(b'Hello!')
+----
+
+== Hexadecimal
+
+[source,python]
+----
+b"\xde\xad".hex()             # 'dead'
+b"\xde\xad\xbe\xef".hex(" ", 2)  # 'dead beef' (3.8).
+bytes.fromhex("dead beef")    # b'\xde\xad\xbe\xef'
+
+import binascii
+binascii.hexlify(b"\xde\xad")    # b'dead'
+binascii.unhexlify(b"dead")      # b'\xde\xad'
+----
+
+Python 2's `"text".encode("hex")` doesn't exist in Python 3. Use the methods
+above, or `codecs.encode(b, "hex")`.
+
+== Encoding and decoding errors
+
+If a string contains characters that the target encoding can't represent, or
+bytes aren't valid in the source encoding, Python raises `UnicodeEncodeError` or
+`UnicodeDecodeError`. The `errors` argument chooses another strategy.
+
+[source,python]
+----
+"café".encode("ascii")                       # UnicodeEncodeError
+"café".encode("ascii", errors="ignore")      # b'caf'
+"café".encode("ascii", errors="replace")     # b'caf?'
+"café".encode("ascii", errors="xmlcharrefreplace")  # b'caf&#233;'
+"café".encode("ascii", errors="backslashreplace")   # b'caf\\xe9'
+
+b"caf\xe9".decode("utf-8")                   # UnicodeDecodeError
+b"caf\xe9".decode("utf-8", errors="replace") # 'caf�' (the replacement character).
+b"caf\xe9".decode("utf-8", errors="ignore")  # 'caf'
+b"caf\xe9".decode("utf-8", errors="surrogateescape")  # Round-trips undecodable bytes.
+b"caf\xe9".decode("latin-1")                 # 'café'. Latin-1 decodes any byte sequence.
+----
+
+== File I/O
+
+Files opened in text mode decode and encode automatically. Always specify the
+encoding, because the default depends on the platform's locale.
+
+[source,python]
+----
+with open("file.txt", "w", encoding="utf-8") as f:
+    f.write("café")
+
+with open("file.txt", encoding="utf-8") as f:
+    text = f.read()        # str
+
+with open("file.txt", "rb") as f:
+    data = f.read()        # bytes: b'caf\xc3\xa9'
+
+with open("file.txt", encoding="utf-8", errors="replace") as f:
+    text = f.read()
+----
+
+Use `encoding="utf-8-sig"` to read files that might start with a UTF-8 byte
+order mark (BOM), eg. some files created on Windows. Python 3.15 makes UTF-8 the
+default encoding, and `python -X utf8` or `PYTHONUTF8=1` enables UTF-8 mode in
+earlier versions.
+
+== Unicode utilities
+
+[source,python]
+----
+import unicodedata
+
+unicodedata.name("é")            # 'LATIN SMALL LETTER E WITH ACUTE'
+unicodedata.lookup("SNOWMAN")    # '☃'
+unicodedata.category("A")        # 'Lu' (letter, uppercase).
+unicodedata.normalize("NFC", "é")   # 'é' as one code point.
+unicodedata.normalize("NFD", "é")         # 'e' + combining accent.
+
+# Strip accents
+"".join(c for c in unicodedata.normalize("NFD", "café")
+        if unicodedata.category(c) != "Mn")   # 'cafe'
+----

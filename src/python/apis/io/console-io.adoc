@@ -1,0 +1,135 @@
+= Python: Console input and output
+
+== print()
+
+[source,python]
+----
+print("Hello")                       # Hello
+print("a", "b", 3)                   # a b 3. Arguments are converted with str() and separated by spaces.
+print("a", "b", sep="")              # ab
+print("a", "b", sep=", ")            # a, b
+print("no newline", end="")          # end defaults to "\n".
+print("Loading", end="...", flush=True)
+print()                              # An empty line.
+print(*[1, 2, 3], sep="\n")          # One item per line.
+
+import sys
+print("Error!", file=sys.stderr)     # Write to stderr.
+with open("log.txt", "w") as f:
+    print("logged", file=f)          # Write to a file.
+----
+
+The signature is
+`+print(*objects, sep=" ", end="\n", file=sys.stdout, flush=False)+`. In Python
+2, `print` was a statement. `+from __future__ import print_function+` enabled
+the function in Python 2.6 and 2.7.
+
+Output to a terminal is line-buffered. Output to a pipe or file is
+block-buffered, so use `flush=True`, `python -u`, or `PYTHONUNBUFFERED=1` when
+output must appear immediately.
+
+== input()
+
+`input(prompt)` writes the prompt, reads one line from `stdin`, and returns it
+as a string without the trailing newline. It raises `EOFError` at the end of
+input, eg. when the user presses kbd:[Ctrl+D].
+
+[source,python]
+----
+name = input("What is your name? ")
+age = int(input("Age: "))                  # Convert explicitly. ValueError for bad input.
+x, y = map(int, input().split())           # Several values on one line.
+----
+
+In Python 2, `input()` evaluated the input as a Python expression, which was
+dangerous. `raw_input()` returned a string. In Python 3, `input()` behaves like
+`raw_input()`.
+
+=== Prompting for a number
+
+[source,python]
+----
+def input_number(prompt, cast=float):
+    while True:
+        try:
+            return cast(input(prompt))
+        except ValueError:
+            print("Please enter a valid number.")
+
+age = input_number("Age: ", int)
+----
+
+=== Reading passwords
+
+[source,python]
+----
+import getpass
+
+password = getpass.getpass("Password: ")    # Doesn't echo the input.
+user = getpass.getuser()
+----
+
+== Reading from stdin
+
+[source,python]
+----
+import sys
+
+for line in sys.stdin:             # Line by line, until EOF.
+    print(line.rstrip("\n"))
+
+data = sys.stdin.read()            # Everything at once.
+lines = sys.stdin.read().splitlines()
+first = sys.stdin.readline()
+raw = sys.stdin.buffer.read()      # Binary data.
+----
+
+[source,sh]
+----
+cat data.txt | python3 script.py
+python3 script.py < data.txt
+----
+
+The `fileinput` module reads lines from the files named on the command line, or
+from `stdin` if there are none, like many Unix tools.
+
+[source,python]
+----
+import fileinput
+
+for line in fileinput.input():
+    print(fileinput.filename(), fileinput.lineno(), line, end="")
+----
+
+== Input from a file
+
+[source,python]
+----
+with open("data.txt") as f:
+    for line in f:
+        process(line.rstrip("\n"))
+----
+
+See link:./files.adoc[Files].
+
+== Writing to stdout and stderr directly
+
+[source,python]
+----
+import sys
+
+sys.stdout.write("no newline added\n")   # Returns the number of characters written.
+sys.stderr.write("warning\n")
+sys.stdout.flush()
+sys.stdout.buffer.write(b"\x00\x01")      # Binary output.
+----
+
+== Pretty-printing data structures
+
+[source,python]
+----
+from pprint import pprint, pformat
+
+pprint({"name": "Ann", "skills": ["python", "sql"], "nested": {"a": [1, 2, 3]}}, width=40)
+text = pformat(data)
+----

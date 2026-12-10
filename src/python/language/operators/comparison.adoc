@@ -1,0 +1,131 @@
+= Python: Comparison operators
+
+[cols="1,2,1"]
+|===
+| Operator | Meaning | Dunder method
+
+| `==` | Equal value | `+__eq__+`
+| `!=` | Not equal | `+__ne__+`
+| `<`, `+<=+`, `>`, `+>=+` | Ordering | `+__lt__+`, `+__le__+`, `+__gt__+`, `+__ge__+`
+| `is`, `is not` | Same object (identity) | None. Can't be overridden.
+| `in`, `not in` | Membership | `+__contains__+`
+|===
+
+All comparisons return `bool`, unless a class overrides them to return something
+else, eg. NumPy arrays return arrays.
+
+== Chained comparisons
+
+Comparisons can be chained. `a < b < c` means `a < b and b < c`, except that `b`
+is evaluated only once. Evaluation stops at the first `False` comparison.
+
+[source,python]
+----
+x = 5
+1 < x < 10          # True
+1 < x > 3           # True. Any operators can be mixed, but this is unclear.
+a == b == c         # All three equal.
+a != b != c         # NOT "all different". It only compares a with b, and b with c.
+1 < 2 < 3 < 4       # True
+----
+
+== is versus ==
+
+`==` compares values. `is` compares identities: whether two names refer to the
+same object.
+
+[source,python]
+----
+a = [1, 2]
+b = [1, 2]
+a == b      # True
+a is b      # False
+c = a
+a is c      # True
+----
+
+Use `is` only for singletons: `None`, `True`, `False`, `NotImplemented`,
+`Ellipsis`, and sentinel objects. Don't use `is` to compare numbers or strings.
+CPython caches small integers (−5 to 256) and interns some strings, so `is` can
+appear to work, then fail with other values.
+
+[source,python]
+----
+int("256") is int("256")     # True in CPython (cached).
+int("257") is int("257")     # False
+a = "py"
+a + "thon" is "python"       # False. Built at runtime, not interned.
+a + "thon" == "python"       # True
+----
+
+Python 3.8 and later emit `SyntaxWarning: "is" with a literal` for comparisons
+such as `x is 1`.
+
+`x is None` is faster and safer than `x == None`, because a class can override
+`==`. Also beware `==` with booleans. `1 == True` and `0 == False` are both
+`True`.
+
+== Equality
+
+[source,python]
+----
+1 == 1.0           # True. Numbers of different types compare by value.
+"1" == 1           # False. No implicit conversion.
+[1, 2] == (1, 2)   # False. Different sequence types are never equal.
+{"a": 1, "b": 2} == {"b": 2, "a": 1}   # True. Dict order doesn't matter.
+float("nan") == float("nan")           # False
+----
+
+If `+__ne__()+` isn't defined, Python 3 negates the result of `+__eq__()+`.
+
+== Ordering
+
+[source,python]
+----
+"apple" < "banana"     # True. Strings compare by code point, lexicographically.
+"Zebra" < "apple"      # True. Uppercase letters come before lowercase.
+[1, 2] < [1, 3]        # True. Sequences compare item by item.
+(1, 2) < (1, 2, 3)     # True
+1 < "a"                # TypeError in Python 3. Python 2 allowed it.
+None < 1               # TypeError
+----
+
+Python 3 removed the `cmp()` built-in and `+__cmp__()+`. Use `(a > b) - (a < b)`
+for a three-way comparison result of −1, 0, or 1, and `functools.cmp_to_key()`
+to adapt an old comparison function for sorting.
+
+== Comparing objects
+
+By default, `==` on instances of a user-defined class compares identity, and
+ordering comparisons raise `TypeError`. Define the rich comparison methods to
+change this.
+
+[source,python]
+----
+from functools import total_ordering
+
+@total_ordering            # Fills in the other ordering methods from __eq__ and __lt__.
+class Version:
+    def __init__(self, major, minor):
+        self.major, self.minor = major, minor
+
+    def __eq__(self, other):
+        if not isinstance(other, Version):
+            return NotImplemented
+        return (self.major, self.minor) == (other.major, other.minor)
+
+    def __lt__(self, other):
+        if not isinstance(other, Version):
+            return NotImplemented
+        return (self.major, self.minor) < (other.major, other.minor)
+
+    def __hash__(self):            # Defining __eq__ removes the default __hash__.
+        return hash((self.major, self.minor))
+
+Version(1, 2) < Version(1, 10)     # True
+Version(1, 2) >= Version(1, 0)     # True. Provided by total_ordering.
+----
+
+Return `NotImplemented`, not `False`, for unsupported operand types. Python then
+tries the reflected method on the other operand, eg. `+b.__gt__(a)+` for
+`a < b`.

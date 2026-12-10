@@ -1,0 +1,89 @@
+= Python: Python 2 vs Python 3
+
+Python 2 reached end of life on 1 January 2020. Python 3 isn't backward
+compatible with it. This page summarizes the differences that you might meet in
+legacy code and old documentation.
+
+[cols="2,2,2"]
+|===
+| Topic | Python 2 | Python 3
+
+| Print | `print "x"` statement | `print("x")` function
+| Integer division | `3 / 2 == 1` | `3 / 2 == 1.5`. Use `//` for floor division.
+| Strings | `str` is bytes, `unicode` is text | `str` is text, `bytes` is bytes
+| Integers | `int` and `long` (`10L`) | `int` only, arbitrary precision
+| Octal literals | `0777` | `0o777`
+| `range()` | Returns a list. `xrange()` is lazy. | Returns a lazy `range` object. No `xrange()`.
+| `input()` | `raw_input()` returns a string. `input()` evaluates the input! | `input()` returns a string
+| `map()`, `filter()`, `zip()` | Return lists | Return iterators
+| Dict methods | `keys()`, `values()`, `items()` return lists. `iteritems()`, `has_key()` exist. | Return views. No `+iter*()+` or `has_key()`. Use `in`.
+| Iterator method | `it.next()` | `next(it)`, implemented as `+__next__()+`
+| Exceptions | `except E, e:` and `raise E, "msg"` | `except E as e:` and `raise E("msg")`
+| Comparisons | Any types can be ordered, eg. `1 < "a"` | `TypeError` for unorderable types
+| `cmp()`, `+__cmp__()+` | Exist | Removed. Use rich comparisons and `functools.cmp_to_key()`.
+| `reduce()` | Built-in | `functools.reduce()`
+| `exec` | Statement | Function
+| Backticks, `<>` | Backticks around `x` mean `repr(x)`. `<>` means `!=`. | Removed
+| `round()` | Rounds half away from zero, returns `float` | Rounds half to even, returns `int` with one argument
+| Classes | Old-style classes unless you inherit from `object` | All classes are new-style
+| Imports | Implicit relative imports | Absolute by default. Use `from . import x`.
+| Comprehension variables | Leak into the enclosing scope | Don't leak
+| `True`, `False` | Plain names that can be reassigned | Keywords
+| Booleans for classes | `+__nonzero__()+` | `+__bool__()+`
+| `file.write()` | Returns `None` | Returns the number of characters written
+| `str.encode("hex")` | Works | Use `bytes.hex()` or `binascii.hexlify()`
+| `hasattr()` | Swallows every exception | Only catches `AttributeError`
+| Unpacking | `first, rest = x[0], x[1:]` | Extended unpacking: `+first, *rest = x+`
+| Metaclasses | `+__metaclass__ = M+` | `class C(metaclass=M):`
+|===
+
+== Renamed modules
+
+[cols="1,1"]
+|===
+| Python 2 | Python 3
+
+| `ConfigParser` | `configparser`
+| `Queue` | `queue`
+| `SocketServer` | `socketserver`
+| `cPickle` | `pickle`
+| `cStringIO`, `StringIO` | `io.StringIO`, `io.BytesIO`
+| `urllib`, `urllib2`, `urlparse` | `urllib.request`, `urllib.parse`, `urllib.error`
+| `httplib` | `http.client`
+| `BaseHTTPServer`, `SimpleHTTPServer` | `http.server`
+| `Tkinter` | `tkinter`
+| `+__builtin__+` | `builtins`
+| `thread` | `+_thread+` (use `threading`)
+| `HTMLParser` | `html.parser`
+| `cookielib` | `http.cookiejar`
+| `itertools.izip`, `imap`, `ifilter` | Built-in `zip()`, `map()`, `filter()`
+| `itertools.izip_longest` | `itertools.zip_longest`
+|===
+
+== Writing code for both versions
+
+Code that had to support both versions used `+from __future__+` imports and the
+`six` compatibility library.
+
+[source,python]
+----
+from __future__ import print_function, division, absolute_import, unicode_literals
+----
+
+== The 2to3 tool
+
+`2to3` automatically translated Python 2 code to Python 3. It was deprecated in
+3.11 and removed in 3.13, along with the `lib2to3` module. On older versions,
+it's used as follows.
+
+[source,sh]
+----
+2to3 example.py               # Show a diff of the changes.
+2to3 -w example.py            # Write the changes, keeping example.py.bak.
+2to3 -w -n src/               # Convert a directory, without backups.
+2to3 -f print -f except x.py  # Apply only specific fixers.
+2to3 -l                       # List the available fixers.
+----
+
+For modern migrations, consider `pyupgrade` or Ruff's `UP` rules, which also
+update code to newer Python 3 idioms.

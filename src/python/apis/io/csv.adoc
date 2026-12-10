@@ -1,0 +1,105 @@
+= Python: CSV files
+
+The `csv` module reads and writes comma-separated values, handling quoting and
+escaping correctly. Don't parse CSV with `str.split(",")`, because fields can
+contain quoted commas and newlines.
+
+Open CSV files with `newline=""`. The `csv` module handles line endings itself,
+and without it, newlines inside quoted fields are mangled, and Windows gets
+blank lines between rows.
+
+== Reading
+
+[source,python]
+----
+import csv
+
+with open("people.csv", newline="", encoding="utf-8") as f:
+    reader = csv.reader(f)
+    header = next(reader)             # Read the header row.
+    for row in reader:                # Each row is a list of strings.
+        name, age = row[0], int(row[1])
+
+with open("people.csv", newline="", encoding="utf-8") as f:
+    for row in csv.DictReader(f):     # Each row is a dict keyed by the header row.
+        print(row["name"], row["age"])
+----
+
+== Writing
+
+[source,python]
+----
+import csv
+
+rows = [["name", "age"], ["Ann", 30], ["Bob, Jr.", 25]]
+
+with open("out.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.writer(f)
+    writer.writerows(rows)            # "Bob, Jr." is quoted automatically.
+    writer.writerow(["Cy", 35])
+
+with open("out.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=["name", "age"])
+    writer.writeheader()
+    writer.writerow({"name": "Ann", "age": 30})
+    writer.writerows([{"name": "Bob", "age": 25}])
+----
+
+=== Appending a row
+
+[source,python]
+----
+with open("out.csv", "a", newline="", encoding="utf-8") as f:
+    csv.writer(f).writerow(["Dee", 28])
+----
+
+=== Writing a string or a list of strings
+
+Each item of the iterable passed to `writerow()` becomes one field. Passing a
+string writes one field per character.
+
+[source,python]
+----
+writer.writerow("hello")          # h,e,l,l,o
+writer.writerow(["hello"])        # hello
+writer.writerows([[s] for s in ["a", "b"]])   # One string per row.
+----
+
+== Dialects and formatting options
+
+[source,python]
+----
+csv.reader(f, delimiter=";")
+csv.reader(f, delimiter="\t")                      # TSV.
+csv.writer(f, quoting=csv.QUOTE_ALL)               # Also QUOTE_MINIMAL (default), QUOTE_NONNUMERIC, QUOTE_NONE.
+csv.writer(f, quotechar="'", escapechar="\\")
+csv.writer(f, dialect="excel-tab")                 # Built-in dialects: excel, excel-tab, unix.
+csv.reader(f, skipinitialspace=True)
+
+dialect = csv.Sniffer().sniff(sample_text)         # Guess the format of a file.
+----
+
+=== Writing a TSV file
+
+[source,python]
+----
+with open("out.tsv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.writer(f, delimiter="\t")
+    writer.writerow(["name", "age"])
+    writer.writerow(["Ann", 30])
+----
+
+== Using pandas
+
+For analysis of tabular data, pandas reads and writes CSV in one call.
+
+[source,python]
+----
+import pandas as pd
+
+df = pd.read_csv("people.csv")
+df = pd.read_csv("data.tsv", sep="\t", usecols=["name", "age"], nrows=100)
+df.to_csv("out.csv", index=False)
+----
+
+See link:../../libraries/data-science.adoc[Data science libraries].

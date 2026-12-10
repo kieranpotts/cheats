@@ -1,0 +1,195 @@
+= Python: Paths and the filesystem
+
+Python has two APIs for paths.
+
+* `pathlib` (3.4) represents paths as objects with methods. Prefer it for new
+  code.
+* `os` and `os.path` work with paths as strings. They're older, and widely used.
+
+== pathlib
+
+[source,python]
+----
+from pathlib import Path
+
+p = Path("/home/ann/docs/report.txt")
+p.name              # 'report.txt'
+p.stem              # 'report'
+p.suffix            # '.txt'
+p.suffixes          # ['.tar', '.gz'] for 'archive.tar.gz'.
+p.parent            # Path('/home/ann/docs')
+p.parents[1]        # Path('/home/ann')
+p.parts             # ('/', 'home', 'ann', 'docs', 'report.txt')
+p.anchor            # '/'
+
+Path.cwd()                       # The current directory.
+Path.home()                      # The user's home directory.
+Path("docs") / "sub" / "a.txt"   # Join with the / operator.
+p.with_suffix(".md")             # Path('/home/ann/docs/report.md')
+p.with_name("other.txt")
+p.with_stem("summary")           # (3.9)
+Path("docs/../a.txt").resolve()  # Absolute path, resolving symlinks and "..".
+Path("a.txt").absolute()         # Absolute path, without resolving.
+p.relative_to("/home/ann")       # Path('docs/report.txt')
+Path("~/x").expanduser()
+str(p)                           # Convert to a string.
+
+p.exists(), p.is_file(), p.is_dir(), p.is_symlink(), p.is_mount()
+p.stat().st_size, p.stat().st_mtime
+
+p.read_text(encoding="utf-8"); p.write_text("x", encoding="utf-8")
+p.read_bytes(); p.write_bytes(b"x")
+p.open("a", encoding="utf-8")
+
+Path("new/sub").mkdir(parents=True, exist_ok=True)
+Path("empty_dir").rmdir()        # Only empty directories.
+Path("file.txt").unlink(missing_ok=True)    # Delete a file (3.8 for missing_ok).
+Path("a.txt").rename("b.txt")
+Path("a.txt").replace("b.txt")   # Overwrites the target if it exists.
+Path("file.txt").touch()
+Path("link").symlink_to("target")
+Path("link").readlink()          # (3.9)
+p.chmod(0o644)
+
+list(Path(".").iterdir())        # Directory contents.
+list(Path(".").glob("*.py"))     # Pattern matching.
+list(Path(".").rglob("*.py"))    # Recursive. Same as glob("**/*.py").
+for root, dirs, files in Path(".").walk(): ...   # (3.12)
+----
+
+== os.path
+
+[source,python]
+----
+import os
+
+os.path.join("dir", "sub", "file.txt")      # 'dir/sub/file.txt'. Uses the OS separator.
+os.path.join("/a", "/b")                    # '/b'. An absolute part discards earlier parts.
+os.path.split("/a/b/c.txt")                 # ('/a/b', 'c.txt')
+os.path.dirname("/a/b/c.txt")               # '/a/b'. The parent directory.
+os.path.basename("/a/b/c.txt")              # 'c.txt'
+os.path.splitext("archive.tar.gz")          # ('archive.tar', '.gz')
+os.path.abspath("file.txt")                 # Absolute path from a relative one.
+os.path.realpath("link")                    # Also resolves symlinks.
+os.path.normpath("a//b/../c")               # 'a/c'
+os.path.relpath("/a/b/c", "/a")             # 'b/c'
+os.path.expanduser("~/file")                # '/home/ann/file'
+os.path.expandvars("$HOME/file")
+os.path.commonpath(["/a/b", "/a/c"])        # '/a'
+os.path.dirname(os.path.abspath(__file__))  # The directory of the current script.
+
+os.path.exists(p)          # True for files and directories. False for broken symlinks.
+os.path.isfile(p)
+os.path.isdir(p)
+os.path.islink(p)
+os.path.ismount(p)
+os.path.isabs(p)
+os.path.getsize(p)         # Bytes.
+os.path.getmtime(p)        # Modification time, as a timestamp.
+----
+
+`os.sep` is the path separator (`/` or `+\+`), `os.pathsep` separates entries in
+`PATH` (`:` or `;`), and `os.linesep` is the line ending.
+
+== Checking existence and permissions
+
+[source,python]
+----
+import os
+
+os.access(path, os.F_OK)     # Exists.
+os.access(path, os.R_OK)     # Readable.
+os.access(path, os.W_OK)     # Writable.
+os.access(path, os.X_OK)     # Executable.
+os.access(path, os.R_OK | os.W_OK)
+----
+
+A check can be out of date by the time you act on it (a "time of check to time
+of use" race). Prefer to attempt the operation and handle `FileNotFoundError` or
+`PermissionError`.
+
+== Directories with os
+
+[source,python]
+----
+import os
+
+os.getcwd()                          # The current directory.
+os.chdir("/tmp")
+os.listdir(".")                      # Names in a directory, in arbitrary order.
+os.mkdir("new_dir")                  # FileExistsError if it exists.
+os.makedirs("a/b/c", exist_ok=True)  # Recursive. No error if it exists.
+os.rmdir("empty_dir")                # Only empty directories.
+os.removedirs("a/b/c")               # Remove empty leaf directories, then their empty parents.
+os.remove("file.txt")                # Delete a file. Same as os.unlink().
+os.rename("old", "new")
+os.replace("tmp", "target")          # Atomic rename that overwrites the target.
+os.symlink("target", "link")
+os.readlink("link")                  # Where a symlink points (POSIX).
+os.chmod("script.sh", 0o755)         # Change permissions.
+os.chown("file", uid, gid)           # POSIX only.
+os.stat("file.txt")                  # os.stat_result: st_size, st_mtime, st_mode, ...
+
+with os.scandir(".") as entries:     # Faster than listdir() plus stat() calls.
+    for entry in entries:
+        print(entry.name, entry.is_file(), entry.stat().st_size)
+----
+
+== Walking a directory tree
+
+[source,python]
+----
+import os
+
+for root, dirs, files in os.walk("project"):
+    dirs[:] = [d for d in dirs if not d.startswith(".")]   # Prune in place to skip directories.
+    for name in files:
+        print(os.path.join(root, name))
+
+import glob
+glob.glob("*.txt")
+glob.glob("src/**/*.py", recursive=True)
+
+from pathlib import Path
+for path in Path("project").rglob("*.py"):
+    print(path)
+----
+
+== Copying, moving, and deleting trees with shutil
+
+[source,python]
+----
+import shutil
+
+shutil.copytree("src_dir", "dst_dir")                    # dst_dir MUST NOT exist...
+shutil.copytree("src_dir", "dst_dir", dirs_exist_ok=True)   # ...unless dirs_exist_ok (3.8).
+shutil.copytree("src", "dst", ignore=shutil.ignore_patterns("*.pyc", "__pycache__"))
+shutil.move("src", "dst")                # Move a file or directory.
+shutil.rmtree("dir")                     # Delete a directory and everything in it.
+shutil.disk_usage("/")                   # usage(total=..., used=..., free=...)
+shutil.which("python3")                  # Full path of an executable on PATH, or None.
+shutil.make_archive("backup", "zip", "project")   # Creates backup.zip.
+shutil.unpack_archive("backup.zip", "out")
+----
+
+== Operating system information
+
+[source,python]
+----
+import os
+import platform
+import sys
+
+os.name               # 'posix' or 'nt'.
+sys.platform          # 'linux', 'darwin', 'win32'.
+platform.system()     # 'Linux', 'Darwin', 'Windows'.
+platform.release(), platform.machine(), platform.node()
+os.cpu_count()
+os.getpid(), os.getppid()
+os.getlogin()
+
+os.environ["HOME"]                 # KeyError if unset.
+os.environ.get("DEBUG", "0")
+os.environ["MY_VAR"] = "value"     # Visible to child processes.
+os.getenv("PATH")
+----

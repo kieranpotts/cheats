@@ -1,0 +1,148 @@
+= Python: Function parameters
+
+== Kinds of parameters
+
+[source,python]
+----
+def f(pos_only, /, normal, *args, kw_only, **kwargs):
+    ...
+----
+
+[cols="1,3"]
+|===
+| Kind | How to pass it
+
+| Positional-only (before `/`) (3.8) | By position only.
+| Positional-or-keyword | By position or by name. The default kind.
+| `+*args+` | Collects extra positional arguments into a tuple.
+| Keyword-only (after `+*+` or `+*args+`) | By name only.
+| `+**kwargs+` | Collects extra keyword arguments into a dict.
+|===
+
+The names `args` and `kwargs` are conventions. Only the `+*+` and `+**+` matter.
+
+== *args
+
+[source,python]
+----
+def total(*numbers):
+    print(type(numbers))     # <class 'tuple'>
+    return sum(numbers)
+
+total()             # 0
+total(1, 2, 3)      # 6
+
+def log(message, *values):
+    print(message, values)
+
+log("hi", 1, 2)     # hi (1, 2)
+----
+
+== **kwargs
+
+[source,python]
+----
+def describe(**info):
+    for key, value in info.items():
+        print(f"{key}={value}")
+
+describe(name="Ann", age=30)
+# name=Ann
+# age=30
+----
+
+Keyword arguments keep the order in which they were passed (3.6).
+
+=== Defaults with **kwargs
+
+[source,python]
+----
+def connect(**options):
+    host = options.get("host", "localhost")
+    port = options.pop("port", 8080)
+    ...
+----
+
+== Keyword-only arguments
+
+Parameters after `+*args+`, or after a bare `+*+`, can only be passed by name.
+This makes calls self-documenting and prevents mistakes with boolean flags.
+
+[source,python]
+----
+def sort_items(items, *, reverse=False, key=None):
+    ...
+
+sort_items(data, reverse=True)
+sort_items(data, True)       # TypeError: takes 1 positional argument but 2 were given
+
+def required_kw(*, name):    # A keyword-only parameter without a default is required.
+    ...
+
+required_kw()                # TypeError: missing 1 required keyword-only argument: 'name'
+----
+
+== Positional-only arguments (3.8)
+
+Parameters before `/` can't be passed by name. This lets you rename them later
+without breaking callers, and lets `+**kwargs+` accept any key.
+
+[source,python]
+----
+def power(base, exp, /):
+    return base ** exp
+
+power(2, 3)            # 8
+power(base=2, exp=3)   # TypeError
+----
+
+Many built-ins are positional-only, eg. `len(obj, /)`.
+
+== Unpacking arguments in calls
+
+[source,python]
+----
+def f(a, b, c):
+    return a, b, c
+
+args = [1, 2, 3]
+f(*args)                        # (1, 2, 3)
+
+kwargs = {"a": 1, "b": 2, "c": 3}
+f(**kwargs)                     # (1, 2, 3)
+
+f(1, *[2], **{"c": 3})          # Mixed.
+f(*[1, 2], *[3])                # Several unpackings (3.5).
+f(**{"a": 1}, **{"b": 2, "c": 3})
+----
+
+Unpacking a dict with a key that doesn't match a parameter raises
+`TypeError: f() got an unexpected keyword argument`. Passing the same argument
+twice raises `TypeError: got multiple values for argument`.
+
+== Forwarding arguments
+
+`+*args+` and `+**kwargs+` together accept and forward any arguments. This is
+common in decorators and subclass constructors.
+
+[source,python]
+----
+def wrapper(*args, **kwargs):
+    print("Calling with", args, kwargs)
+    return wrapped(*args, **kwargs)
+
+class Child(Parent):
+    def __init__(self, extra, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.extra = extra
+----
+
+== Type hints for *args and **kwargs
+
+The annotation describes each item, not the whole tuple or dict.
+
+[source,python]
+----
+def f(*args: int, **kwargs: str) -> None:
+    ...   # args is tuple[int, ...] and kwargs is dict[str, str].
+----

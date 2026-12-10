@@ -1,0 +1,177 @@
+= Python: Context managers
+
+A context manager sets up a resource and guarantees that it's cleaned up, even
+if an exception occurs. The `with` statement uses it.
+
+[source,python]
+----
+with open("file.txt") as f:
+    data = f.read()
+# The file is closed here, even if read() raised an exception.
+
+# Equivalent to:
+f = open("file.txt")
+try:
+    data = f.read()
+finally:
+    f.close()
+----
+
+Common context managers in the standard library include files, `threading.Lock`,
+`decimal.localcontext()`, `tempfile.TemporaryDirectory()`, `sqlite3` connections
+(for transactions), `zipfile.ZipFile`, `socket.socket`, `subprocess.Popen`, and
+`unittest.mock.patch()`.
+
+== The protocol
+
+[source,python]
+----
+with EXPRESSION as TARGET:
+    BODY
+----
+
+. `EXPRESSION` is evaluated to get a context manager.
+. Its `+__enter__()+` method is called. The return value is bound to `TARGET`,
+  if `as` is present.
+. `BODY` runs.
+. `+__exit__(exc_type, exc_value, traceback)+` is called. If the body raised no
+  exception, all three arguments are `None`. If `+__exit__()+` returns a truthy
+  value, the exception is suppressed.
+
+== Writing a context manager class
+
+[source,python]
+----
+import time
+
+class Timer:
+    def __enter__(self):
+        self.start = time.perf_counter()
+        return self                         # Bound to the "as" target.
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.elapsed = time.perf_counter() - self.start
+        print(f"Took {self.elapsed:.3f}s")
+        return False                        # Don't suppress exceptions.
+
+with Timer() as t:
+    sum(range(10_000_000))
+----
+
+`+__enter__()+` doesn't have to return `self`. `open()` returns the file object
+itself, and a database connection's `+__enter__()+` might return a cursor.
+
+== Writing a context manager with a generator
+
+`contextlib.contextmanager` turns a generator function into a context manager.
+Code before `yield` is the setup, the yielded value is bound to the `as` target,
+and code after `yield` is the cleanup.
+
+[source,python]
+----
+from contextlib import contextmanager
+import os
+
+@contextmanager
+def working_directory(path):
+    previous = os.getcwd()
+    os.chdir(path)
+    try:
+        yield path
+    finally:                  # REQUIRED to clean up after an exception.
+        os.chdir(previous)
+
+with working_directory("/tmp"):
+    print(os.getcwd())        # /tmp
+----
+
+An exception in the body is raised inside the generator at the `yield`. Catch it
+there to handle or suppress it.
+
+== Multiple context managers
+
+[source,python]
+----
+with open("in.txt") as src, open("out.txt", "w") as dst:
+    dst.write(src.read())
+
+with (                                  # Parenthesized form (3.10).
+    open("in.txt") as src,
+    open("out.txt", "w") as dst,
+):
+    ...
+----
+
+The managers are exited in reverse order. For a dynamic number of managers, use
+`contextlib.ExitStack`.
+
+[source,python]
+----
+from contextlib import ExitStack
+
+with ExitStack() as stack:
+    files = [stack.enter_context(open(name)) for name in filenames]
+    stack.callback(print, "All files closed")
+----
+
+== Assigning to a target
+
+The `as` target can be any assignment target, including a tuple to unpack.
+
+[source,python]
+----
+@contextmanager
+def pair():
+    yield 1, 2
+
+with pair() as (a, b):
+    print(a + b)
+----
+
+== Managing resources
+
+Context managers suit any acquire and release pattern: locks, connections,
+temporary state, transactions.
+
+[source,python]
+----
+import threading
+
+lock = threading.Lock()
+with lock:
+    shared_counter += 1
+
+import sqlite3
+conn = sqlite3.connect("app.db")
+with conn:                        # Commits on success, rolls back on an exception.
+    conn.execute("INSERT INTO t VALUES (?)", (1,))
+conn.close()                      # The "with" block doesn't close the connection.
+----
+
+== Other contextlib utilities
+
+[source,python]
+----
+from contextlib import suppress, redirect_stdout, closing, nullcontext, chdir
+import io
+
+with suppress(FileNotFoundError):          # Ignore specific exceptions.
+    os.remove("tmp.txt")
+
+buffer = io.StringIO()
+with redirect_stdout(buffer):              # Capture print() output.
+    print("hidden")
+
+with closing(urllib.request.urlopen(url)) as page:   # Call close() on exit.
+    ...
+
+with nullcontext():                        # A no-op stand-in.
+    ...
+
+with chdir("/tmp"):                        # (3.11)
+    ...
+----
+
+Asynchronous context managers implement `+__aenter__()+` and `+__aexit__()+`,
+and are used with `async with`. `contextlib.asynccontextmanager` is the
+generator-based version.

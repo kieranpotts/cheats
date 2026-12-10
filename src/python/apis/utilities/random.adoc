@@ -1,0 +1,110 @@
+= Python: Random numbers
+
+The `random` module generates pseudo-random numbers with the Mersenne Twister
+algorithm. It's fast and reproducible, but predictable. Use the `secrets` module
+for passwords, tokens, and anything else security-related.
+
+== Random integers and floats
+
+[source,python]
+----
+import random
+
+random.random()             # Float in [0.0, 1.0).
+random.uniform(1, 10)       # Float in [1, 10].
+random.randint(1, 6)        # Int in [1, 6]. Both ends included.
+random.randrange(10)        # Int in [0, 10).
+random.randrange(0, 100, 5) # Multiple of 5 in [0, 100).
+random.gauss(0, 1)          # Normal distribution (mean, standard deviation).
+random.normalvariate(0, 1)
+random.expovariate(1.5)
+random.getrandbits(8)       # Int with 8 random bits.
+random.randbytes(4)         # 4 random bytes (3.9).
+----
+
+== Random choices from sequences
+
+[source,python]
+----
+items = ["a", "b", "c", "d"]
+random.choice(items)                  # One item.
+random.choices(items, k=3)            # 3 items, WITH replacement (3.6).
+random.choices(items, weights=[5, 1, 1, 1], k=2)   # Weighted.
+random.sample(items, 2)               # 2 unique items, WITHOUT replacement.
+random.sample(range(1, 50), 6)        # Lottery numbers.
+random.shuffle(items)                 # Shuffle in place. Returns None.
+shuffled = random.sample(items, k=len(items))   # A shuffled copy.
+----
+
+`random.choice([])` raises `IndexError`. `sample()` requires a sequence. Convert
+a set first, eg. `random.sample(list(s), 2)`.
+
+== Random binary decisions
+
+[source,python]
+----
+random.random() < 0.3        # True with probability 0.3.
+random.choice([True, False])
+random.getrandbits(1)        # 0 or 1.
+----
+
+== Reproducible random numbers
+
+Seed the generator to get the same sequence every time, eg. in tests and
+simulations.
+
+[source,python]
+----
+random.seed(42)
+random.random()          # Always 0.6394267984578837 with seed 42.
+
+state = random.getstate()
+a = random.random()
+random.setstate(state)
+b = random.random()      # Same as a.
+
+rng = random.Random(42)  # An independent generator with its own state.
+rng.randint(1, 10)
+----
+
+== Cryptographically secure random numbers
+
+[source,python]
+----
+import secrets
+
+secrets.token_hex(16)          # 32 hex characters.
+secrets.token_urlsafe(16)      # URL-safe Base64 text.
+secrets.token_bytes(16)
+secrets.randbelow(10)          # Int in [0, 10).
+secrets.choice("abcdef")
+secrets.compare_digest(a, b)   # Constant-time comparison, to prevent timing attacks.
+
+import random
+sysrand = random.SystemRandom()   # Uses os.urandom(). Same API as random.
+sysrand.randint(1, 6)
+
+import os
+os.urandom(16)                 # 16 random bytes from the OS.
+----
+
+== Creating a random password
+
+[source,python]
+----
+import secrets
+import string
+
+alphabet = string.ascii_letters + string.digits + string.punctuation
+
+def make_password(length=16):
+    while True:
+        password = "".join(secrets.choice(alphabet) for _ in range(length))
+        if (any(c.islower() for c in password)
+                and any(c.isupper() for c in password)
+                and any(c.isdigit() for c in password)):
+            return password
+----
+
+Don't use `random` for passwords. Its output can be predicted after observing
+enough values.

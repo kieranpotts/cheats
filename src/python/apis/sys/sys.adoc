@@ -1,0 +1,106 @@
+= Python: The sys module
+
+The `sys` module gives access to variables and functions of the interpreter.
+
+== Command-line arguments
+
+[source,python]
+----
+# python3 script.py foo --bar 1
+import sys
+
+sys.argv          # ['script.py', 'foo', '--bar', '1']
+sys.argv[0]       # 'script.py'. The script name, as it was passed to python.
+sys.argv[1:]      # ['foo', '--bar', '1']. The arguments. Always strings.
+----
+
+For anything beyond trivial argument handling, use `argparse`. See
+link:./argparse.adoc[Parsing command-line arguments].
+
+== Script name
+
+[source,python]
+----
+import os, sys
+
+sys.argv[0]                          # As typed, eg. './tools/run.py'.
+os.path.basename(sys.argv[0])        # 'run.py'
+__file__                             # Path of the current module.
+sys.executable                       # Path of the Python interpreter.
+sys.orig_argv                        # Full original command line (3.10).
+----
+
+== Standard streams
+
+[source,python]
+----
+sys.stdin, sys.stdout, sys.stderr
+print("Error message", file=sys.stderr)
+sys.stderr.write("Error message\n")
+sys.stdout.isatty()                  # True when writing to a terminal.
+----
+
+== Exiting with a status code
+
+[source,python]
+----
+sys.exit()           # Exit with status 0 (success).
+sys.exit(1)          # Exit with status 1 (failure).
+sys.exit("Fatal: config missing")   # Print the message to stderr, exit with status 1.
+----
+
+`sys.exit()` raises `SystemExit`, so `finally` blocks and context managers still
+run, and an `except BaseException` handler can catch it. `os._exit(code)` exits
+immediately, without cleanup, eg. in a child process after `os.fork()`. The
+`exit()` and `quit()` built-ins are meant for the interactive console.
+
+== Interpreter information
+
+[source,python]
+----
+sys.version              # '3.12.3 (main, ...) [GCC 13.2.0]'
+sys.version_info         # sys.version_info(major=3, minor=12, micro=3, ...)
+sys.version_info >= (3, 10)
+sys.platform             # 'linux', 'darwin', 'win32'
+sys.implementation.name  # 'cpython'
+sys.maxsize              # 9223372036854775807 on 64-bit. The largest list index.
+sys.byteorder            # 'little'
+sys.float_info, sys.int_info
+sys.prefix               # The active environment's directory.
+sys.base_prefix          # The base installation. Differs from prefix in a venv.
+sys.flags                # Command-line flags, eg. sys.flags.optimize.
+----
+
+== Modules and paths
+
+[source,python]
+----
+sys.path                 # The module search path. A list you can modify.
+sys.modules              # Dict of loaded modules.
+sys.builtin_module_names
+----
+
+== Recursion, references, and sizes
+
+[source,python]
+----
+sys.getrecursionlimit(), sys.setrecursionlimit(5000)
+sys.getrefcount(obj)
+sys.getsizeof(obj)       # Size of the object itself, in bytes.
+sys.intern(string)
+----
+
+== Exceptions and hooks
+
+[source,python]
+----
+sys.exc_info()           # (type, value, traceback) of the exception being handled.
+sys.exception()          # The exception being handled (3.11).
+
+def handle(exc_type, exc, tb):
+    print(f"Unhandled: {exc}", file=sys.stderr)
+
+sys.excepthook = handle  # Called for uncaught exceptions.
+sys.breakpointhook       # What breakpoint() calls.
+sys.settrace(func)       # Install a tracing function, as used by debuggers and coverage tools.
+----

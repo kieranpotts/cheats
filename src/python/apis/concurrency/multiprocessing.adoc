@@ -1,0 +1,162 @@
+= Python: Multiprocessing
+
+The `multiprocessing` module runs code in separate processes, each with its own
+interpreter and GIL, so CPU-bound work runs in parallel on several cores. Its
+API mirrors `threading`.
+
+Guard the main module's code with `+if __name__ == "__main__":+`. With the
+"spawn" start method, the default on Windows and macOS, child processes import
+the main module, and unguarded code would run again in every child.
+
+== Running processes
+
+[source,python]
+----
+from multiprocessing import Process
+import os
+
+def worker(name):
+    print(f"{name} running in process {os.getpid()}")
+
+if __name__ == "__main__":
+    p1 = Process(target=worker, args=("A",))
+    p2 = Process(target=worker, args=("B",))
+    p1.start()
+    p2.start()
+    p1.join()
+    p2.join()
+    p1.exitcode           # 0 on success.
+----
+
+== Pools and map()
+
+A `Pool` keeps worker processes running and distributes tasks to them.
+
+[source,python]
+----
+from multiprocessing import Pool
+
+def square(x):
+    return x * x
+
+if __name__ == "__main__":
+    with Pool(processes=4) as pool:                      # Defaults to os.cpu_count().
+        pool.map(square, range(10))                      # [0, 1, 4, ..., 81]. Blocks.
+        pool.starmap(pow, [(2, 3), (3, 2)])              # [8, 9]
+        for result in pool.imap_unordered(square, range(10)):   # Lazily, as they finish.
+            print(result)
+        async_result = pool.apply_async(square, (7,))
+        async_result.get(timeout=5)                      # 49
+----
+
+Functions and arguments are pickled to send them to the workers, so they MUST be
+defined at module level. Lambdas and nested functions don't work.
+`concurrent.futures.ProcessPoolExecutor` offers the same functionality with a
+simpler API.
+
+== Passing data between processes
+
+[source,python]
+----
+from multiprocessing import Process, Queue, Pipe
+
+def producer(q):
+    for i in range(3):
+        q.put(i)
+    q.put(None)
+
+def consumer(q):
+    while (item := q.get()) is not None:
+        print("Got", item)
+
+if __name__ == "__main__":
+    q = Queue()
+    procs = [Process(target=producer, args=(q,)), Process(target=consumer, args=(q,))]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join()
+
+----
+
+`Pipe()` returns two connected endpoints, for two-way communication between
+exactly two processes.
+
+[source,python]
+----
+from multiprocessing import Process, Pipe
+
+def child(conn):
+    conn.send({"status": "ok"})
+    conn.close()
+
+if __name__ == "__main__":
+    parent_conn, child_conn = Pipe()
+    p = Process(target=child, args=(child_conn,))
+    p.start()
+    print(parent_conn.recv())    # {'status': 'ok'}
+    p.join()
+----
+
+== Shared state
+
+[source,python]
+----
+from multiprocessing import Value, Array, Manager, Lock
+
+counter = Value("i", 0)        # Typecodes as in the array module.
+with counter.get_lock():
+    counter.value += 1
+
+arr = Array("d", [0.0] * 10)
+
+with Manager() as manager:     # Proxies to objects in a server process.
+    d = manager.dict()
+    lst = manager.list()
+    ns = manager.Namespace()
+
+from multiprocessing import shared_memory
+shm = shared_memory.SharedMemory(create=True, size=1024)   # (3.8) Raw shared memory blocks.
+----
+
+Sharing state between processes is slow and error-prone. Prefer passing
+messages, or splitting the data so each process works on its own part.
+
+== Start methods
+
+[source,python]
+----
+import multiprocessing as mp
+
+mp.get_start_method()      # 'fork' (Linux before 3.14), 'spawn' (Windows, macOS), 'forkserver' (Linux from 3.14).
+ctx = mp.get_context("spawn")
+p = ctx.Process(target=worker)
+----
+
+* `fork` copies the parent process. It's fast, but unsafe if the parent has
+  threads.
+* `spawn` starts a fresh interpreter. It's slower, but safer and portable.
+* `forkserver` forks children from a clean server process.
+
+== Parallelizing with parent and child scripts
+
+A simple alternative is to start independent copies of a script with
+`subprocess`, each processing part of the data, and collect their outputs.
+
+[source,python]
+----
+import subprocess, sys
+
+procs = [subprocess.Popen([sys.executable, "child.py", str(i)]) for i in range(4)]
+for p in procs:
+    p.wait()
+----
+
+== Other parallel tools
+
+* *MPI.* `mpi4py` and the older `pypar` run programs across the nodes of a
+  cluster using the Message Passing Interface.
+* *C extensions.* A C extension can create native threads and release the GIL.
+  See link:../interop/c-interop.adoc[C interoperability].
+* *Libraries.* `joblib`, Dask, and Ray distribute work over processes and
+  machines.

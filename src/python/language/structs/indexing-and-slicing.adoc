@@ -1,0 +1,140 @@
+= Python: Indexing and slicing
+
+Indexing and slicing work on all sequences: `str`, `bytes`, `list`, `tuple`,
+`range`, and others.
+
+== Indexing
+
+[source,python]
+----
+s = "abcdef"
+s[0]       # 'a'. The first item has index 0.
+s[5]       # 'f'
+s[-1]      # 'f'. Negative indexes count from the end.
+s[-6]      # 'a'
+s[6]       # IndexError: string index out of range
+----
+
+== Slicing
+
+`seq[start:stop:step]` returns a new sequence of the same type. `start` is
+included and `stop` is excluded. Each part is optional.
+
+[source,python]
+----
+a = [0, 1, 2, 3, 4, 5]
+a[1:4]      # [1, 2, 3]
+a[:3]       # [0, 1, 2]. From the start.
+a[3:]       # [3, 4, 5]. To the end.
+a[:]        # [0, 1, 2, 3, 4, 5]. A shallow copy.
+a[-2:]      # [4, 5]. The last two items.
+a[:-2]      # [0, 1, 2, 3]. All but the last two.
+a[::2]      # [0, 2, 4]. Every second item.
+a[1::2]     # [1, 3, 5]
+a[::-1]     # [5, 4, 3, 2, 1, 0]. Reversed.
+a[4:1:-1]   # [4, 3, 2]. With a negative step, start should be greater than stop.
+a[10:20]    # []. Slices never raise IndexError. Out-of-range bounds are clipped.
+----
+
+When the step is negative, the defaults for `start` and `stop` swap, so
+`a[::-1]` runs from the end to the beginning.
+
+== Shifting a list with slicing
+
+[source,python]
+----
+def shift(lst, n):
+    """Rotate lst left by n places (right if n is negative)."""
+    n %= len(lst)
+    return lst[n:] + lst[:n]
+
+shift([1, 2, 3, 4], 1)    # [2, 3, 4, 1]
+shift([1, 2, 3, 4], -1)   # [4, 1, 2, 3]
+----
+
+For repeated rotation, `collections.deque.rotate()` is faster.
+
+== Slice assignment
+
+Assigning to a slice of a mutable sequence replaces those items. The replacement
+can have a different length, unless the slice has a step.
+
+[source,python]
+----
+a = [1, 2, 3, 4, 5]
+a[1:3] = [20, 30]      # [1, 20, 30, 4, 5]
+a[1:3] = [0]           # [1, 0, 4, 5]. Shrinks the list.
+a[1:1] = [7, 8]        # [1, 7, 8, 0, 4, 5]. Inserts without removing.
+a[:] = [9]             # [9]. Replaces the contents of the same list object.
+a = [0, 1, 2, 3, 4, 5]
+a[::2] = ["x", "y", "z"]   # ['x', 1, 'y', 3, 'z', 5]. Lengths MUST match.
+del a[::2]             # [1, 3, 5]
+----
+
+`a[:] = new_items` changes the list in place, so every reference to it sees the
+change. `a = new_items` only rebinds the name.
+
+== Slice objects
+
+`slice(start, stop, step)` creates a reusable slice object. `seq[1:5:2]` is the
+same as `seq[slice(1, 5, 2)]`.
+
+[source,python]
+----
+FIRST_THREE = slice(0, 3)
+"abcdef"[FIRST_THREE]          # 'abc'
+s = slice(None, None, -1)      # Same as [::-1].
+slice(1, 10, 2).indices(5)     # (1, 5, 2). Clipped to a sequence of length 5.
+----
+
+== Indexing custom classes
+
+Implement `+__getitem__()+`, `+__setitem__()+`, and `+__delitem__()+` to support
+`obj[key]`. For a slice, the key is a `slice` object. For `obj[a, b]`, the key
+is the tuple `(a, b)`.
+
+[source,python]
+----
+class MultiIndexingList:
+    def __init__(self, value):
+        self.value = value
+
+    def __repr__(self):
+        return repr(self.value)
+
+    def __getitem__(self, item):
+        if isinstance(item, (int, slice)):
+            return self.__class__(self.value[item])
+        return [self.value[i] for i in item]
+
+    def __setitem__(self, item, value):
+        if isinstance(item, int):
+            self.value[item] = value
+        elif isinstance(item, slice):
+            raise ValueError("Cannot interpret slice with multiindexing")
+        else:
+            for i in item:
+                if isinstance(i, slice):
+                    raise ValueError("Cannot interpret slice with multiindexing")
+                self.value[i] = value
+
+    def __delitem__(self, item):
+        if isinstance(item, int):
+            del self.value[item]
+        elif isinstance(item, slice):
+            del self.value[item]
+        else:
+            if any(isinstance(elem, slice) for elem in item):
+                raise ValueError("Cannot interpret slice with multiindexing")
+            item = sorted(item, reverse=True)
+            for elem in item:
+                del self.value[elem]
+
+a = MultiIndexingList([1, 2, 3, 4, 5, 6, 7, 8])
+a[1, 5, 2, 6, 1]    # [2, 6, 3, 7, 2]
+a[4]                # 5
+a[2:6]              # [3, 4, 5, 6]
+----
+
+A class that defines `+__getitem__()+` with integer indexes starting at 0, and
+raises `IndexError` at the end, is iterable even without `+__iter__()+`.

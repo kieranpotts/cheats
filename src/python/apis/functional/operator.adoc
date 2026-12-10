@@ -1,0 +1,89 @@
+= Python: The operator module
+
+The `operator` module provides functions that correspond to Python's operators.
+They're faster and clearer than equivalent lambdas as arguments to `sorted()`,
+`map()`, `reduce()`, and similar functions.
+
+== Operators as functions
+
+[cols="1,1"]
+|===
+| Expression | Function
+
+| `a + b` | `add(a, b)`
+| `a - b` | `sub(a, b)`
+| `+a * b+` | `mul(a, b)`
+| `a / b` | `truediv(a, b)`
+| `a // b` | `floordiv(a, b)`
+| `a % b` | `mod(a, b)`
+| `+a ** b+` | `pow(a, b)`
+| `-a` | `neg(a)`
+| `a & b`, `+a \| b+`, `+a ^ b+` | `and_(a, b)`, `or_(a, b)`, `xor(a, b)`
+| `+~a+` | `invert(a)`
+| `a == b`, `a != b` | `eq(a, b)`, `ne(a, b)`
+| `a < b`, `+a <= b+`, `a > b`, `+a >= b+` | `lt`, `le`, `gt`, `ge`
+| `not a` | `not_(a)`
+| `a is b` | `is_(a, b)`
+| `b in a` | `contains(a, b)`
+| `a[b]` | `getitem(a, b)`
+| `a[b] = c` | `setitem(a, b, c)`
+| `a += b` | `iadd(a, b)`
+|===
+
+[source,python]
+----
+import operator
+from functools import reduce
+
+reduce(operator.mul, [1, 2, 3, 4])         # 24
+list(map(operator.add, [1, 2], [10, 20]))  # [11, 22]
+
+ops = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}
+ops["*"](6, 7)                             # 42. A tiny calculator.
+----
+
+== itemgetter
+
+`+itemgetter(*keys)+` returns a function that fetches items by index or key.
+
+[source,python]
+----
+from operator import itemgetter
+
+rows = [("Ann", 30), ("Bob", 25), ("Cy", 35)]
+sorted(rows, key=itemgetter(1))            # By age.
+get_name = itemgetter(0)
+list(map(get_name, rows))                  # ['Ann', 'Bob', 'Cy']
+
+itemgetter(0, 2)("abc")                    # ('a', 'c'). Several keys return a tuple.
+itemgetter("name")({"name": "Ann"})        # 'Ann'
+sorted(d.items(), key=itemgetter(1))       # Sort a dict's items by value.
+----
+
+== attrgetter
+
+`+attrgetter(*names)+` fetches attributes. Dotted names follow attribute chains.
+
+[source,python]
+----
+from operator import attrgetter
+
+sorted(people, key=attrgetter("age"))
+sorted(people, key=attrgetter("last", "first"))
+attrgetter("address.city")(person)         # person.address.city
+----
+
+== methodcaller
+
+`+methodcaller(name, *args, **kwargs)+` returns a function that calls a method
+on its argument.
+
+[source,python]
+----
+from operator import methodcaller
+
+upper = methodcaller("upper")
+upper("hi")                                       # 'HI'
+list(map(methodcaller("split", ","), ["a,b", "c"]))   # [['a', 'b'], ['c']]
+sorted(words, key=methodcaller("lower"))
+----

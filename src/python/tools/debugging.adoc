@@ -1,0 +1,130 @@
+= Python: Debugging
+
+== pdb, the Python debugger
+
+Set a breakpoint in code with the `breakpoint()` built-in (3.7). It calls
+`pdb.set_trace()` by default.
+
+[source,python]
+----
+def divide(a, b):
+    breakpoint()          # Execution stops here and opens the (Pdb) prompt.
+    return a / b
+----
+
+`PYTHONBREAKPOINT=0` disables every `breakpoint()` call, and
+`PYTHONBREAKPOINT=ipdb.set_trace` uses another debugger.
+
+Run a whole script under the debugger, or open a post-mortem session after a
+crash.
+
+[source,sh]
+----
+python3 -m pdb script.py arg1      # Start in the debugger. Restarts after the program ends.
+python3 -m pdb -c continue script.py   # Run until an exception, then debug.
+----
+
+[source,python]
+----
+import pdb
+
+try:
+    risky()
+except Exception:
+    pdb.post_mortem()      # Inspect the frame where the exception was raised.
+
+pdb.pm()                   # In the REPL: debug the last uncaught exception.
+----
+
+=== pdb commands
+
+[cols="1,3"]
+|===
+| Command | Action
+
+| `h [cmd]` | Help.
+| `l`, `ll` | List the source around the current line, or the whole function.
+| `n` | Next line, stepping over function calls.
+| `s` | Step into a function call.
+| `r` | Continue until the current function returns.
+| `c` | Continue until the next breakpoint.
+| `unt [lineno]` | Continue until a line greater than the current one, or the given line.
+| `j lineno` | Jump to a line (only in the bottom frame).
+| `b [file:]lineno`, `b func` | Set a breakpoint. `b` alone lists breakpoints.
+| `b lineno, condition` | Conditional breakpoint.
+| `tbreak` | Temporary breakpoint, removed when it's first hit.
+| `cl [n]` | Clear breakpoints.
+| `w` | Print the stack trace (where).
+| `u`, `d` | Move up or down the stack.
+| `p expr`, `pp expr` | Print, or pretty-print, an expression.
+| `a` | Print the arguments of the current function.
+| `display expr` | Print an expression whenever it changes.
+| `interact` | Start an interactive console in the current scope.
+| `!stmt` | Run a Python statement, eg. `!x = 5`. Needed when the name clashes with a command.
+| `q` | Quit.
+|===
+
+Pressing kbd:[Enter] repeats the last command.
+
+== IPython and ipdb
+
+`ipdb` is pdb with IPython features: tab completion, syntax highlighting, and
+better tracebacks.
+
+[source,sh]
+----
+pip install ipdb
+python3 -m ipdb script.py
+----
+
+[source,python]
+----
+import ipdb; ipdb.set_trace()
+----
+
+In IPython, the `%debug` magic opens the debugger on the last exception,
+`%pdb on` opens it automatically on every exception, and `%run -d script.py`
+runs a script under the debugger.
+
+== Remote debugging
+
+To debug a process that has no terminal, eg. a server or a container, use a
+debugger that listens on a socket.
+
+* *rpdb.* A pdb wrapper that listens on a TCP port. Connect with
+  `nc 127.0.0.1 4444` or telnet.
+* *debugpy.* The debug adapter used by VS Code. It supports remote attach.
+* *Python 3.14.* `python -m pdb -p PID` attaches to a running process.
+
+[source,python]
+----
+import rpdb
+rpdb.set_trace()               # Listens on 127.0.0.1:4444.
+
+import debugpy
+debugpy.listen(("0.0.0.0", 5678))
+debugpy.wait_for_client()      # Attach from VS Code, then continue.
+----
+
+== Other debugging aids
+
+[source,python]
+----
+import traceback
+traceback.print_exc()              # Print the current exception's traceback.
+traceback.print_stack()            # Print the current call stack.
+
+import faulthandler
+faulthandler.enable()              # Dump tracebacks on segfaults and other fatal errors.
+
+print(f"{x=}, {y=}")               # Quick inspection with self-documenting f-strings (3.8).
+----
+
+[source,sh]
+----
+python3 -X faulthandler script.py
+python3 -X dev script.py           # Development mode: extra warnings and checks.
+python3 -W error script.py         # Turn warnings into exceptions.
+python3 -X tracemalloc script.py   # Track where memory was allocated.
+python3 -m trace --trace script.py # Print each line as it runs.
+----

@@ -1,0 +1,145 @@
+= Python: Idioms
+
+Idiomatic ("Pythonic") code uses the language's features the way they're
+intended. `import this` prints "The Zen of Python", a short list of guiding
+principles.
+
+== Swapping variables
+
+[source,python]
+----
+a, b = b, a
+----
+
+== Truth value testing
+
+[source,python]
+----
+if items:              # Not: if len(items) > 0
+if not name:           # Not: if name == ""
+if value is None:      # Not: if value == None
+if flag:               # Not: if flag == True
+----
+
+== Dictionary key initialization
+
+[source,python]
+----
+# Not idiomatic
+if key not in counts:
+    counts[key] = 0
+counts[key] += 1
+
+# Idiomatic
+counts[key] = counts.get(key, 0) + 1
+groups.setdefault(key, []).append(item)
+
+from collections import defaultdict, Counter
+groups = defaultdict(list)
+groups[key].append(item)
+counts = Counter(words)
+----
+
+== Iteration
+
+[source,python]
+----
+for item in items: ...                       # Not: for i in range(len(items))
+for i, item in enumerate(items): ...         # When you need the index.
+for a, b in zip(xs, ys): ...                 # Parallel iteration.
+for key, value in d.items(): ...
+for item in reversed(items): ...
+for item in sorted(items, key=len): ...
+----
+
+== Building strings
+
+[source,python]
+----
+", ".join(names)              # Not: s = ""; for n in names: s += n + ", "
+f"{name} is {age}"            # Not: name + " is " + str(age)
+----
+
+== Comprehensions
+
+[source,python]
+----
+squares = [x * x for x in nums]            # Instead of append() in a loop.
+evens = [x for x in nums if x % 2 == 0]
+lookup = {item.id: item for item in items}
+total = sum(x * x for x in nums)           # Generator expression, no temporary list.
+----
+
+== Context managers for resources
+
+[source,python]
+----
+with open(path) as f:          # Not: f = open(path) ... f.close()
+    data = f.read()
+----
+
+== EAFP: easier to ask forgiveness than permission
+
+[source,python]
+----
+try:
+    value = mapping[key]
+except KeyError:
+    value = default
+----
+
+See link:../errors/exceptions.adoc#_eafp_versus_lbyl[EAFP versus LBYL].
+
+== Duck typing instead of type checks
+
+Use objects through the behavior that you need, rather than checking their type.
+Convert inputs to the type you need instead of rejecting other types.
+
+[source,python]
+----
+def join_all(items):
+    return ", ".join(str(x) for x in items)    # Works for any iterable of anything.
+----
+
+== Testing for +"__main__"+
+
+Guard script code so that importing the module doesn't run it.
+
+[source,python]
+----
+if __name__ == "__main__":
+    main()
+----
+
+== Chained comparisons and membership
+
+[source,python]
+----
+if 0 <= x < 10: ...           # Not: if x >= 0 and x < 10
+if color in ("red", "blue"): ...   # Not: if color == "red" or color == "blue"
+----
+
+== Unpacking
+
+[source,python]
+----
+first, *rest = items
+name, _, domain = email.partition("@")
+for k, (x, y) in points.items(): ...
+----
+
+== Conditional expressions and defaults
+
+[source,python]
+----
+label = "even" if n % 2 == 0 else "odd"
+name = name or "anonymous"        # When any falsy value should be replaced.
+----
+
+== any(), all(), min(), max() with keys
+
+[source,python]
+----
+if any(n < 0 for n in nums): ...
+oldest = max(people, key=lambda p: p.age)
+----

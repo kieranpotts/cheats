@@ -1,0 +1,167 @@
+= Python: Conditionals
+
+== if, elif, and else
+
+[source,python]
+----
+number = 5
+if number > 2:
+    print("Greater than 2")
+elif number < 2:          # Any number of elif clauses.
+    print("Less than 2")
+else:                     # Optional.
+    print("Equal to 2")
+----
+
+The condition can be any expression. It's evaluated for truthiness, so
+`if items:` tests that a collection isn't empty. See
+link:../types/built-in-types.adoc#_truth_values[Truth values].
+
+== Conditional expressions
+
+A conditional expression, aka. the ternary operator, chooses between two values.
+
+[source,python]
+----
+status = "adult" if age >= 18 else "minor"
+n = 5
+"Even" if n % 2 == 0 else "Odd"     # 'Odd'
+abs_x = x if x >= 0 else -x
+
+# They can be chained, but this quickly becomes hard to read.
+size = "S" if n < 10 else "M" if n < 100 else "L"
+----
+
+Only the selected branch is evaluated.
+
+== Testing for None and assigning a default
+
+[source,python]
+----
+if value is None:
+    value = default
+
+value = default if value is None else value
+value = value or default     # Shorter, but also replaces 0, "", [], etc.
+----
+
+== Assignment expressions (3.8)
+
+The walrus operator (`:=`) assigns a value as part of an expression.
+
+[source,python]
+----
+if (n := len(items)) > 10:
+    print(f"Too long ({n} items)")
+
+while (line := f.readline()):
+    process(line)
+
+if match := re.search(r"\d+", text):
+    print(match.group())
+----
+
+== Structural pattern matching (3.10)
+
+`match` compares a value against a series of patterns. It's more powerful than a
+`switch` statement, because patterns can destructure sequences, mappings, and
+objects.
+
+[source,python]
+----
+def http_status(status):
+    match status:
+        case 200:
+            return "OK"
+        case 301 | 302:                 # Or-pattern.
+            return "Redirect"
+        case 404:
+            return "Not found"
+        case int(code) if code >= 500:  # Class pattern with a guard.
+            return "Server error"
+        case _:                         # Wildcard. Matches anything.
+            return "Unknown"
+
+match command.split():
+    case ["go", direction]:             # Sequence pattern. Captures direction.
+        move(direction)
+    case ["drop", *objects]:
+        drop(objects)
+    case []:
+        pass
+
+match event:
+    case {"type": "click", "pos": (x, y)}:   # Mapping pattern.
+        click(x, y)
+    case Point(x=0, y=0):                    # Class pattern, matched by attribute.
+        print("Origin")
+----
+
+A bare name in a pattern is a capture, not a comparison. `case RED:` captures
+any value into a variable called `RED`. To compare against a constant, use a
+dotted name, eg. `case Color.RED:`.
+
+== Alternatives to switch before 3.10
+
+Python had no `switch` statement before `match`. The following alternatives
+still have their uses.
+
+=== if/elif chains
+
+[source,python]
+----
+def switch(value):
+    if value == 1:
+        return "one"
+    elif value == 2:
+        return "two"
+    else:
+        return "many"
+----
+
+=== A dict of values or functions
+
+A dict lookup is concise, and the mapping can be built or extended at runtime.
+
+[source,python]
+----
+def handle_add(): ...
+def handle_remove(): ...
+
+handlers = {
+    "add": handle_add,
+    "remove": handle_remove,
+}
+handlers.get(action, handle_unknown)()
+
+names = {1: "one", 2: "two"}
+names.get(value, "many")
+----
+
+=== Class introspection
+
+Dispatch to a method whose name is built from the value.
+
+[source,python]
+----
+class Switcher:
+    def dispatch(self, value):
+        method = getattr(self, f"case_{value}", self.default)
+        return method()
+
+    def case_1(self):
+        return "one"
+
+    def case_2(self):
+        return "two"
+
+    def default(self):
+        return "many"
+
+Switcher().dispatch(2)     # 'two'
+----
+
+== cmp()
+
+Python 2's `cmp(a, b)` returned a negative number, zero, or a positive number.
+Python 3 removed it. Use `(a > b) - (a < b)`.

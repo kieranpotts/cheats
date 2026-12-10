@@ -1,0 +1,125 @@
+= Python: Design patterns
+
+Many classic design patterns are simpler in Python than in languages like Java,
+because functions are first-class objects and typing is dynamic. Some patterns,
+such as Iterator and Decorator, are built into the language.
+
+== Singleton
+
+A singleton class has only one instance. In Python, the simplest singleton is a
+module. Modules are imported once, and every importer gets the same module
+object.
+
+[source,python]
+----
+# config.py
+settings = {}
+
+# elsewhere
+import config
+config.settings["debug"] = True
+----
+
+To make a class a singleton, override `+__new__()+`.
+
+[source,python]
+----
+class Singleton:
+    _instance = None
+
+    def __new__(cls, *args, **kwargs):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
+Singleton() is Singleton()    # True
+----
+
+`+__init__()+` still runs on every call, so guard any initialization that should
+happen once. Singletons can also be built with a class decorator (see
+link:../functions/decorators.adoc[Decorators]) or a metaclass (see
+link:./metaclasses.adoc[Metaclasses]).
+
+The Borg (or Monostate) pattern shares state instead of identity. Every instance
+is different, but they all use the same `+__dict__+`.
+
+[source,python]
+----
+class Borg:
+    _shared_state = {}
+
+    def __init__(self):
+        self.__dict__ = self._shared_state
+----
+
+== Strategy
+
+The Strategy pattern selects an algorithm at runtime. In Python, a strategy can
+simply be a function.
+
+[source,python]
+----
+def walk(animal):
+    return f"{animal} walks"
+
+def fly(animal):
+    return f"{animal} flies"
+
+class Animal:
+    def __init__(self, name, move_strategy=walk):
+        self.name = name
+        self.move_strategy = move_strategy
+
+    def move(self):
+        return self.move_strategy(self.name)
+
+Animal("Dog").move()             # 'Dog walks'
+Animal("Bird", fly).move()       # 'Bird flies'
+----
+
+For strategies with several methods or state, define an ABC and implement it in
+several classes.
+
+== Proxy
+
+A proxy controls access to another object, eg. to add access checks, caching,
+logging, or lazy loading. It has the same interface as the real object.
+
+[source,python]
+----
+class Database:
+    def query(self, sql):
+        return f"Results for {sql}"
+
+class AccessProxy:
+    def __init__(self, target, user):
+        self._target = target
+        self._user = user
+
+    def query(self, sql):
+        if not self._user.get("is_admin"):
+            raise PermissionError("Admins only")
+        return self._target.query(sql)
+
+db = AccessProxy(Database(), {"is_admin": True})
+db.query("SELECT 1")
+----
+
+To proxy every attribute without writing each method, delegate with
+`+__getattr__()+`. See link:./properties-and-descriptors.adoc[Properties and
+descriptors].
+
+== Other patterns built into Python
+
+[cols="1,2"]
+|===
+| Pattern | Python feature
+
+| Iterator | The iterator protocol and generators.
+| Decorator | Function and class decorators, `functools.wraps`.
+| Factory | Class methods as alternate constructors, or plain functions.
+| Observer | Lists of callbacks. Callables are first-class.
+| Command | Functions, `functools.partial`, or callable objects.
+| Template method | Abstract base classes with concrete methods.
+| Context management (RAII) | `with` statements.
+|===

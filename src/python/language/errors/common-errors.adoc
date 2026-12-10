@@ -1,0 +1,157 @@
+= Python: Common errors
+
+This page lists common built-in exceptions, what usually causes them, and how to
+fix them.
+
+== NameError
+
+[source,python]
+----
+print(foo)           # NameError: name 'foo' is not defined
+----
+
+Common causes are as follows.
+
+* A typo in a variable or function name. Names are case-sensitive.
+* Using a variable before it's assigned, or outside the scope where it was
+  defined.
+* Forgetting to import a module, or importing only a name from it, eg.
+  `from math import sqrt` then calling `math.sqrt()`.
+* Using a Python 2 name in Python 3, eg. `raw_input`, `unicode`, `xrange`,
+  `basestring`, `long`, `reduce`.
+* Forgetting the quotes around a string: `print(hello)` instead of
+  `print("hello")`.
+
+`UnboundLocalError` is a `NameError` subclass. It's raised when a local variable
+is read before it's assigned in the function. See
+link:../basics/variables-and-scope.adoc[Variables and scope].
+
+== TypeError
+
+An operation or function received an object of the wrong type.
+
+[source,python]
+----
+"age: " + 30         # TypeError: can only concatenate str (not "int") to str
+len(5)               # TypeError: object of type 'int' has no len()
+None()               # TypeError: 'NoneType' object is not callable
+[1, 2]["0"]          # TypeError: list indices must be integers or slices, not str
+f(1, 2, 3)           # TypeError: f() takes 2 positional arguments but 3 were given
+{[1]: 2}             # TypeError: unhashable type: 'list'
+1 < "a"              # TypeError: '<' not supported between instances of 'int' and 'str'
+----
+
+* Convert explicitly, eg. `"age: " + str(30)`, or use an f-string.
+* `+'X' object is not callable+` often means that a variable shadows a function,
+  eg. `list = [1, 2]` followed by `list("abc")`, or that you called a
+  non-function, eg. `obj.attribute()`.
+* `+'NoneType' object is not subscriptable+` usually means that a function
+  returned `None`, eg. `result = items.sort()`.
+
+== SyntaxError on code that looks fine
+
+When a `SyntaxError` points at a line that looks correct, the real problem is
+usually on a previous line, most often an unclosed bracket or quote.
+
+[source,python]
+----
+def my_print():
+    x = (1 + 1
+    print(x)        # SyntaxError reported here. The ( on the previous line isn't closed.
+----
+
+Python 3.10 and later report "'(' was never closed" in many cases. Other common
+causes are as follows.
+
+* Using the Python 2 print statement: `print "hello"`. Use `print("hello")`.
+* A missing colon after `if`, `for`, `def`, or `class`.
+* `=` instead of `==` in a condition.
+* Using a keyword as a name, eg. `class = 1`.
+
+== IndentationError and TabError
+
+[source,python]
+----
+def f():
+return 1             # IndentationError: expected an indented block after function definition
+
+if True:
+    x = 1
+      y = 2          # IndentationError: unexpected indent
+----
+
+`TabError` means that a file mixes tabs and spaces inconsistently. Configure
+your editor to insert four spaces for each indentation level.
+
+== AttributeError
+
+The object doesn't have the attribute or method.
+
+[source,python]
+----
+"abc".push("d")      # AttributeError: 'str' object has no attribute 'push'
+None.split()         # AttributeError: 'NoneType' object has no attribute 'split'
+----
+
+Check for typos, for a variable that's unexpectedly `None`, and for a local file
+that shadows a standard library module, eg. a `random.py` in your project hides
+the `random` module.
+
+== IndexError and KeyError
+
+[source,python]
+----
+[1, 2, 3][3]         # IndexError: list index out of range
+{"a": 1}["b"]        # KeyError: 'b'
+----
+
+Use `len()` checks, slicing (which never raises `IndexError`), `dict.get()`,
+`in` tests, or `try`/`except`.
+
+== ValueError
+
+The type is right, but the value is wrong.
+
+[source,python]
+----
+int("abc")           # ValueError: invalid literal for int() with base 10: 'abc'
+[1, 2].index(3)      # ValueError: 3 is not in list
+a, b = [1, 2, 3]     # ValueError: too many values to unpack (expected 2)
+math.sqrt(-1)        # ValueError: math domain error
+----
+
+== ImportError and ModuleNotFoundError
+
+[source,python]
+----
+import requests                  # ModuleNotFoundError: No module named 'requests'
+from math import square          # ImportError: cannot import name 'square' from 'math'
+----
+
+* The package isn't installed in the interpreter that's running. Check with
+  `python -m pip show <package>`, and install with
+  `python -m pip install <package>`, so the same interpreter is used.
+* The module isn't on `sys.path`.
+* Two modules import each other at the top level (a circular import).
+
+== RecursionError
+
+The call stack is deeper than `sys.getrecursionlimit()`, usually because a
+recursive function is missing its base case. See
+link:../functions/recursion.adoc[Recursion].
+
+== ZeroDivisionError, OverflowError
+
+[source,python]
+----
+1 / 0                # ZeroDivisionError: division by zero
+1 % 0                # ZeroDivisionError: integer modulo by zero
+math.exp(1000)       # OverflowError: math range error
+2.0 ** 10000         # OverflowError: (34, 'Numerical result out of range')
+----
+
+== Reading a traceback
+
+A traceback lists the calls that led to the error, with the most recent call
+LAST. Read it from the bottom up. The last line has the exception type and
+message, and the lines above it show where it was raised.

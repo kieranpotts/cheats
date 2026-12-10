@@ -1,0 +1,64 @@
+= Python: Bitwise operators
+
+Bitwise operators work on the binary representation of integers. Python integers
+behave as if they were stored in two's complement with an infinite number of
+sign bits.
+
+[cols="1,2,1"]
+|===
+| Operator | Operation | Example
+
+| `a & b` | AND. 1 where both bits are 1. | `0b1100 & 0b1010 == 0b1000`
+| `+a \| b+` | OR. 1 where either bit is 1. | `+0b1100 \| 0b1010 == 0b1110+`
+| `+a ^ b+` | XOR. 1 where exactly one bit is 1. | `+0b1100 ^ 0b1010 == 0b0110+`
+| `+~a+` | NOT. Inverts every bit. Equal to `-a - 1`. | `+~5 == -6+`
+| `+a << n+` | Left shift. Equal to `+a * 2**n+`. | `+3 << 2 == 12+`
+| `+a >> n+` | Right shift, arithmetic. Equal to `+a // 2**n+`. | `+-16 >> 2 == -4+`
+|===
+
+Each binary operator has an in-place version: `&=`, `|=`, `+^=+`, `+<<=+`,
+`+>>=+`.
+
+[source,python]
+----
+a = 0b0011_1100     # 60
+b = 0b0000_1101     # 13
+a & b               # 12  (0b1100)
+a | b               # 61  (0b111101)
+a ^ b               # 49  (0b110001)
+~a                  # -61
+a << 2              # 240
+a >> 2              # 15
+
+bin(60)             # '0b111100'
+f"{60:08b}"         # '00111100'
+int("111100", 2)    # 60
+(60).bit_count()    # 4. Number of 1 bits (3.10). Or bin(60).count("1").
+----
+
+== Common bit tricks
+
+[source,python]
+----
+flags = 0
+READ, WRITE, EXEC = 1, 2, 4
+
+flags |= READ | WRITE       # Set bits.
+flags & WRITE != 0          # Test a bit. Works because & binds tighter than !=.
+bool(flags & WRITE)         # Clearer.
+flags &= ~WRITE             # Clear a bit.
+flags ^= EXEC               # Toggle a bit.
+
+n & 1                       # 1 if n is odd.
+n & (n - 1) == 0            # True if n is a power of 2 (for n > 0).
+x ^= y; y ^= x; x ^= y      # Swap without a temporary. Use x, y = y, x instead.
+----
+
+For readable bit flags, use `enum.Flag`. See link:../types/enums.adoc[Enums].
+
+== Other types
+
+`&`, `|`, `+^+`, and `-` are set operations on `set` and `frozenset`, and `|`
+merges dicts (3.9). `bool` operands give `bool` results, eg. `True & False` is
+`False`. The corresponding dunder methods are `+__and__+`, `+__or__+`,
+`+__xor__+`, `+__invert__+`, `+__lshift__+`, and `+__rshift__+`.

@@ -1,0 +1,136 @@
+= Python: GUI and terminal interfaces
+
+The standard library includes `tkinter` for desktop GUIs, `curses` for
+full-screen terminal interfaces, and `turtle` for simple graphics. Third-party
+GUI toolkits include PyQt and PySide (Qt), wxPython, Kivy, and Dear PyGui.
+
+== tkinter
+
+`tkinter` is a wrapper around the Tcl/Tk toolkit. On Debian and Ubuntu, install
+it with `sudo apt install python3-tk`. In Python 2, the module was called
+`Tkinter`.
+
+=== A minimal application
+
+[source,python]
+----
+import tkinter as tk
+from tkinter import ttk          # Themed widgets, which look native.
+
+root = tk.Tk()
+root.title("Hello")
+root.geometry("300x120")
+
+name = tk.StringVar()
+ttk.Label(root, text="Name:").pack(pady=4)
+ttk.Entry(root, textvariable=name).pack()
+ttk.Button(root, text="Greet", command=lambda: label.config(text=f"Hi, {name.get()}")).pack()
+label = ttk.Label(root, text="")
+label.pack()
+
+root.mainloop()                  # Run the event loop until the window is closed.
+----
+
+=== Geometry managers
+
+Each container MUST use only one geometry manager for its direct children.
+
+[source,python]
+----
+# pack: stack widgets against the sides of the container.
+tk.Label(root, text="Top").pack(side="top", fill="x")
+tk.Label(root, text="Left").pack(side="left", expand=True, fill="both", padx=5)
+
+# grid: place widgets in rows and columns.
+tk.Label(frame, text="User").grid(row=0, column=0, sticky="w")
+tk.Entry(frame).grid(row=0, column=1, sticky="ew", padx=5)
+frame.columnconfigure(1, weight=1)          # Let column 1 grow.
+
+# place: absolute or relative positions.
+tk.Button(root, text="Center").place(relx=0.5, rely=0.5, anchor="center")
+----
+
+Other common pieces include `tk.Canvas`, `tk.Text`, `ttk.Combobox`, `tk.Menu`,
+`tkinter.messagebox.showinfo()`, `tkinter.filedialog.askopenfilename()`, and
+`root.after(ms, func)` for timers.
+
+== curses
+
+`curses` controls terminal screens: cursor movement, colors, windows, and
+keyboard input. It's available on Unix. On Windows, install the `windows-curses`
+package.
+
+=== The wrapper() helper
+
+`curses.wrapper()` initializes the terminal, calls your function with the main
+window, and restores the terminal afterward, even if an exception is raised.
+
+[source,python]
+----
+import curses
+
+def main(stdscr):
+    curses.curs_set(0)                         # Hide the cursor.
+    curses.init_pair(1, curses.COLOR_GREEN, curses.COLOR_BLACK)
+    stdscr.clear()
+    stdscr.addstr(0, 0, "Hello, curses!", curses.color_pair(1) | curses.A_BOLD)
+    stdscr.addstr(2, 0, "Press q to quit")
+    stdscr.refresh()
+    while True:
+        key = stdscr.getch()                   # Wait for a key press.
+        if key == ord("q"):
+            break
+        if key == curses.KEY_UP:
+            stdscr.addstr(3, 0, "Up pressed  ")
+
+curses.wrapper(main)
+----
+
+=== Manual initialization
+
+[source,python]
+----
+import curses
+
+stdscr = curses.initscr()
+curses.noecho()          # Don't echo key presses.
+curses.cbreak()          # React to keys without waiting for Enter.
+stdscr.keypad(True)      # Return special keys as curses.KEY_* values.
+try:
+    height, width = stdscr.getmaxyx()
+    win = curses.newwin(5, 20, 2, 2)    # Lines, columns, y, x.
+    win.box()
+    win.refresh()
+    stdscr.getch()
+finally:
+    curses.nocbreak()
+    stdscr.keypad(False)
+    curses.echo()
+    curses.endwin()      # Restore the terminal.
+----
+
+== turtle
+
+`turtle` draws graphics by moving a "turtle" around the screen. It's built on
+`tkinter`, and is popular for teaching.
+
+[source,python]
+----
+import turtle
+
+t = turtle.Turtle()
+t.speed(0)                     # Fastest.
+for i in range(180):
+    t.forward(100)
+    t.right(30)
+    t.forward(20)
+    t.left(60)
+    t.forward(50)
+    t.right(30)
+    t.penup()
+    t.setposition(0, 0)
+    t.pendown()
+    t.right(2)
+
+turtle.done()                  # Keep the window open.
+----

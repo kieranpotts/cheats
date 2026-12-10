@@ -1,0 +1,200 @@
+= Python: Lists
+
+A `list` is a mutable, ordered sequence. It can hold objects of any type,
+including mixed types. Lists are implemented as dynamic arrays of references.
+
+== Creating lists
+
+[source,python]
+----
+empty = []
+empty = list()
+nums = [1, 2, 3]
+mixed = [1, "two", 3.0, [4]]
+chars = list("abc")            # ['a', 'b', 'c']
+evens = list(range(0, 10, 2))  # [0, 2, 4, 6, 8]
+squares = [x * x for x in range(5)]  # See Comprehensions.
+zeros = [0] * 5                # [0, 0, 0, 0, 0]
+nones = [None] * 5             # A list of fixed length, to fill in later.
+----
+
+Use `[[] for _ in range(n)]`, not `+[[]] * n+`, to create a list of separate
+lists. See link:../types/copying.adoc[Copying data].
+
+== Accessing items
+
+[source,python]
+----
+lst = [1, 2, 3, 4]
+lst[0]          # 1
+lst[-1]         # 4. Negative indexes count from the end.
+lst[4]          # IndexError: list index out of range
+lst[1:3]        # [2, 3]. See Indexing and slicing.
+
+nested = [[1, 2], [3, 4]]
+nested[1][0]    # 3
+----
+
+== Methods and operators
+
+[cols="2,3"]
+|===
+| Operation | Effect
+
+| `lst.append(x)` | Add `x` to the end.
+| `lst.extend(iterable)` | Add every item of `iterable` to the end. Same as `lst += iterable`.
+| `lst.insert(i, x)` | Insert `x` before index `i`. `insert(0, x)` prepends.
+| `lst.remove(x)` | Remove the first item equal to `x`. `ValueError` if there's none.
+| `lst.pop()` | Remove and return the last item.
+| `lst.pop(i)` | Remove and return the item at index `i`.
+| `lst.clear()` | Remove all items. Same as `del lst[:]`.
+| `lst.index(x[, start[, end]])` | Index of the first item equal to `x`. `ValueError` if there's none.
+| `lst.count(x)` | Number of items equal to `x`.
+| `lst.sort(key=None, reverse=False)` | Sort in place. Returns `None`.
+| `lst.reverse()` | Reverse in place. Returns `None`.
+| `lst.copy()` | A shallow copy. Same as `lst[:]`.
+| `del lst[i]`, `del lst[i:j]` | Remove items by index or slice.
+| `lst1 + lst2` | A new, concatenated list.
+| `+lst * n+` | A new list, repeated `n` times.
+| `x in lst` | Membership test. O(n).
+| `len(lst)`, `min(lst)`, `max(lst)`, `sum(lst)` | Built-in functions.
+|===
+
+[source,python]
+----
+a = [1, 2, 3]
+a.append([4, 5])      # [1, 2, 3, [4, 5]]
+a = [1, 2, 3]
+a.extend([4, 5])      # [1, 2, 3, 4, 5]
+a.extend(range(2))    # [1, 2, 3, 4, 5, 0, 1]
+----
+
+Methods that modify the list in place, such as `sort()`, `reverse()`, and
+`append()`, return `None`. Writing `a = a.sort()` loses the list. Use
+`sorted(a)` or `reversed(a)` for a new sorted list or a reversed iterator.
+
+== Checking for emptiness
+
+[source,python]
+----
+if not lst:          # Pythonic. Empty lists are falsy.
+    print("empty")
+if len(lst) == 0:    # Works, but not idiomatic.
+    ...
+----
+
+== Iterating
+
+[source,python]
+----
+for item in lst:
+    print(item)
+
+for i, item in enumerate(lst):         # With the index.
+    print(i, item)
+
+for i, item in enumerate(lst, start=1):  # Index from 1.
+    ...
+
+for a, b in zip(list1, list2):         # Several lists in parallel.
+    ...
+
+for item in reversed(lst):
+    ...
+----
+
+Don't add or remove items from a list while iterating over it. Iterate over a
+copy (`for x in lst[:]`), or build a new list. See
+link:../idioms/pitfalls.adoc[Common pitfalls].
+
+== any() and all()
+
+[source,python]
+----
+any([0, "", None, 3])            # True. At least one truthy item.
+all([1, "a", [0]])               # True. Every item truthy.
+any([])                          # False
+all([])                          # True. Vacuously true.
+any(x > 10 for x in nums)        # Short-circuits on the first True.
+all(isinstance(x, int) for x in nums)
+----
+
+== Concatenating and merging
+
+[source,python]
+----
+merged = a + b
+merged = [*a, *b, *c]                 # Unpacking (3.5).
+import itertools
+merged = list(itertools.chain(a, b))  # Lazily, for any iterables.
+pairs = list(zip(a, b))               # [(a0, b0), (a1, b1), ...]
+interleaved = [x for pair in zip(a, b) for x in pair]
+----
+
+`zip()` stops at the shortest input. Use `itertools.zip_longest()` to pad the
+shorter inputs, or `zip(a, b, strict=True)` (3.10) to raise an error when the
+lengths differ.
+
+== Removing duplicates
+
+[source,python]
+----
+unique = list(set(lst))              # Loses the order.
+unique = list(dict.fromkeys(lst))    # Keeps the first-seen order (3.7).
+----
+
+Both require hashable items. For unhashable items, use a loop with an `in` test.
+
+== Comparing lists
+
+Lists compare lexicographically: item by item, until two items differ. If one
+list is a prefix of the other, the shorter one is smaller.
+
+[source,python]
+----
+[1, 2, 3] == [1, 2, 3]   # True
+[1, 2, 3] < [1, 3]       # True. 2 < 3.
+[1, 2] < [1, 2, 0]       # True. Prefix.
+[1, 2] == (1, 2)         # False. Different types are never equal.
+----
+
+== Multidimensional lists
+
+Python has no built-in multidimensional array type. Nest lists instead, or use
+NumPy for numerical work.
+
+[source,python]
+----
+matrix = [[1, 2, 3],
+          [4, 5, 6]]
+matrix[1][2]                     # 6
+matrix[0].append(10)             # Rows can have different lengths.
+
+rows, cols = 3, 4
+grid = [[0] * cols for _ in range(rows)]
+
+cube = [[[0] * 2 for _ in range(2)] for _ in range(2)]  # 2x2x2
+cube[1][0][1] = 7
+
+transposed = [list(row) for row in zip(*matrix)]
+flat = [x for row in matrix for x in row]
+
+for row in matrix:
+    for value in row:
+        print(value, end=" ")
+    print()
+----
+
+== Performance
+
+[cols="1,1"]
+|===
+| Operation | Average time complexity
+
+| Index, assign by index, `len()` | O(1)
+| `append()`, `pop()` | O(1) amortized
+| `insert(0, x)`, `pop(0)` | O(n). Use `collections.deque` for a queue.
+| `x in lst`, `index()`, `remove()`, `count()` | O(n)
+| `sort()` | O(n log n)
+| Slice of length k | O(k)
+|===

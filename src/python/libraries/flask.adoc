@@ -1,0 +1,204 @@
+= Python: Flask
+
+Flask is a lightweight WSGI web framework. Install it with `pip install flask`.
+
+== The basics
+
+[source,python]
+----
+# app.py
+from flask import Flask
+
+app = Flask(__name__)
+
+@app.route("/")
+def index():
+    return "Hello, World!"
+
+if __name__ == "__main__":
+    app.run(debug=True)       # Development server only.
+----
+
+[source,sh]
+----
+flask --app app run --debug         # Reloads on code changes, and shows an interactive debugger.
+flask --app app run --host 0.0.0.0 --port 8000
+gunicorn -w 4 app:app               # A production WSGI server.
+----
+
+Never enable debug mode in production. The interactive debugger allows code
+execution.
+
+== Routing URLs
+
+[source,python]
+----
+@app.route("/user/<username>")
+def profile(username):
+    return f"User {username}"
+
+@app.route("/post/<int:post_id>")       # Converters: string (default), int, float, path, uuid.
+def show_post(post_id):
+    return f"Post {post_id}"
+
+from flask import url_for, redirect
+url_for("profile", username="ann")      # '/user/ann'. Build URLs from function names.
+redirect(url_for("index"))
+----
+
+A route that ends with a slash, eg. `/projects/`, redirects `/projects` to it. A
+route without a trailing slash returns 404 for the URL with one.
+
+== HTTP methods
+
+[source,python]
+----
+from flask import request
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        return do_login(request.form["username"])
+    return show_login_form()
+
+@app.get("/items")                      # Shortcuts (Flask 2.0).
+def list_items(): ...
+
+@app.post("/items")
+def create_item(): ...
+----
+
+== The request object
+
+[source,python]
+----
+from flask import request
+
+request.args.get("q", "")           # Query string parameters.
+request.form["name"]                # Form fields. KeyError gives a 400 response.
+request.get_json()                  # The parsed JSON body.
+request.files["upload"]             # Uploaded files. Save with .save(path).
+request.headers.get("User-Agent")
+request.cookies.get("session_id")
+request.method, request.path, request.url, request.remote_addr
+----
+
+== Responses
+
+[source,python]
+----
+from flask import jsonify, make_response, abort
+
+@app.get("/api/status")
+def status():
+    return {"ok": True}                       # A dict becomes a JSON response.
+
+@app.get("/api/items")
+def items():
+    return jsonify([1, 2, 3]), 200, {"X-Total": "3"}   # Body, status, headers.
+
+@app.get("/secret")
+def secret():
+    abort(403)                                # Raise an HTTP error.
+
+@app.errorhandler(404)
+def not_found(e):
+    return {"error": "not found"}, 404
+----
+
+== Files and templates
+
+Flask looks for templates in a `templates/` folder and static files in a
+`static/` folder next to the application module.
+
+----
+app.py
+templates/
+    base.html
+    hello.html
+static/
+    style.css
+----
+
+[source,python]
+----
+from flask import render_template
+
+@app.route("/hello/<name>")
+def hello(name):
+    return render_template("hello.html", name=name, items=["a", "b"])
+----
+
+== Jinja templating
+
+[source,html]
+----
+<!-- templates/base.html -->
+<html>
+  <head>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>{% block content %}{% endblock %}</body>
+</html>
+
+<!-- templates/hello.html -->
+{% extends "base.html" %}
+{% block content %}
+  <h1>Hello, {{ name | title }}!</h1>      {# Values are HTML-escaped automatically. #}
+  {% if items %}
+    <ul>
+    {% for item in items %}
+      <li>{{ loop.index }}: {{ item }}</li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p>No items.</p>
+  {% endif %}
+{% endblock %}
+----
+
+== Server-sent events
+
+Server-sent events (SSE) stream messages from the server to the browser over a
+long-lived HTTP response. In Flask, return a generator with the
+`text/event-stream` MIME type.
+
+[source,python]
+----
+import time
+from flask import Response
+
+@app.route("/stream")
+def stream():
+    def events():
+        for i in range(10):
+            yield f"data: message {i}\n\n"      # Each event ends with a blank line.
+            time.sleep(1)
+    return Response(events(), mimetype="text/event-stream")
+----
+
+[source,javascript]
+----
+const source = new EventSource("/stream");
+source.onmessage = (event) => console.log(event.data);
+----
+
+With asyncio, `aiohttp` and the `aiohttp-sse` package provide the same feature.
+
+[source,python]
+----
+import asyncio
+from aiohttp import web
+from aiohttp_sse import sse_response
+
+async def stream(request):
+    async with sse_response(request) as resp:
+        for i in range(10):
+            await resp.send(f"message {i}")
+            await asyncio.sleep(1)
+    return resp
+
+app = web.Application()
+app.router.add_get("/stream", stream)
+web.run_app(app, port=8080)
+----

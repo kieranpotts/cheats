@@ -1,0 +1,202 @@
+= Python: Syntax basics
+
+== Indentation
+
+Python uses indentation, not braces, to delimit blocks. A colon (`:`) ends the
+line that opens a block, eg. `if`, `for`, `def`, and `class`. Every statement in
+the block MUST be indented by the same amount. PEP 8 recommends four spaces per
+level.
+
+[source,python]
+----
+def my_function():      # This line opens a block.
+    a = 2               # Inside the block.
+    if a > 1:
+        return a        # Nested block.
+    return 0
+print("done")           # Outside the function.
+----
+
+A block can't be empty. Use `pass` as a placeholder (see <<pass,The pass
+statement>>).
+
+=== How indentation is parsed
+
+The tokenizer keeps a stack of indentation levels. It starts with `0`. When a
+line is indented more than the top of the stack, the tokenizer pushes the new
+level and emits an `INDENT` token. When a line is indented less, it pops levels
+and emits a `DEDENT` token for each. A level that doesn't match any level on the
+stack is an error. Blank lines and comment-only lines are ignored.
+
+Tabs are expanded to the next multiple of 8 columns. Python 3 raises `TabError`
+when a file mixes tabs and spaces in a way that makes the meaning depend on the
+tab width. Don't mix them.
+
+=== Indentation errors
+
+[source,python]
+----
+a = 1
+  b = 2       # IndentationError: unexpected indent
+
+if True:
+print("x")    # IndentationError: expected an indented block
+
+def f():
+        x = 1
+    return x  # IndentationError: unindent does not match any outer indentation level
+----
+
+== Line structure
+
+[source,python]
+----
+x = 1; y = 2          # Several statements on one line. Discouraged.
+
+total = (1 + 2 +      # Implicit line joining inside (), [] and {}.
+         3 + 4)
+
+total = 1 + 2 + \
+        3 + 4         # Explicit line joining with a backslash. Discouraged.
+----
+
+Prefer implicit line joining inside parentheses to backslashes. Nothing, not
+even a comment or a space, can follow a backslash continuation.
+
+== Comments
+
+[source,python]
+----
+# A single-line comment.
+x = 1  # An inline comment. PEP 8 says to use at least two spaces before the #.
+
+# Python has no multi-line comment syntax.
+# Use several single-line comments.
+----
+
+An unassigned string literal is ignored at runtime, so a triple-quoted string is
+sometimes used as a block comment. This is only a docstring if it's the first
+statement in a module, class, or function.
+
+== Docstrings
+
+A docstring is a string literal that is the first statement in a module, class,
+or function. It's stored in the object's `+__doc__+` attribute, and `help()`
+displays it.
+
+[source,python]
+----
+def hello(name):
+    """Greet someone.
+
+    Print a greeting for the person given by name.
+    """
+    print("Hello " + name)
+
+print(hello.__doc__)
+help(hello)
+
+import inspect
+inspect.getdoc(hello)   # Like __doc__, but with indentation cleaned up.
+----
+
+PEP 257 describes docstring conventions. Use triple double quotes. The first
+line is a one-line summary, ending with a period. For a multi-line docstring,
+follow the summary with a blank line, then the details.
+
+Tools such as Sphinx extract docstrings to generate documentation. Common
+formats for documenting parameters are as follows.
+
+[source,python]
+----
+def add_reST(a, b):
+    """Add two numbers (Sphinx/reStructuredText style).
+
+    :param a: The first number.
+    :type a: int
+    :param b: The second number.
+    :type b: int
+    :returns: The sum.
+    :rtype: int
+    :raises TypeError: If the arguments aren't numbers.
+    """
+
+def add_google(a, b):
+    """Add two numbers (Google style).
+
+    Args:
+        a (int): The first number.
+        b (int): The second number.
+
+    Returns:
+        int: The sum.
+    """
+
+def add_numpy(a, b):
+    """Add two numbers (NumPy style).
+
+    Parameters
+    ----------
+    a : int
+        The first number.
+    b : int
+        The second number.
+
+    Returns
+    -------
+    int
+        The sum.
+    """
+----
+
+Docstrings are removed when Python runs with `-OO`.
+
+[[pass]]
+== The pass statement
+
+`pass` does nothing. Use it where the syntax requires a statement but there's
+nothing to do.
+
+[source,python]
+----
+class MyError(Exception):
+    pass                # A new exception type that can be caught.
+
+def not_implemented_yet():
+    pass
+
+try:
+    risky()
+except ValueError:
+    pass                # Silently ignore this error. Use with care.
+
+for x in range(10):
+    pass
+----
+
+The `Ellipsis` literal (`+...+`) is also commonly used as a placeholder body,
+especially in type stubs and abstract methods.
+
+== Identifiers and naming
+
+Identifiers are case-sensitive. They contain letters, digits, and underscores,
+and can't start with a digit. Unicode letters are allowed. PEP 8 naming
+conventions are as follows.
+
+[cols="1,1"]
+|===
+| Kind | Convention
+
+| Variables, functions, methods, modules | `lower_snake_case`
+| Classes, exceptions, type variables | `CapWords`
+| Constants | `UPPER_SNAKE_CASE`
+| "Internal" names | `+_leading_underscore+`
+| Names that would clash with a keyword | `+trailing_underscore_+`, eg. `+class_+`
+| Name-mangled class attributes | `+__double_leading+`
+| Special ("dunder") names, reserved for Python | `+__double_both__+`
+| Throwaway variable | `+_+`
+|===
+
+List the reserved keywords with `import keyword; keyword.kwlist`. Soft keywords,
+eg. `match`, `case`, `type`, and `+_+`, are reserved only in certain contexts
+(`keyword.softkwlist`).

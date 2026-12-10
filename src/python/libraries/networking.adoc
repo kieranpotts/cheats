@@ -1,0 +1,205 @@
+= Python: Networking libraries
+
+== SSH with Paramiko
+
+Paramiko implements the SSHv2 protocol, for running remote commands and
+transferring files with SFTP.
+
+[source,python]
+----
+import paramiko
+
+client = paramiko.SSHClient()
+client.load_system_host_keys()
+client.set_missing_host_key_policy(paramiko.RejectPolicy())   # Refuse unknown hosts.
+client.connect("server.example.com", username="deploy", key_filename="/home/me/.ssh/id_ed25519")
+
+stdin, stdout, stderr = client.exec_command("uname -a")
+print(stdout.read().decode())
+exit_status = stdout.channel.recv_exit_status()
+
+sftp = client.open_sftp()
+sftp.put("local.txt", "/tmp/remote.txt")
+sftp.get("/var/log/app.log", "app.log")
+sftp.close()
+client.close()
+----
+
+`AutoAddPolicy()` accepts any host key, which allows man-in-the-middle attacks.
+Use it only on trusted networks. Fabric builds a higher-level task runner on top
+of Paramiko.
+
+== WebSockets
+
+=== Echo server with aiohttp
+
+[source,python]
+----
+from aiohttp import web, WSMsgType
+
+async def websocket_handler(request):
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    async for msg in ws:
+        if msg.type == WSMsgType.TEXT:
+            if msg.data == "close":
+                await ws.close()
+            else:
+                await ws.send_str(f"echo: {msg.data}")
+        elif msg.type == WSMsgType.ERROR:
+            print("Connection closed with", ws.exception())
+    return ws
+
+app = web.Application()
+app.router.add_get("/ws", websocket_handler)
+web.run_app(app, port=8080)
+----
+
+A wrapper class can hide the session and connection handling.
+
+[source,python]
+----
+import aiohttp
+
+class EchoClient:
+    def __init__(self, url):
+        self.url = url
+
+    async def __aenter__(self):
+        self.session = aiohttp.ClientSession()
+        self.ws = await self.session.ws_connect(self.url)
+        return self
+
+    async def __aexit__(self, *exc):
+        await self.ws.close()
+        await self.session.close()
+
+    async def ask(self, text):
+        await self.ws.send_str(text)
+        return (await self.ws.receive()).data
+
+# async with EchoClient("ws://localhost:8080/ws") as c:
+#     print(await c.ask("hello"))
+----
+
+=== Autobahn
+
+Autobahn implements WebSocket and WAMP for asyncio and Twisted. A protocol class
+handles events, and a factory creates protocol instances for each connection.
+
+[source,python]
+----
+import asyncio
+from autobahn.asyncio.websocket import WebSocketServerProtocol, WebSocketServerFactory
+
+class EchoProtocol(WebSocketServerProtocol):
+    def onConnect(self, request):
+        print("Client connecting:", request.peer)
+
+    def onMessage(self, payload, isBinary):
+        self.sendMessage(payload, isBinary)     # Echo.
+
+factory = WebSocketServerFactory("ws://127.0.0.1:9000")
+factory.protocol = EchoProtocol
+
+loop = asyncio.new_event_loop()
+server = loop.run_until_complete(loop.create_server(factory, "127.0.0.1", 9000))
+loop.run_forever()
+----
+
+The `websockets` package is another popular asyncio WebSocket library, with a
+simpler API.
+
+== RabbitMQ with AMQPStorm
+
+AMQPStorm is a thread-safe AMQP 0.9.1 client. Pika is the most widely used
+alternative.
+
+[source,python]
+----
+from amqpstorm import Connection, Message
+
+# Publishing
+with Connection("localhost", "guest", "guest") as connection:
+    with connection.channel() as channel:
+        channel.queue.declare("tasks", durable=True)
+        message = Message.create(channel, "Hello RabbitMQ!", properties={"content_type": "text/plain"})
+        message.publish("tasks")
+
+# Consuming
+def on_message(message):
+    print("Received:", message.body)
+    message.ack()
+
+with Connection("localhost", "guest", "guest") as connection:
+    with connection.channel() as channel:
+        channel.basic.qos(prefetch_count=10)
+        channel.basic.consume(on_message, "tasks", no_ack=False)
+        channel.start_consuming()
+----
+
+=== Delayed queues
+
+RabbitMQ has no native delay. A common technique uses a "delay" queue with a
+message TTL, whose expired messages are dead-lettered to the real queue.
+
+[source,python]
+----
+channel.queue.declare("tasks")
+channel.queue.declare("tasks.delay", arguments={
+    "x-message-ttl": 5000,                    # Milliseconds.
+    "x-dead-letter-exchange": "",             # The default exchange...
+    "x-dead-letter-routing-key": "tasks",     # ...routes expired messages to "tasks".
+})
+Message.create(channel, "run later").publish("tasks.delay")
+----
+
+The `rabbitmq_delayed_message_exchange` plugin provides per-message delays.
+
+== Serial ports with pySerial
+
+[source,python]
+----
+import serial
+from serial.tools import list_ports
+
+for port in list_ports.comports():           # Available serial ports.
+    print(port.device, port.description)
+
+with serial.Serial("/dev/ttyUSB0", baudrate=9600, timeout=1) as ser:   # "COM3" on Windows.
+    ser.write(b"AT\r\n")
+    line = ser.readline()                     # Up to b"\n", or until the timeout.
+    data = ser.read(10)                       # Up to 10 bytes.
+    ser.in_waiting                            # Bytes waiting in the input buffer.
+----
+
+[source,sh]
+----
+python3 -m serial.tools.list_ports
+python3 -m serial.tools.miniterm /dev/ttyUSB0 9600
+----
+
+On Linux, add your user to the `dialout` group to access serial ports without
+`sudo`.
+
+== Raspberry Pi and IoT
+
+On a Raspberry Pi, `gpiozero` and `RPi.GPIO` control GPIO pins. 1-Wire
+temperature sensors, such as the DS18B20, appear as files under
+`/sys/bus/w1/devices/` once the `w1-gpio` overlay is enabled.
+
+[source,python]
+----
+from pathlib import Path
+
+def read_temperature():
+    device = next(Path("/sys/bus/w1/devices").glob("28-*"))
+    lines = (device / "w1_slave").read_text().splitlines()
+    if not lines[0].endswith("YES"):          # CRC check failed. Try again.
+        return None
+    return int(lines[1].split("t=")[1]) / 1000.0   # Degrees Celsius.
+
+from gpiozero import LED
+led = LED(17)
+led.blink()
+----

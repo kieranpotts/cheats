@@ -1,0 +1,112 @@
+= Python: SQLite
+
+The `sqlite3` module is an interface to SQLite, an embedded SQL database stored
+in a single file. It needs no separate server process. It implements the DB-API
+2.0 interface (PEP 249), which drivers for other databases also follow.
+
+== Connecting and querying
+
+[source,python]
+----
+import sqlite3
+
+conn = sqlite3.connect("app.db")         # Creates the file if needed.
+conn = sqlite3.connect(":memory:")       # A temporary in-memory database.
+
+cur = conn.cursor()
+cur.execute("""
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        age INTEGER
+    )
+""")
+cur.execute("INSERT INTO users (name, age) VALUES (?, ?)", ("Ann", 30))
+cur.lastrowid                            # The new row's id.
+cur.executemany("INSERT INTO users (name, age) VALUES (?, ?)",
+                [("Bob", 25), ("Cy", 35)])
+conn.commit()                            # Changes aren't saved until you commit.
+
+cur.execute("SELECT id, name, age FROM users WHERE age > ?", (26,))
+cur.fetchone()                           # (1, 'Ann', 30), or None.
+cur.fetchmany(10)
+cur.fetchall()                           # A list of tuples.
+
+for row in conn.execute("SELECT name FROM users ORDER BY name"):   # Shortcut without a cursor.
+    print(row[0])
+
+conn.close()
+----
+
+== Parameters and SQL injection
+
+Always pass values as parameters. Never format them into the SQL string.
+
+[source,python]
+----
+cur.execute("SELECT * FROM users WHERE name = ?", (name,))     # qmark style. Note the tuple.
+cur.execute("SELECT * FROM users WHERE name = :name", {"name": name})   # Named style.
+
+cur.execute(f"SELECT * FROM users WHERE name = '{name}'")      # NEVER do this.
+----
+
+Parameters can only replace values, not table or column names.
+
+== Transactions with a context manager
+
+Using the connection as a context manager commits the transaction if the block
+succeeds, and rolls back if it raises. It doesn't close the connection.
+
+[source,python]
+----
+import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect("app.db")) as conn:
+    with conn:
+        conn.execute("UPDATE users SET age = age + 1 WHERE id = ?", (1,))
+----
+
+== Accessing columns by name
+
+[source,python]
+----
+conn.row_factory = sqlite3.Row
+row = conn.execute("SELECT id, name FROM users").fetchone()
+row["name"], row[0], row.keys()
+dict(row)
+----
+
+== Error handling
+
+[source,python]
+----
+try:
+    with conn:
+        conn.execute("INSERT INTO users (id, name) VALUES (?, ?)", (1, "Dup"))
+except sqlite3.IntegrityError as e:       # eg. UNIQUE constraint failed.
+    print("Integrity error:", e)
+except sqlite3.OperationalError as e:     # eg. no such table, database is locked.
+    print("Operational error:", e)
+except sqlite3.Error as e:                # Base class of sqlite3 exceptions.
+    print("Database error:", e)
+----
+
+== Other features
+
+[source,python]
+----
+conn.executescript("CREATE TABLE a(x); CREATE TABLE b(y);")   # Several statements.
+conn.create_function("reverse", 1, lambda s: s[::-1])          # A user-defined SQL function.
+conn.execute("PRAGMA foreign_keys = ON")
+conn.backup(sqlite3.connect("backup.db"))
+sqlite3.sqlite_version                                          # Version of the SQLite library.
+----
+
+[source,sh]
+----
+python3 -m sqlite3 app.db       # Interactive SQL shell (3.12).
+----
+
+For other databases, see link:../../libraries/databases.adoc[Database
+libraries].
