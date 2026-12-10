@@ -32,6 +32,24 @@ It is RECOMMENDED to always run `terraform init` before running any additional
 Use `terraform init -upgrade` to update the lock file and install the latest
 versions of your cloud providers.
 
+`terraform init` MUST be run before `terraform plan`, `apply`, `destroy`, or
+`import` will work. It installs:
+
+* The provider plugins.
+* Any modules referenced by the configuration.
+* The back-end, if one is configured.
+
+Other useful `terraform init` options:
+
+* `-input=false` — Fail instead of prompting for input, eg. for back-end
+  settings. Use this in CI/CD pipelines.
+* `-plugin-dir=PATH` — Install provider plugins from a local directory instead
+  of the registry. Useful on machines without internet access.
+* `-backend=false` — Skip the back-end configuration.
+
+See link:./remote-state.adoc[Remote state and back-ends] for the options that
+change back-end configuration during initialization.
+
 == Validating
 
 The `terraform validate` command checks the syntax and validity of your
@@ -50,11 +68,38 @@ infrastructure-as-code. This is called an *execution plan*.
 
 Pass an `-out` option to output the execution plan to a file.
 
+----
+$ terraform plan -out plan.out
+----
+
 The changes will not be applied until you run `terraform apply`.
+
+The `-target` option also works with `terraform plan`, to preview the changes
+for one resource or module only:
+
+----
+$ terraform plan -target=module.s3
+----
 
 == Applying
 
 Run `terraform apply` to apply the execution plan to your infrastructure.
+
+To apply a plan that you saved earlier with `terraform plan -out`, pass the
+plan file to `terraform apply`. Terraform applies exactly the changes in the
+saved plan, without asking for confirmation:
+
+----
+$ terraform apply plan.out
+----
+
+Saving the plan is the usual approach in CI/CD pipelines, where the plan is
+reviewed in one step and applied in another. When you run `terraform apply`
+without a plan file, Terraform creates a new plan and asks you to confirm it.
+Because the plan is created and applied in the same command, Terraform can
+guarantee that the plan will not change before it is applied, without writing
+it to disk. This reduces the risk that sensitive data in the plan file is left
+behind, or is committed to source control by mistake.
 
 [IMPORTANT]
 ======
@@ -91,6 +136,12 @@ applying all changes at once.
 $ terraform apply -target=aws_instance.node2
 ----
 
+To target a module, use its address, which is prefixed with `module.`:
+
+----
+$ terraform apply -target=module.s3
+----
+
 == Destroying
 
 Running `terraform destroy` will destroy all of the infrastructure that is
@@ -100,6 +151,20 @@ Do this whenever you have finished using resources, so you don't get charged for
 them.
 
 Obviously, this is a destructive operation, so be careful when running it!
+
+To preview what `terraform destroy` will delete, create a destroy plan first:
+
+----
+$ terraform plan -destroy
+----
+
+Like `terraform apply`, `terraform destroy` accepts the `-auto-approve` option
+to skip the confirmation prompt, and the `-target` option to destroy only one
+resource or module:
+
+----
+$ terraform destroy -target=aws_s3_bucket.my_bucket
+----
 
 == Taint
 
@@ -130,6 +195,19 @@ Resource instance aws_instance.node2 has been marked as tainted.
 
 Run `terraform plan` to verify that the resource will be destroyed and
 recreated, before implementing the change with `terraform apply`.
+
+To remove the taint, before the next `apply`, run `terraform untaint`:
+
+----
+$ terraform untaint aws_instance.node2
+----
+
+[NOTE]
+======
+`terraform taint` is deprecated since Terraform v0.15.2. HashiCorp recommends
+`terraform apply -replace` instead (see below), which lets you preview the
+replacement in a plan before it changes the state.
+======
 
 == Replace
 
@@ -163,9 +241,36 @@ the infrastructure, you can use the `terraform refresh` command.
 * `terraform output` displays the outputs defined in your Terraform
   configuration, from the last `apply` run.
 * `terraform show` displays the current configuration (with default values).
+* `terraform version` displays the installed version of Terraform.
+* `terraform providers` displays the providers required by the configuration
+  and its modules (see link:./providers.adoc[Providers]).
+* `terraform graph` outputs the dependency graph of the configuration (see
+  link:./dependencies.adoc[Dependencies]).
 
 Terraform has a lot of
 https://developer.hashicorp.com/terraform/language/functions[built-in functions]
 for manipulating data. To experiment with them, you can use the
 `terraform console` command, which opens an interactive console where you can
 evaluate expressions and see their results.
+
+`terraform console` also reads the configured state, even if the state is
+stored in a remote back-end. So you can use it to test expressions that
+reference your resources before you use them in your configuration. You can
+pipe an expression to it, instead of opening the interactive console:
+
+----
+$ echo "aws_iam_user.notif.arn" | terraform console
+"arn:aws:iam::123456789:user/notif"
+----
+
+To log in to HCP Terraform (formerly Terraform Cloud), and to log out again,
+run:
+
+----
+$ terraform login
+$ terraform logout
+----
+
+`terraform login` opens a browser to create an API token, and saves the token
+locally in `~/.terraform.d/credentials.tfrc.json`. `terraform logout` removes
+it.

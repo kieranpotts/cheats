@@ -550,6 +550,22 @@ Public Terraform modules are available from GitHub and elsewhere. For example,
 https://github.com/terraform-aws-modules[Terraform AWS Modules] is a popular
 repository of reusable Terraform modules for AWS.
 
+== Downloading modules
+
+`terraform init` downloads the modules that the configuration references into
+the `.terraform/modules/` directory. Terraform then uses these local copies –
+in effect, the modules are vendored. If a module changes at its source, eg. a
+new commit is pushed to the branch it references, Terraform does not pick up
+the change automatically.
+
+To download modules without running a full `terraform init`, run
+`terraform get`. Add the `-update` option to fetch the latest version of
+modules that have already been downloaded:
+
+----
+$ terraform get -update
+----
+
 == Advanced example: creating servers in multiple accounts/regions
 
 The following example demonstrates how to use modules to create servers in

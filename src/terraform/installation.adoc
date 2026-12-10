@@ -1,0 +1,55 @@
+= Terraform: Installation
+
+== Manual installation
+
+Terraform is distributed as a single binary. Download the zip archive for your
+platform from https://releases.hashicorp.com/terraform/[HashiCorp's release
+site], and extract the binary to a directory in your `PATH`:
+
+----
+$ curl -O https://releases.hashicorp.com/terraform/<version>/terraform_<version>_linux_amd64.zip
+$ sudo unzip terraform_<version>_linux_amd64.zip -d /usr/local/bin/
+$ rm terraform_<version>_linux_amd64.zip
+----
+
+Then check that the installation succeeded:
+
+----
+$ terraform version
+Terraform v1.9.8
+----
+
+`terraform --version` and `terraform -v` are aliases of `terraform version`.
+
+== Version managers
+
+If you work on several Terraform projects that require different versions of
+Terraform, use a version manager, such as
+https://github.com/tfutils/tfenv[tfenv], to install and switch between versions.
+
+To install tfenv, clone its repository and add its `bin/` directory to your
+`PATH`:
+
+----
+$ git clone https://github.com/tfutils/tfenv.git ~/.tfenv
+$ echo 'export PATH="$HOME/.tfenv/bin:$PATH"' >> ~/.bashrc
+----
+
+Then install and select the version of Terraform you need:
+
+----
+$ tfenv install 1.9.8
+$ tfenv use 1.9.8
+----
+
+== Tab completion
+
+Terraform can install tab completion of its commands and options for Bash and
+Zsh. The command adds the necessary configuration to your shell's profile file,
+eg. `~/.bashrc`:
+
+----
+$ terraform -install-autocomplete
+----
+
+Run `terraform -uninstall-autocomplete` to remove it.

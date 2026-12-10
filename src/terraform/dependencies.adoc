@@ -99,3 +99,13 @@ resource "aws_instance" "my_server_db" {
 ----
 
 Destruction of resources will happen in the reverse order.
+
+== Visualizing dependencies
+
+`terraform graph` outputs the dependency graph of the configuration in the DOT
+format. Use the `dot` command from https://graphviz.org/[Graphviz] to render it
+as an image:
+
+----
+$ terraform graph | dot -Tpng > graph.png
+----

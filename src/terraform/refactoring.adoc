@@ -21,7 +21,10 @@ The following CLI commands support the refactoring process:
 * `terraform state rm` - removes a resource from the state file so it is no
   longer managed by Terraform (opposite of `terraform import`)
 * `terraform state mv` - moves a resource from one state file to another
-* `terraform state push` - pushes a loc (use with caution!)
+* `terraform state push` - pushes a local state file to the remote back-end,
+  overwriting the remote state (use with caution!)
+* `terraform state replace-provider` - changes the provider that manages the
+  resources in the state file (see link:./providers.adoc[Providers])
 
 The `rm`, `mv` and `push` commands are potentially destructive – these commands
 mutates the state file. The `show`, `list` and `pull` commands are read-only and
@@ -47,6 +50,13 @@ $ terraform state mv aws_eip.prod-ipp1 aws_eip.prod-ip-p1
 
 If you run `terraform plan|apply` now, you will see there are no changes to be
 made.
+
+`terraform state mv` also works when you move a resource's configuration into a
+module. The destination address is the resource's full address in the module:
+
+----
+$ terraform state mv aws_iam_role.role1 module.my_module.aws_iam_role.role1
+----
 
 Another use case for the `terraform state` commands is to help you move
 resources into different state files. For example, imagine you had all your

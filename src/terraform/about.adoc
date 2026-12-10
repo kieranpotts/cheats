@@ -3,7 +3,7 @@
 Terraform is an infrastructure-as-code (IaC) tool created by San Francisco-based
 HashiCorp. It allows users to define and provision infrastructure using a
 declarative configuration language known as HashiCorp Configuration Language
-(HCL).
+(HCL). HashiCorp first released Terraform in 2014. It is written in Go.
 
 Terraform is designed to manage both low-level cloud computing resources such as
 compute instances, storage, networking, and DNS. It can also be used to manage

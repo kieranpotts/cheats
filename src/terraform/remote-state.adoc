@@ -288,3 +288,84 @@ However, users can still override this by running `terraform apply -lock=false`,
 which will skip the lock file check. So, ultimately, the only protection against
 concurrent state changes is good access control to the remote state storage
 system, such as S3 bucket policies.
+
+By default, a command fails at once if another process holds the lock (the lock
+timeout is zero seconds). Use the `-lock-timeout` option to make the command
+retry for a while instead. The option is accepted by `init`, `plan`, `apply`,
+`destroy`, and other commands that read or write the state:
+
+----
+$ terraform apply -lock-timeout=120s
+----
+
+== Changing back-ends
+
+When you add, change, or remove the `backend` block, you MUST run
+`terraform init` again. Terraform detects the change and asks whether to copy
+the existing state to the new back-end.
+
+To copy the state to the new back-end, use the `-migrate-state` option. Add
+`-force-copy` to answer "yes" to the confirmation prompts, eg. in CI/CD
+pipelines:
+
+----
+$ terraform init -migrate-state -force-copy
+----
+
+To use the new back-end configuration without copying the existing state to
+it, use the `-reconfigure` option:
+
+----
+$ terraform init -reconfigure
+----
+
+== Partial back-end configuration
+
+You can leave some or all of the back-end settings out of the `backend` block,
+and pass them to `terraform init` instead. This lets you use one configuration
+with different back-ends, eg. one for each environment, and keep credentials out
+of your Terraform files.
+
+Pass the settings in a file:
+
+.s3.dev.tfbackend
+[source,hcl]
+----
+bucket = "terraform-remote-state-dev"
+key    = "network/terraform.tfstate"
+region = "us-west-2"
+----
+
+----
+$ terraform init -backend-config=s3.dev.tfbackend -reconfigure
+----
+
+Or pass them one at a time:
+
+----
+$ terraform init -backend-config="bucket=terraform-remote-state-dev"
+----
+
+== Pulling and pushing state
+
+To download the remote state and save it to a local file, eg. to back it up or
+inspect it, run:
+
+----
+$ terraform state pull > terraform.tfstate
+----
+
+`terraform state push` does the opposite: it overwrites the remote state with a
+local state file. It is mainly useful for recovering from a broken state. To
+move state from a local back-end to a remote back-end,
+`terraform init -migrate-state` is the safer option.
+
+----
+$ terraform state push terraform.tfstate
+----
+
+[WARNING]
+======
+`terraform state push` replaces the remote state. Back up the remote state with
+`terraform state pull` before you push.
+======

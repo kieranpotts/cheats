@@ -133,7 +133,46 @@ instances_ids = [
 ----
 
 If you want to see the outputs from the last `apply` operation, run
-`terraform output`.
+`terraform output`. To print one output only, pass its name:
+
+----
+$ terraform output web_private_ip
+"172.31.8.193"
+----
+
+== Using outputs in scripts
+
+Pass the `-json` option to print the outputs in JSON format. Each output
+includes its value, its type, and whether it is sensitive:
+
+----
+$ terraform output -json
+{
+  "elastic_endpoint": {
+    "sensitive": false,
+    "type": "string",
+    "value": "vpc-example-12fgfd4d5f4ds5fngetwe4.eu-central-1.es.amazonaws.com"
+  }
+}
+----
+
+Combine this with https://jqlang.org/[jq], a command-line JSON processor, to
+extract values for use in shell scripts:
+
+----
+$ terraform output -json | jq -r '.elastic_endpoint.value'
+vpc-example-12fgfd4d5f4ds5fngetwe4.eu-central-1.es.amazonaws.com
+----
+
+To install jq:
+
+----
+$ sudo apt-get install jq   # Debian, Ubuntu
+$ sudo yum install jq       # RHEL, CentOS
+$ brew install jq           # macOS
+----
+
+== Outputs in the state file
 
 It is important to create outputs from all Terraform executions. Outputs will be
 saved to the infrastructure state file (`terraform.tfstate`), and this data can

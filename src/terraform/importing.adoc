@@ -96,3 +96,44 @@ resource "aws_security_group" "web_sg" {
 You can then run `terraform apply` to apply the changes to the state file. You
 can then delete the `import` block from the `.tf` file, and reorganize your
 Terraform configuration as needed.
+
+== Third-party export tools
+
+Some tools can export existing cloud resources as Terraform configuration in
+bulk.
+
+=== Google Cloud
+
+The `gcloud` CLI can export Google Cloud resources in Terraform format:
+
+----
+$ gcloud beta resource-config bulk-export --resource-format=terraform
+----
+
+To list the resource types that it supports, run:
+
+----
+$ gcloud beta resource-config list-resources
+----
+
+=== Terraforming (AWS)
+
+https://github.com/dtan4/terraforming[Terraforming] is a Ruby tool that exports
+existing AWS resources, such as S3 buckets, SNS topics, and VPCs, as Terraform
+configuration. It does not support all resource types, eg. API Gateway.
+
+[NOTE]
+======
+Terraforming is no longer maintained, and does not support recent versions of
+Terraform. Prefer `import` blocks with `terraform plan -generate-config-out`.
+======
+
+----
+$ gem install terraforming
+$ terraforming --help
+$ terraforming s3 --profile my-profile > aws_s3.tf
+----
+
+Like Terraform, it reads AWS credentials from the `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, and `AWS_DEFAULT_REGION` environment variables, or from
+a named profile in `~/.aws/credentials` (via the `--profile` option).

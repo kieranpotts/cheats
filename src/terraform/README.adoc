@@ -3,6 +3,7 @@
 * link:./about.adoc[About Terraform]
 * link:./comparisons.adoc[Comparisons with other tools]
 * link:./benefits.adoc[Benefits of Terraform]
+* link:./installation.adoc[Installation]
 * link:./files.adoc[Files]
 * link:./hcl.adoc[HashiCorp Configuration Language (HCL)]
 * link:./cli.adoc[CLI and workflow]

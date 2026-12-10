@@ -25,3 +25,35 @@ examples for individual cloud providers for more information.
 To configure providers, follow the relevant documentation in the Terraform
 registry. The documentation for the AWS provider is here:
 https://registry.terraform.io/providers/hashicorp/aws/latest/docs
+
+== Listing providers
+
+A configuration can use many providers, both directly and through its modules.
+Run `terraform providers` to print a tree of the providers required by the
+configuration and each of its modules:
+
+----
+$ terraform providers
+
+Providers required by configuration:
+.
+├── provider[registry.terraform.io/hashicorp/aws] ~> 5.0
+├── module.my_module
+│   ├── provider[registry.terraform.io/hashicorp/aws]
+│   └── provider[registry.terraform.io/hashicorp/null]
+└── module.elastic
+    └── provider[registry.terraform.io/hashicorp/aws]
+----
+
+== Replacing a provider in the state
+
+The state records which provider manages each resource. If you switch to a
+different source for a provider, eg. a fork of a provider, or a provider that
+has moved to a new namespace in the registry, update the state with
+`terraform state replace-provider`:
+
+----
+$ terraform state replace-provider hashicorp/aws registry.example.com/acme/aws
+----
+
+Terraform shows the resources that will be updated, and asks you to confirm.
