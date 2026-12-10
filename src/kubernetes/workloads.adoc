@@ -1,0 +1,356 @@
+= Kubernetes workloads
+
+== Pods
+
+A pod is the smallest deployable unit in Kubernetes. It represents a single
+instance of a running process in a cluster. A pod contains one or more
+containers that share the same network namespace, so they can communicate with
+each other via `localhost`.
+
+=== Running pods
+
+`kubectl run` creates a single, unmanaged pod. It is for ad hoc pods, eg. for
+debugging. Use a <<deployments,deployment>> for anything long-lived.
+
+[source,bash]
+----
+# Create a pod from an image.
+kubectl run <pod> --image=<image>
+
+# Create a pod in a specific namespace.
+kubectl run <pod> --image=<image> -n <namespace>
+
+# Create a pod and expose it via a ClusterIP service on the same port.
+kubectl run <pod> --image=<image> --port=<port> --expose
+
+# Create a pod that runs a specific command.
+kubectl run busybox --image=busybox -- sleep 100000
+
+# Create a pod and attach an interactive shell to it.
+kubectl run -i --tty <pod> --image=<image> -- sh
+
+# Run a temporary pod that is deleted when its command exits, eg. to test
+# network connectivity from inside the cluster.
+kubectl run <pod> --image=curlimages/curl --rm -it --restart=Never \
+  -- curl <destination>
+----
+
+=== Inspecting pods
+
+[source,bash]
+----
+kubectl get pod <pod>
+kubectl get pod <pod> -o yaml
+kubectl get pod <pod> -o wide
+kubectl get pod <pod> --watch
+kubectl describe pod <pod>
+
+# Show CPU and memory usage of a pod, and of each of its containers.
+kubectl top pod <pod>
+kubectl top pod <pod> --containers
+----
+
+=== Executing commands in pods
+
+Everything after `--` is the command to run in the container.
+
+[source,bash]
+----
+# Run a command in a pod.
+kubectl exec <pod> -- <command>
+
+# Run a command with STDIN attached and a TTY allocated, eg. to open a shell.
+kubectl exec -it <pod> -- /bin/bash
+
+# Run a command in a specific container of a multi-container pod.
+kubectl exec -it <pod> -c <container> -- <command>
+----
+
+=== Pod logs
+
+[source,bash]
+----
+kubectl logs <pod>
+
+# Follow the logs, like tail -f.
+kubectl logs -f <pod>
+
+# Logs of a specific container in a multi-container pod.
+kubectl logs <pod> -c <container>
+
+# Logs of all pods with a label.
+kubectl logs -l <key>=<value>
+
+# Logs of a specific container in all pods with a label.
+kubectl logs -l <key>=<value> -c <container>
+
+# Follow the logs of all containers in all pods with a label.
+kubectl logs -f -l <key>=<value> --all-containers
+
+# Logs of a pod managed by a deployment.
+kubectl logs -f deployment/<deployment>
+----
+
+=== Deleting pods
+
+A pod is given a grace period, 30 seconds by default, to shut down cleanly.
+
+[source,bash]
+----
+kubectl delete pod <pod>
+
+# Force deletion, without waiting for the pod to shut down.
+kubectl delete pod <pod> --grace-period=0 --force
+----
+
+A pod that is managed by a controller, such as a ReplicaSet, is replaced as soon
+as it is deleted. Delete or scale down the controller instead.
+
+[#multi-container-pods]
+=== Multi-container pods
+
+Containers in the same pod share a network namespace and can share volumes. This
+allows closely coupled containers to collaborate. There are three common
+patterns.
+
+* *Sidecar.* The sidecar container runs alongside the main application
+  container, providing additional functionality, such as log shipping, without
+  altering the core application.
+
+* *Ambassador.* The ambassador container acts as an intermediary, handling
+  communication and network-related tasks, such as proxying to an external
+  service, on behalf of the main application.
+
+* *Adapter.* The adapter container transforms or adapts data before it reaches
+  the main application, or before it leaves it, providing a standard interface,
+  eg. reformatting metrics for a monitoring system.
+
+Structurally, all three patterns are the same: an extra entry in the pod's
+`containers` list.
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: multi-container-pod
+spec:
+  containers:
+  - name: main-container
+    image: main-image:latest
+    ports:
+    - containerPort: 80
+  - name: ambassador-container
+    image: ambassador-image:latest
+    ports:
+    - containerPort: 8080
+----
+
+[NOTE]
+====
+Kubernetes has native support for sidecars, enabled by default since 1.29 and
+stable since 1.33. Declare the sidecar as an init container with
+`restartPolicy: Always`. It then starts before, and stops
+after, the main containers, and does not block a Job from completing.
+====
+
+[#deployments]
+== Deployments and ReplicaSets
+
+A deployment is a higher-level abstraction that declares the desired state of an
+application: which image to run, how many replicas, and so on. A ReplicaSet is a
+controller that ensures a specified number of identical pod replicas are running
+at all times. Deployments manage ReplicaSets for you, so you rarely need to
+create ReplicaSets directly.
+
+The lifecycle of a deployment is as follows.
+
+. *Creation.* A deployment is created with the desired number of replicas and a
+  pod template.
+
+. *ReplicaSet generation.* The deployment creates an associated ReplicaSet.
+
+. *Pod creation.* The ReplicaSet creates individual pods based on the pod
+  template, and replaces any that fail.
+
+. *Scaling.* The desired number of replicas is changed. The ReplicaSet adds or
+  removes pods to match.
+
+. *Rolling update.* When the pod template changes, eg. a new image, the
+  deployment creates a new ReplicaSet with the updated configuration, and
+  gradually scales it up while scaling the old ReplicaSet down.
+
+. *Termination.* The old ReplicaSet is scaled to zero, and the update is
+  complete. The old ReplicaSet is kept, so the deployment can be rolled back.
+
+=== Creating deployments
+
+[source,bash]
+----
+kubectl create deployment <deployment> --image=<image>
+
+# With a set number of replicas, and a container port.
+kubectl create deployment <deployment> --image=<image> \
+  --replicas=<replicas> --port=<port>
+
+# Then expose the deployment as a service.
+kubectl expose deployment <deployment> --port=<port>
+
+# From a manifest.
+kubectl apply -f deployment.yaml
+----
+
+=== Inspecting deployments
+
+[source,bash]
+----
+kubectl get deployment <deployment>
+kubectl get deployment <deployment> -o yaml
+kubectl get deployment <deployment> -o wide
+kubectl get deployment <deployment> --watch
+kubectl describe deployment <deployment>
+
+# The ReplicaSets created by deployments.
+kubectl get replicasets
+----
+
+=== Scaling deployments
+
+[source,bash]
+----
+# Scale to a specific number of replicas.
+kubectl scale deployment <deployment> --replicas=<replicas>
+
+# Autoscale based on CPU utilization, by creating a HorizontalPodAutoscaler.
+kubectl autoscale deployment <deployment> --cpu-percent=<percentage> \
+  --min=<min-replicas> --max=<max-replicas>
+----
+
+=== Rolling updates and rollbacks
+
+[source,bash]
+----
+# Update the image of a container in a deployment, triggering a rolling update.
+kubectl set image deployment/<deployment> <container>=<new-image>
+
+# Example: update the "api" container of the "backend" deployment.
+kubectl set image deployment/backend api=image:v2
+
+# Monitor the progress of a rolling update.
+kubectl rollout status deployment/<deployment>
+
+# Pause and resume a rolling update.
+kubectl rollout pause deployment/<deployment>
+kubectl rollout resume deployment/<deployment>
+
+# Restart all pods in a deployment, eg. to pick up changed ConfigMaps.
+kubectl rollout restart deployment/<deployment>
+
+# Show the revision history of a deployment.
+kubectl rollout history deployment/<deployment>
+
+# Show the details of a specific revision.
+kubectl rollout history deployment/<deployment> --revision=<revision>
+
+# Roll back to the previous revision.
+kubectl rollout undo deployment/<deployment>
+
+# Roll back to a specific revision.
+kubectl rollout undo deployment/<deployment> --to-revision=<revision>
+----
+
+The `CHANGE-CAUSE` column of the revision history is taken from the
+`kubernetes.io/change-cause` annotation. Set it after each change, so the
+history explains itself. (The `--record` flag used to do this, but it is
+deprecated.)
+
+[source,bash]
+----
+kubectl annotate deployment/<deployment> \
+  kubernetes.io/change-cause="<description of change>"
+----
+
+=== ReplicaSet manifests
+
+A ReplicaSet manifest declares the number of replicas, a selector that
+identifies the pods it manages, and a template for creating new pods. The
+labels in the pod template must match the selector.
+
+[source,yaml]
+----
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: example-replicaset
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: example
+  template:
+    metadata:
+      labels:
+        app: example
+    spec:
+      containers:
+      - name: app-container
+        image: example-image:latest
+----
+
+To update the ReplicaSet, change the manifest, eg. set `replicas: 5`, and apply
+it again. Note that a ReplicaSet does not replace existing pods when its pod
+template changes. Only pods created afterwards use the new template. That is
+why rolling updates are done via deployments.
+
+== DaemonSets and StatefulSets
+
+A DaemonSet runs a copy of a pod on every node, or on every node that matches a
+selector. It is used for node-level agents, such as log collectors and
+monitoring agents.
+
+A StatefulSet manages pods that need a stable identity, such as a stable network
+name and persistent storage, eg. databases.
+
+[source,bash]
+----
+kubectl get daemonset <daemonset>
+kubectl get daemonset <daemonset> -o yaml
+kubectl describe daemonset <daemonset>
+kubectl edit daemonset <daemonset>
+kubectl delete daemonset <daemonset>
+
+kubectl get statefulset <statefulset>
+kubectl get statefulset <statefulset> -o yaml
+kubectl describe statefulset <statefulset>
+kubectl edit statefulset <statefulset>
+kubectl delete statefulset <statefulset>
+----
+
+== Jobs and CronJobs
+
+A Job runs one or more pods until a set number of them complete successfully. A
+CronJob creates Jobs on a repeating schedule, using cron syntax.
+
+[source,bash]
+----
+# Create a Job.
+kubectl create job <job> --image=<image>
+
+# Create a CronJob.
+kubectl create cronjob <cronjob> --image=<image> \
+  --schedule='<cron-syntax>' -- <command> [<args>]
+
+# Trigger a CronJob manually, by creating a Job from its template.
+kubectl create job <job> --from=cronjob/<cronjob>
+
+kubectl get job <job>
+kubectl get job <job> -o yaml
+kubectl describe job <job>
+kubectl delete job <job>
+
+kubectl get cronjob <cronjob>
+kubectl get cronjob <cronjob> -o yaml
+kubectl describe cronjob <cronjob>
+kubectl edit cronjob <cronjob>
+kubectl delete cronjob <cronjob>
+----

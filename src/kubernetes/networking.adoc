@@ -1,0 +1,176 @@
+= Kubernetes networking
+
+== Services
+
+Pods are ephemeral, and each gets its own IP address, which changes whenever the
+pod is replaced. A service defines a stable endpoint, with a fixed virtual IP
+address and DNS name, for accessing a set of pods. The service selects its pods
+by label, and load balances traffic across them.
+
+=== Service types
+
+[cols="1,3"]
+|===
+| Type | Description
+
+| `ClusterIP`
+| The default. Exposes the service on an IP address that is reachable only from within the cluster.
+
+| `NodePort`
+| Exposes the service on a static port, by default in the range 30000–32767, on the IP address of every node. Also creates a ClusterIP.
+
+| `LoadBalancer`
+| Exposes the service externally via a load balancer. In cloud environments, a cloud-specific load balancer is provisioned automatically. Also creates a NodePort and a ClusterIP.
+
+| `ExternalName`
+| Maps the service to an external DNS name, via a CNAME record. No proxying is done.
+|===
+
+=== Service manifests
+
+The following service selects pods labeled `app: example`. It listens on
+`port` 80, and forwards traffic to `targetPort` 8080 on the selected pods.
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Service
+metadata:
+  name: example-service
+spec:
+  type: ClusterIP
+  selector:
+    app: example
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 8080
+----
+
+Change the `type` to `NodePort` or `LoadBalancer` to expose the service outside
+the cluster. For a NodePort service, a specific node port can be requested by
+adding `nodePort: <port>` to the port definition. Otherwise one is assigned.
+
+=== Creating services
+
+[source,bash]
+----
+# From a manifest.
+kubectl apply -f service.yaml
+
+# Imperatively.
+kubectl create service <clusterip|nodeport|loadbalancer|externalname> \
+  <service> --tcp=<port>:<target-port>
+
+# Examples.
+kubectl create service clusterip myclusterip --tcp=5678:8080
+kubectl create service loadbalancer myloadbalancer --tcp=80
+
+# Expose an existing deployment (or pod) as a service. The service selects the
+# same pods as the deployment.
+kubectl expose deployment <deployment> --type=<service-type> \
+  --port=<port> --target-port=<target-port>
+----
+
+=== Inspecting services
+
+[source,bash]
+----
+kubectl get services
+kubectl get services --all-namespaces
+kubectl get service <service> -o yaml
+kubectl get service <service> -o wide
+kubectl describe service <service>
+
+# Get the ClusterIP of a service.
+kubectl get service <service> -o jsonpath='{.spec.clusterIP}'
+----
+
+=== Editing and deleting services
+
+[source,bash]
+----
+kubectl edit service <service>
+kubectl delete service <service>
+
+# Delete multiple services at once.
+kubectl delete svc <service-1> <service-2>
+----
+
+[#endpoints]
+== Endpoints
+
+Kubernetes tracks the IP addresses of the pods that back each service. If a
+service has no endpoints, its selector does not match any ready pods.
+
+[source,bash]
+----
+kubectl get endpointslices
+kubectl get endpointslices -l kubernetes.io/service-name=<service>
+
+# The older Endpoints API. Deprecated since Kubernetes 1.33.
+kubectl get endpoints <service>
+----
+
+== Ingress
+
+An ingress routes external HTTP and HTTPS traffic to services inside the
+cluster, based on rules such as host name and URL path. It needs an ingress
+controller to be installed in the cluster.
+
+[source,bash]
+----
+kubectl get ingress
+kubectl get ingress -o yaml
+kubectl get ingress -o wide
+kubectl describe ingress <ingress>
+kubectl edit ingress <ingress>
+kubectl delete ingress <ingress>
+----
+
+== Network policies
+
+A network policy controls which traffic is allowed to and from pods. By default,
+all traffic between pods is allowed. Network policies are only enforced if the
+cluster's network plugin supports them.
+
+[source,bash]
+----
+kubectl get networkpolicies
+kubectl get networkpolicy <networkpolicy> -o yaml
+kubectl describe networkpolicy <networkpolicy>
+kubectl edit networkpolicy <networkpolicy>
+kubectl delete networkpolicy <networkpolicy>
+----
+
+== Port forwarding
+
+`kubectl port-forward` forwards connections from a local port to a port on a
+pod, via the API server. It is useful for accessing a service for debugging,
+without exposing it outside the cluster.
+
+[source,bash]
+----
+# Forward a local port to a port on a pod.
+kubectl port-forward pod/<pod> <local-port>:<pod-port>
+
+# Forward to a pod selected by a deployment or a service.
+kubectl port-forward deployment/<deployment> <local-port>:<pod-port>
+kubectl port-forward service/<service> <local-port>:<service-port>
+
+# Example: forward localhost:8090 to port 6379 of the "redis" pod.
+kubectl port-forward pod/redis 8090:6379
+
+# Listen on the same port locally as on the pod, eg. ports 8000 and 9000.
+kubectl port-forward pod/<pod> 8000 9000
+
+# Listen on a random local port.
+kubectl port-forward pod/<pod> :<pod-port>
+
+# Listen on localhost and another IP address.
+kubectl port-forward --address localhost,<ip> pod/<pod> \
+  <local-port>:<pod-port>
+
+# Listen on all addresses.
+kubectl port-forward --address 0.0.0.0 pod/<pod> <local-port>:<pod-port>
+----

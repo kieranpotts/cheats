@@ -1,0 +1,35 @@
+= Helm
+
+Helm is a package manager for Kubernetes. A Helm package is called a chart. It
+bundles the manifests for an application as templates, which are rendered with
+configurable values. Each installation of a chart in a cluster is called a
+release.
+
+See https://helm.sh/docs/intro/install/ for installation instructions.
+
+[source,bash]
+----
+# Add a chart repository, and refresh the local index of available charts.
+helm repo add <repo> <repo-url>
+helm repo update
+
+# Install a chart as a named release.
+helm install <release> <repo>/<chart>
+
+# List the releases in the current namespace.
+helm list
+
+# Upgrade a release to a new chart version, or with new values.
+helm upgrade <release> <repo>/<chart>
+
+# Uninstall a release.
+helm uninstall <release>
+----
+
+[NOTE]
+====
+Older guides add the `stable` repository at `https://charts.helm.sh/stable`.
+That repository is archived and no longer maintained. Use the repository
+published by each chart's maintainers instead, which can be found via
+https://artifacthub.io/[Artifact Hub].
+====

@@ -1,0 +1,173 @@
+= Kubernetes configuration
+
+Configuration is kept out of container images, so the same image can run in any
+environment. The main mechanisms are as follows.
+
+[cols="1,3"]
+|===
+| Mechanism | Use case
+
+| ConfigMaps
+| Central management of non-sensitive configuration for applications.
+
+| Secrets
+| Storage of sensitive information, such as passwords and keys.
+
+| Environment variables
+| Passing configuration details to containers, often sourced from ConfigMaps and Secrets.
+
+| Volume mounts
+| Sharing files and directories between containers and pods, including ConfigMaps and Secrets mounted as files.
+
+| Resource requests and limits
+| Reserving and restricting the CPU and memory consumed by containers.
+
+| Labels and annotations
+| Metadata for organizing and querying objects.
+|===
+
+== ConfigMaps
+
+[source,bash]
+----
+# Create a ConfigMap from key-value pairs.
+kubectl create configmap <configmap> \
+  --from-literal=<key>=<value> --from-literal=<key>=<value>
+
+# Create a ConfigMap from a file. The key is the file name, and the value is the
+# file's content.
+kubectl create configmap <configmap> --from-file=<file>
+
+# Create a ConfigMap from an env file, ie. a file of <key>=<value> lines.
+kubectl create configmap <configmap> --from-env-file=<file>
+
+kubectl get configmap <configmap>
+kubectl get configmap <configmap> -o yaml
+kubectl describe configmap <configmap>
+kubectl edit configmap <configmap>
+kubectl delete configmap <configmap>
+----
+
+To inject all the values of a ConfigMap into a container as environment
+variables, reference it with `envFrom`:
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: configmap-pod
+spec:
+  containers:
+  - name: app-container
+    image: app-image:latest
+    envFrom:
+    - configMapRef:
+        name: example-configmap
+----
+
+Containers do not see changes to a ConfigMap's values in their environment
+variables until they are restarted, eg. with
+`kubectl rollout restart deployment/<deployment>`.
+
+== Secrets
+
+[source,bash]
+----
+# Create a Secret from key-value pairs.
+kubectl create secret generic <secret> \
+  --from-literal=<key>=<value> --from-literal=<key>=<value>
+
+# Create a Secret from a file.
+kubectl create secret generic <secret> --from-file=<file>
+
+kubectl get secret <secret>
+kubectl get secret <secret> -o yaml
+kubectl describe secret <secret>
+kubectl edit secret <secret>
+kubectl delete secret <secret>
+----
+
+Secrets are consumed in the same way as ConfigMaps. To inject all the values of
+a Secret into a container as environment variables, use `secretRef`:
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: secret-pod
+spec:
+  containers:
+  - name: app-container
+    image: app-image:latest
+    envFrom:
+    - secretRef:
+        name: example-secret
+----
+
+[WARNING]
+====
+By default, Secret values are only base64-encoded, not encrypted. Anyone who can
+read the Secret object, or the etcd database, can read the values. Enable
+encryption at rest for Secrets, and restrict access to them with RBAC.
+====
+
+=== Secure practices for Secrets
+
+* *Use the Secrets API.* Store sensitive information in Secrets, not in
+  ConfigMaps or container images.
+
+* *Encrypt data in transit.* Ensure that data exchanged between components is
+  encrypted, especially when it is sensitive.
+
+* *Control access with role-based access control (RBAC).* Allow only authorized
+  users and service accounts to read Secrets.
+
+* *Do not hardcode secrets.* Keep secrets out of application code and out of
+  manifests committed to version control.
+
+* *Rotate secrets regularly.* Periodically rotate passwords and cryptographic
+  keys, to limit the impact of a breach.
+
+[#resource-limits]
+== Resource requests and limits
+
+A request is the amount of CPU or memory reserved for a container. The scheduler
+uses requests to decide which node a pod fits on. A limit is the maximum the
+container may use. A container that exceeds its memory limit is killed. One that
+exceeds its CPU limit is throttled.
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: limited-pod
+spec:
+  containers:
+  - name: app-container
+    image: app-image:latest
+    resources:
+      requests:
+        cpu: 250m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+----
+
+== Service accounts
+
+A service account provides an identity for processes that run in pods, so they
+can authenticate to the Kubernetes API. Each namespace has a `default` service
+account.
+
+[source,bash]
+----
+kubectl get serviceaccounts
+kubectl get serviceaccount <serviceaccount>
+kubectl describe serviceaccount <serviceaccount>
+kubectl create serviceaccount <serviceaccount>
+kubectl delete serviceaccount <serviceaccount>
+----

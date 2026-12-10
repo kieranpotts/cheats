@@ -1,0 +1,54 @@
+= Kubernetes nodes
+
+Nodes are the physical or virtual machines that form the cluster's computing
+infrastructure.
+
+== Inspecting nodes
+
+[source,bash]
+----
+kubectl get nodes
+kubectl get node <node>
+kubectl get node <node> -o yaml
+kubectl describe node <node>
+
+# Show CPU and memory usage of a node.
+kubectl top node <node>
+
+# Get the external IP addresses of all nodes.
+kubectl get nodes \
+  -o jsonpath='{.items[*].status.addresses[?(@.type=="ExternalIP")].address}'
+
+# Check which nodes are ready.
+JSONPATH='{range .items[*]}{@.metadata.name}:{range @.status.conditions[*]}{@.type}={@.status};{end}{end}' \
+  && kubectl get nodes -o jsonpath="$JSONPATH" | grep "Ready=True"
+----
+
+== Labeling nodes
+
+Node labels can be used to control which nodes pods are scheduled onto, eg. via
+a `nodeSelector` in the pod spec.
+
+[source,bash]
+----
+kubectl label nodes <node> <key>=<value>
+----
+
+== Node maintenance
+
+To take a node out of service, eg. for an upgrade, cordon it so that no new pods
+are scheduled onto it, then drain it to evict the pods already running there.
+Uncordon it when the maintenance is done.
+
+[source,bash]
+----
+# Mark a node as unschedulable.
+kubectl cordon <node>
+
+# Safely evict all pods from a node. This also cordons the node. DaemonSet pods
+# cannot be evicted, so they must be explicitly ignored.
+kubectl drain <node> --ignore-daemonsets
+
+# Mark a node as schedulable again.
+kubectl uncordon <node>
+----

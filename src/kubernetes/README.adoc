@@ -2,3 +2,10 @@
 
 * link:./overview.adoc[Overview]
 * link:./kubectl.adoc[`kubectl`]
+* link:./workloads.adoc[Workloads]
+* link:./networking.adoc[Networking]
+* link:./configuration.adoc[Configuration]
+* link:./storage.adoc[Storage]
+* link:./nodes.adoc[Nodes]
+* link:./troubleshooting.adoc[Troubleshooting]
+* link:./helm.adoc[Helm]

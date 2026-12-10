@@ -1,0 +1,71 @@
+= Troubleshooting Kubernetes
+
+== Pods
+
+* Check the pod's status and restart count: `kubectl get pod <pod>`.
+
+* Check the pod's events, eg. scheduling failures and image pull errors:
+  `kubectl describe pod <pod>`.
+
+* Check the pod's logs: `kubectl logs <pod>`. Add `--previous` to see the logs
+  of the last container that crashed.
+
+* Open a shell in the container to look around:
+  `kubectl exec -it <pod> -- sh`.
+
+== Nodes
+
+* Check that the nodes are ready: `kubectl get nodes`.
+
+* Check a node's conditions and events: `kubectl describe node <node>`.
+
+== Networking and services
+
+* Check that the service exists, and has the expected type and ports:
+  `kubectl get services`.
+
+* Check that the service has endpoints. If it has none, its selector does not
+  match any ready pods. See link:./networking.adoc#endpoints[Endpoints].
+
+* Check whether network policies are blocking traffic:
+  `kubectl get networkpolicies`.
+
+* Test connectivity from inside the cluster with a temporary pod:
+  `kubectl run tmp --image=curlimages/curl --rm -it --restart=Never -- curl <destination>`.
+
+== Configuration
+
+* Check that the ConfigMaps and Secrets that pods reference exist:
+  `kubectl get configmaps`, `kubectl get secrets`.
+
+== Resources
+
+* View CPU and memory usage: `kubectl top nodes`, `kubectl top pods`. These
+  commands depend on the metrics server being installed in the cluster.
+
+== Cluster
+
+* Get the addresses of the control plane and cluster services:
+  `kubectl cluster-info`.
+
+* Dump the state of the cluster, for detailed debugging:
+  `kubectl cluster-info dump`, or
+  `kubectl cluster-info dump --output-directory=<path>` to write it to files.
+
+* List recent events, sorted by time:
+  `kubectl get events -A --sort-by=.metadata.creationTimestamp`.
+
+* Check the API resources and versions available: `kubectl api-resources`,
+  `kubectl version`.
+
+== Monitoring tools
+
+* *Prometheus.* Collects and stores metrics from the cluster and applications.
+
+* *Grafana.* Dashboards for visualizing metrics, often from Prometheus.
+
+* *cAdvisor.* Collects resource usage metrics from running containers. It is
+  built into the kubelet.
+
+* *Kubernetes Dashboard.* A web UI for inspecting and managing the resources in
+  a cluster.

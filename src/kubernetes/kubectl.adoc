@@ -54,13 +54,13 @@ kubectl edit deployment <deployment-name>
 ----
 
 You could have 10 pods but only three servers. You can have a bunch of pods on
-one mode – that's fine. The K8s scheduler's job is to look at all the available
+one node – that's fine. The K8s scheduler's job is to look at all the available
 worker nodes and figure out how busy they are and give them jobs.
 
 [source,bash]
 ----
 # This command will show you what worker node each pod is running in – should
-be evenly distributed. The master is continuously monitoring this process.
+# be evenly distributed. The master is continuously monitoring this process.
 kubectl get pods -o wide
 ----
 
@@ -78,3 +78,490 @@ kubectl get services
 
 kubectl describe service <service-name>
 ----
+
+The rest of this page covers general-purpose `kubectl` usage. Commands specific
+to particular resources are on their own pages: link:./workloads.adoc[Workloads],
+link:./networking.adoc[Networking], link:./configuration.adoc[Configuration],
+link:./storage.adoc[Storage], and link:./nodes.adoc[Nodes].
+
+== Configuration and contexts
+
+`kubectl` reads cluster connection details, users (credentials), and contexts
+from kubeconfig files. A context binds a cluster to a user and, optionally, a
+default namespace. The default kubeconfig file is `~/.kube/config`.
+
+Multiple kubeconfig files can be merged by listing them in `KUBECONFIG`,
+separated by colons:
+
+[source,bash]
+----
+export KUBECONFIG=~/.kube/config1:~/.kube/config2:~/.kube/config3
+----
+
+[source,bash]
+----
+# Show the merged kubeconfig settings.
+kubectl config view
+
+# Get a list of users.
+kubectl config view -o jsonpath='{.users[*].name}'
+
+# Display the first user.
+kubectl config view -o jsonpath='{.users[].name}'
+
+# Get the password for the "admin" user.
+kubectl config view \
+  -o jsonpath='{.users[?(@.name == "admin")].user.password}'
+
+# Display the current context.
+kubectl config current-context
+
+# List all contexts.
+kubectl config get-contexts
+
+# Switch to a different context.
+kubectl config use-context <context>
+
+# Switch context using a specific kubeconfig file.
+kubectl config --kubeconfig=<path/to/config> use-context <context>
+
+# Create or modify a context with a specific user and namespace, then switch
+# to it.
+kubectl config set-context <context> --user=<user> --namespace=<namespace> \
+  && kubectl config use-context <context>
+
+# Set a user entry in kubeconfig.
+kubectl config set-credentials <user> [<options>]
+
+# Set a user with a client key.
+kubectl config set-credentials <user> --client-key=~/.kube/admin.key
+
+# Set a user with basic auth.
+kubectl config set-credentials <user> \
+  --username=<username> --password=<password>
+
+# Set a user with a client certificate, embedding the certificate data in the
+# kubeconfig file rather than referencing the file path.
+kubectl config set-credentials <user> \
+  --client-certificate=<path/to/cert> --embed-certs=true
+----
+
+== Aliases
+
+`kubectl` is typed so often that most people alias it to `k`.
+
+[source,bash]
+----
+alias k=kubectl
+----
+
+On Windows (PowerShell):
+
+[source,powershell]
+----
+Set-Alias -Name k -Value kubectl
+----
+
+== Cluster and API information
+
+[source,bash]
+----
+# Display the client and server versions of Kubernetes.
+kubectl version
+
+# Display the addresses of the control plane and cluster services.
+kubectl cluster-info
+
+# List the API resource types the cluster supports, with their short names and
+# API groups.
+kubectl api-resources
+
+# List the API versions the cluster supports.
+kubectl api-versions
+
+# List everything in all namespaces. Note that "all" does not really mean all
+# resource types, eg. ConfigMaps and Secrets are not included.
+kubectl get all --all-namespaces
+----
+
+`kubectl explain` prints the documentation for a resource type's manifest
+fields. It is useful for looking up the structure of a manifest without leaving
+the terminal.
+
+[source,bash]
+----
+kubectl explain pod
+kubectl explain service
+
+# Drill down into nested fields.
+kubectl explain pod.spec.containers
+----
+
+== Resource type short names
+
+Most resource types can be written in singular, plural, or abbreviated form, so
+`kubectl get pods`, `kubectl get pod`, and `kubectl get po` are equivalent.
+`kubectl api-resources` lists the short names for every resource type.
+
+[cols="2,1"]
+|===
+| Resource type | Short name
+
+| `configmaps` | `cm`
+| `cronjobs` | `cj`
+| `daemonsets` | `ds`
+| `deployments` | `deploy`
+| `endpoints` | `ep`
+| `events` | `ev`
+| `horizontalpodautoscalers` | `hpa`
+| `ingresses` | `ing`
+| `limitranges` | `limits`
+| `namespaces` | `ns`
+| `networkpolicies` | `netpol`
+| `nodes` | `no`
+| `persistentvolumeclaims` | `pvc`
+| `persistentvolumes` | `pv`
+| `pods` | `po`
+| `replicasets` | `rs`
+| `replicationcontrollers` | `rc`
+| `resourcequotas` | `quota`
+| `serviceaccounts` | `sa`
+| `services` | `svc`
+| `statefulsets` | `sts`
+|===
+
+A resource type can also be qualified by its API group, eg.
+`kubectl get deployments.apps`.
+
+== Namespaces
+
+Most commands operate on the `default` namespace, or on the namespace set in the
+current context, unless told otherwise.
+
+[source,bash]
+----
+# Operate on a specific namespace. These are equivalent.
+kubectl get pods -n <namespace>
+kubectl -n <namespace> get pods
+kubectl --namespace <namespace> get pods
+
+# Operate on all namespaces. These are equivalent.
+kubectl get pods --all-namespaces
+kubectl get pods -A
+
+# List namespaces.
+kubectl get namespaces
+
+# Show or describe a namespace.
+kubectl get namespace <namespace>
+kubectl describe namespace <namespace>
+
+# Create a namespace.
+kubectl create namespace <namespace>
+
+# Delete a namespace, and everything in it.
+kubectl delete namespace <namespace>
+----
+
+A namespace can also be declared in a manifest:
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: <namespace>
+----
+
+== Output formats
+
+Add the `-o` (or `--output`) flag to a supported command, such as `kubectl get`,
+to output details in a specific format. The flag can be written as `-o json`,
+`-ojson`, or `-o=json`.
+
+[cols="2,3"]
+|===
+| Output format | Description
+
+| `-o=custom-columns=<spec>`
+| Print a table using a comma-separated list of custom columns.
+
+| `-o=custom-columns-file=<filename>`
+| Print a table using the custom columns template in the `<filename>` file.
+
+| `-o=json`
+| Output a JSON formatted API object.
+
+| `-o=jsonpath=<template>`
+| Print the fields defined in a JSONPath expression.
+
+| `-o=jsonpath-file=<filename>`
+| Print the fields defined by the JSONPath expression in the `<filename>` file.
+
+| `-o=go-template=<template>`
+| Print the fields defined in a Go template.
+
+| `-o=name`
+| Print only the resource name and nothing else.
+
+| `-o=wide`
+| Output in the plain-text format with any additional information. For pods, the node name is included.
+
+| `-o=yaml`
+| Output a YAML formatted API object.
+|===
+
+[source,bash]
+----
+# Custom columns.
+kubectl get pods -o custom-columns='DATA:spec.containers[*].image'
+kubectl get pods -o custom-columns='DATA:spec.containers[*].volumeMounts'
+kubectl get pods -o custom-columns='DATA:metadata.*'
+
+# List all images running in the cluster.
+kubectl get pods -A -o=custom-columns='DATA:spec.containers[*].image'
+
+# JSONPath: list the container IDs of the init containers of all pods.
+kubectl get pods --all-namespaces \
+  -o jsonpath='{range .items[*].status.initContainerStatuses[*]}{.containerID}{"\n"}{end}' \
+  | cut -d/ -f3
+
+# Sort output by a JSONPath expression, eg. by restart count.
+kubectl get pods --sort-by='.status.containerStatuses[0].restartCount'
+
+# Watch for changes, rather than print once and exit. These are equivalent.
+kubectl get pods --watch
+kubectl get pods -w
+
+# Watch all pods in all namespaces.
+kubectl get pods -A --watch
+----
+
+== Creating resources
+
+=== Imperative vs declarative
+
+`kubectl` supports two styles of managing objects.
+
+* *Imperative.* You tell the cluster what to create, replace, or delete, using
+  commands like `kubectl create`, `kubectl run`, `kubectl expose`, and
+  `kubectl delete`. `kubectl create` fails if the object already exists.
+
+* *Declarative.* You tell the cluster what the end result should look like,
+  using `kubectl apply` with manifests. Creation and modification are done by
+  the same command. `kubectl apply` works out what has changed and updates the
+  live objects to match.
+
+[source,bash]
+----
+# Imperative.
+kubectl create -f <filename|url>
+kubectl delete deployment <deployment>
+
+# Declarative.
+kubectl apply -f <filename|url>
+----
+
+=== Applying manifests
+
+[source,bash]
+----
+# Create or update resources from a manifest.
+kubectl apply -f ./<file>.yaml
+
+# From multiple files.
+kubectl apply -f ./<file-1>.yaml -f ./<file-2>.yaml
+
+# From all manifests in a directory.
+kubectl apply -f ./<directory>
+
+# From a URL.
+kubectl apply -f https://<url>
+
+# Into a specific namespace.
+kubectl apply -f ./<file>.yaml -n <namespace>
+----
+
+A manifest can be piped in via STDIN by passing `-` as the file name. Multiple
+resources can be declared in one manifest, separated by `---`.
+
+[source,bash]
+----
+cat <<EOF | kubectl apply -f -
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx
+spec:
+  containers:
+  - name: nginx
+    image: nginx:latest
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: busybox
+spec:
+  containers:
+  - name: busybox
+    image: busybox
+    args:
+    - sleep
+    - "100"
+EOF
+----
+
+=== Generating manifests
+
+Writing a manifest from scratch is tedious. Instead, have an imperative command
+generate one with `--dry-run=client -o yaml`. The `--dry-run=client` flag stops
+anything being sent to the cluster. Save the output, edit it, and then apply it.
+
+[source,bash]
+----
+# Pod.
+kubectl run <pod> --image=<image> --dry-run=client -o yaml > <file>.yaml
+
+# Deployment.
+kubectl create deployment <deployment> --image=<image> \
+  --dry-run=client -o yaml > <file>.yaml
+
+# Service.
+kubectl create service <service-type> <service> --tcp=<port>:<target-port> \
+  --dry-run=client -o yaml > <file>.yaml
+----
+
+Use `--dry-run=server` to have the API server validate the request, without
+persisting anything.
+
+=== Comparing with the live cluster
+
+`kubectl diff` compares the current state of the cluster with the state it
+would be in if the manifest were applied.
+
+[source,bash]
+----
+kubectl diff -f ./<file>.yaml
+----
+
+== Editing and patching resources
+
+`kubectl edit` opens the live object in a text editor, and applies the changes
+when the file is saved and closed. It works with any editable resource type.
+
+[source,bash]
+----
+kubectl edit <resource-type> <name>
+kubectl edit service <service>
+kubectl edit deployment/<deployment>
+
+# Use a specific editor.
+KUBE_EDITOR="vim" kubectl edit service <service>
+----
+
+`kubectl patch` updates fields of a live object without opening an editor. The
+default is a strategic merge patch. Use `--type='json'` for a JSON patch
+(RFC 6902).
+
+[source,bash]
+----
+# Strategic merge patch.
+kubectl patch pod <pod> \
+  -p '{"spec":{"containers":[{"name":"<container>","image":"<new-image>"}]}}'
+
+# JSON patch.
+kubectl patch pod <pod> --type='json' \
+  -p='[{"op": "replace", "path": "/spec/containers/0/image", "value":"<new-image>"}]'
+----
+
+== Deleting resources
+
+[source,bash]
+----
+# Delete by type and name. These are equivalent.
+kubectl delete pod <pod>
+kubectl delete pod/<pod>
+
+# Delete the resources declared in a manifest.
+kubectl delete -f <file>.yaml
+
+# Delete multiple resources of one type.
+kubectl delete service <service-1> <service-2>
+
+# Delete pods and services with the given names.
+kubectl delete pod,service <name-1> <name-2>
+
+# Delete pods and services with a label.
+kubectl delete pods,services -l <label-key>=<label-value>
+
+# Delete all pods and services in a namespace.
+kubectl -n <namespace> delete pods,services --all
+
+# Delete a namespace and every resource in it.
+kubectl delete namespace <namespace>
+----
+
+== Labels and selectors
+
+[source,bash]
+----
+# Show the labels of resources.
+kubectl get <resource-type> --show-labels
+
+# Attach a label to a resource.
+kubectl label <resource-type> <name> <key>=<value>
+
+# Change the value of an existing label.
+kubectl label <resource-type> <name> <key>=<value> --overwrite
+
+# Remove a label from a resource (note the trailing hyphen).
+kubectl label <resource-type> <name> <key>-
+
+# Select resources by label.
+kubectl get <resource-type> -l <key>=<value>
+----
+
+== Events
+
+Events record what has happened in the cluster, such as pods being scheduled,
+images being pulled, and containers failing. They are often the quickest way to
+find out why something is not working. See also
+link:./troubleshooting.adoc[Troubleshooting].
+
+[source,bash]
+----
+# List events in all namespaces.
+kubectl get events -A
+
+# Sort events by a JSONPath expression, eg. by timestamp.
+kubectl get events --sort-by=.metadata.creationTimestamp
+
+# Events support the usual output formats.
+kubectl get events -o wide
+----
+
+== Verbose output
+
+Add the `--v` flag to any command to print debug information, such as the HTTP
+requests `kubectl` makes to the API server.
+
+[source,bash]
+----
+kubectl get pods --v=6
+----
+
+[cols="1,4"]
+|===
+| Verbosity | Description
+
+| `--v=0` | Generally useful for this to always be visible to a cluster operator.
+| `--v=1` | A reasonable default log level if you don't want verbosity.
+| `--v=2` | Useful steady state information about the service and important log messages that may correlate to significant changes in the system. This is the recommended default log level for most systems.
+| `--v=3` | Extended information about changes.
+| `--v=4` | Debug level verbosity.
+| `--v=5` | Trace level verbosity.
+| `--v=6` | Display requested resources.
+| `--v=7` | Display HTTP request headers.
+| `--v=8` | Display HTTP request contents.
+| `--v=9` | Display HTTP request contents without truncation of contents.
+|===

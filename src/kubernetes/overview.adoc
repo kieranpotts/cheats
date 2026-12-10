@@ -2,9 +2,109 @@
 
 Kubernetes is an open-source container orchestration platform that automates the
 deployment, scaling, and management of containerized applications. It was
-originally developed by Google.
+originally developed by Google. It is commonly abbreviated to K8s.
 
 image::./_/k8s-cluster.drawio.svg[]
 
 Setting up a K8s cluster is a bit of work, but most public cloud providers
 automate the process.
+
+Kubernetes and Docker both build on container technology, but they solve
+different problems. Docker focuses on packaging and distributing applications as
+container images. Kubernetes takes those containers and automates their
+deployment, scaling, and operation across a cluster of machines. It abstracts
+away the underlying infrastructure, so the same application can be deployed
+consistently across different environments.
+
+== Glossary
+
+[cols="1,3"]
+|===
+| Term | Meaning
+
+| Pod
+| The smallest deployable unit in Kubernetes. A pod runs one or more containers that share the same network namespace. See link:./workloads.adoc[Workloads].
+
+| Node
+| A physical or virtual machine in a cluster. See link:./nodes.adoc[Nodes].
+
+| Deployment
+| Describes the desired state for a set of identical pods, and manages rolling updates to them.
+
+| ReplicaSet
+| A controller that ensures a specified number of identical pod replicas are running at all times. Normally managed by a deployment, not directly.
+
+| Service
+| Defines a set of pods and a policy for accessing them, via a stable network endpoint. See link:./networking.adoc[Networking].
+
+| Namespace
+| A virtual cluster within a physical cluster, used to isolate and organize resources.
+
+| Labels
+| Key-value pairs attached to objects, used to categorize, identify, and select related resources.
+
+| Annotations
+| Key-value metadata attached to objects. Unlike labels, annotations are not used to select objects.
+
+| ConfigMap
+| Non-sensitive configuration data, stored centrally and consumed by pods. See link:./configuration.adoc[Configuration].
+
+| Secret
+| Sensitive data, such as passwords and keys, consumed by pods. See link:./configuration.adoc[Configuration].
+
+| Manifest
+| A YAML (or JSON) file that declares the desired state of one or more Kubernetes objects.
+
+| Control plane
+| The components that manage the overall state of the cluster. Historically called the "master".
+|===
+
+== Architecture
+
+Kubernetes has a client-server architecture. A cluster is made up of a control
+plane and a set of worker nodes where the containers run.
+
+The control plane is made up of the following components.
+
+* *API server.* The front end of the control plane. Every client, including
+  `kubectl`, talks to the cluster via the Kubernetes API.
+
+* *etcd.* A consistent, highly-available key-value store that holds all cluster
+  data.
+
+* *Scheduler.* Watches for newly created pods that have no node assigned, and
+  selects a node for each of them to run on.
+
+* *Controller manager.* Runs the controllers that continuously reconcile the
+  actual state of the cluster with the desired state, eg. the ReplicaSet
+  controller that keeps the right number of pods running.
+
+== Containerization best practices
+
+* *Give each container a single responsibility.* Each container should have a
+  specific, well-defined role. This promotes modularity and simplifies
+  maintenance. Where closely coupled processes must run together, use
+  link:./workloads.adoc#multi-container-pods[multi-container pods].
+
+* *Minimize image size.* Remove unnecessary layers and dependencies. Smaller
+  images deploy faster and consume fewer resources.
+
+* *Configure applications with environment variables.* Settings can then be
+  changed without rebuilding the image. Source the values from
+  link:./configuration.adoc[ConfigMaps and Secrets].
+
+* *Implement health probes.* Probes let Kubernetes assess the health of an
+  application, and restart or stop routing traffic to containers that are
+  unhealthy.
+
+* *Set resource requests and limits.* Limits on CPU and memory stop one
+  misbehaving container from starving others on the same node. See
+  link:./configuration.adoc#resource-limits[Resource requests and limits].
+
+== Further reading
+
+* https://kubernetes.io/docs/[Kubernetes documentation]
+* https://kubernetes.io/docs/reference/kubectl/quick-reference/[kubectl quick reference]
+* https://kubernetes.io/blog/[Kubernetes blog]
+* https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/[Sidecar containers]
+* Bilgin Ibryam and Roland Huß, _Kubernetes Patterns_, 2nd edition (O'Reilly)

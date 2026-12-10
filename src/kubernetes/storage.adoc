@@ -1,0 +1,89 @@
+= Kubernetes storage
+
+A container's filesystem is lost when the container is replaced. Data that must
+outlive a pod is kept on a persistent volume.
+
+* *PersistentVolume (PV).* A piece of storage in the cluster, provisioned by an
+  administrator or dynamically by a storage class.
+
+* *PersistentVolumeClaim (PVC).* A request for storage by a user. Kubernetes
+  binds the claim to a PV that satisfies it. Pods use claims, not volumes
+  directly.
+
+== Defining a persistent volume
+
+The following manifest defines a PV with a capacity of 1Gi, backed by a
+directory on the host node.
+
+[source,yaml]
+----
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: example-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+  - ReadWriteOnce
+  hostPath:
+    path: /path/to/host/folder
+----
+
+A `hostPath` volume ties the data to a single node, so it is suitable only for
+single-node development and testing clusters.
+
+The `ReadWriteOnce` access mode means the volume can be mounted read-write by a
+single node. Other access modes are `ReadOnlyMany`, `ReadWriteMany`, and
+`ReadWriteOncePod`.
+
+== Claiming a persistent volume
+
+The following manifest requests 1Gi of storage with `ReadWriteOnce` access.
+
+[source,yaml]
+----
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: example-pvc
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+----
+
+== Using a claim in a pod
+
+The following pod mounts a volume backed by the claim at `/app/data`.
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: example-pod
+spec:
+  containers:
+  - name: app-container
+    image: app-image:latest
+    volumeMounts:
+    - mountPath: /app/data
+      name: data-volume
+  volumes:
+  - name: data-volume
+    persistentVolumeClaim:
+      claimName: example-pvc
+----
+
+== Commands
+
+[source,bash]
+----
+kubectl get persistentvolumes
+kubectl get persistentvolumeclaims
+kubectl describe pv <pv>
+kubectl describe pvc <pvc>
+----
