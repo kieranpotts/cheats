@@ -1,0 +1,34 @@
+= YUM and DNF package managers
+
+YUM (Yellowdog Updater, Modified) installs and removes RPM packages on Red Hat
+Enterprise Linux, CentOS, Fedora, and their derivatives. DNF replaced YUM in
+Fedora 22 and RHEL 8. Its commands are the same as the ones below, and `yum` is
+an alias for `dnf` on those systems.
+
+Search the configured repositories for packages that match a name or
+description:
+
+[source]
+----
+yum search <keyword>
+----
+
+Install a package, and any packages it needs:
+
+[source]
+----
+sudo yum install <package-name>
+----
+
+Upgrade all installed packages to their newest versions. Unlike APT's
+`upgrade`, this installs new dependencies, and removes packages that have been
+replaced or made obsolete:
+
+[source]
+----
+sudo yum update
+----
+
+Unlike APT, YUM refreshes its repository metadata itself, if it hasn't done so
+recently, before it searches, installs, or upgrades. There's no separate
+`update` step for the package lists.

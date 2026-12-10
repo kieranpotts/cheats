@@ -2,4 +2,17 @@
 
 `lshw` – "list hardware" – provides detailed information about the hardware
 components of a computer system. It can display information about the CPU,
-memory, storage devices, network interfaces, and other hardware components.
+memory, storage devices, network interfaces, and other hardware components,
+including firmware versions, cache sizes, and bus speeds.
+
+Run it as root, otherwise its output is incomplete.
+
+----
+sudo lshw | less
+sudo lshw -short             # One line per device.
+sudo lshw -class processor   # Only one class of device, e.g. memory, disk, network.
+sudo lshw -html > hardware.html
+sudo lshw -xml > hardware.xml
+----
+
+See also link:../../linux/hardware.adoc[Hardware information].

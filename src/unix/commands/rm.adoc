@@ -16,3 +16,22 @@ yes/no confirmation before deleting the file or directory.
 ----
 rm -i <file>
 ----
+
+The `-f` switch never prompts, and ignores files that don't exist. Combined
+with `-r`, it deletes a whole directory tree without asking:
+
+----
+rm -rf <directory_name>
+----
+
+WARNING: Check the path before running `rm -rf`, especially as root.
+`rm -rf ./build` and `rm -rf / build` differ by one character.
+
+== `rmdir`
+
+`rmdir` removes a directory only if it's empty, so it's a safe way to tidy up
+directories:
+
+----
+rmdir <directory_name>
+----

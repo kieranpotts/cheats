@@ -1,0 +1,39 @@
+= `scp`
+
+`scp` ("secure copy") copies files between machines over SSH. A remote path is
+written `<user>@<host>:<path>`. A relative remote path starts from the user's
+home directory.
+
+.Example: copy a remote file to the current directory
+----
+scp user@remotehost.com:/remote/path/to/foobar.md ./
+----
+
+.Example: copy a local file to a remote directory
+----
+scp foobar.md user@remotehost.com:/remote/dest/
+----
+
+.Example: copy a directory recursively
+----
+scp -r user@192.168.0.4:~/project ./workspace/
+----
+
+.Example: copy from one remote host to another
+----
+scp mars@universe.org:/beacon/light/bitmap.conf jupiter@universe.org:/beacon/night/
+----
+
+`scp` takes many of the same options as `ssh`, and reads the
+link:./ssh-config.adoc[SSH config file]:
+
+[source]
+----
+scp -i my_key.pem foobar.md user@remotehost.com:/remote/dest/   # Use a particular key.
+scp -P 2222 foobar.md user@remotehost.com:/remote/dest/         # Use a port. Note: capital P.
+scp -J jumphost foobar.md user@remotehost.com:/remote/dest/     # Go through a jump host.
+----
+
+Since OpenSSH 9.0, `scp` uses the SFTP protocol by default. For large or
+repeated copies, link:../unix/utilities/rsync.adoc[`rsync`] is usually better,
+because it copies only what has changed, and can resume.

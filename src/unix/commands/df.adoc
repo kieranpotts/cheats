@@ -3,6 +3,30 @@
 `df` – "disk free" – is a standard Unix shell command for reporting the amount
 of disk space used and available on file systems.
 
+.Example: show every mounted filesystem, with human-readable sizes
+----
+$ df -h
+Filesystem           Size  Used Avail Use% Mounted on
+/dev/mapper/VG-root  1.9T  1.7T   89G  95% /
+/dev/mapper/VG-var   431G  145G  264G  36% /var
+tmpfs                7.8G  4.0K  7.8G   1% /dev/shm
+/dev/md1             495M  126M  344M  27% /boot
+nas.example.com:/vol 2.5T  487G  2.0T  20% /mnt/nas
+----
+
+Each line is one mounted filesystem: a disk partition, a logical volume, a RAM
+disk (`tmpfs`), or a network share. `Mounted on` is where it appears in the
+directory tree. In this example `/` is 95% full, but `/var` is a separate
+filesystem with plenty of space.
+
+.Example: show only the filesystem that holds a directory
+----
+df -h /var/log
+----
+
+`df -T` adds each filesystem's type, and `df -i` shows inode usage instead of
+space. A filesystem can run out of inodes while it still has free space.
+
 See also link:./du.adoc[`du`], which reports the "disk usage" of files and
 directories.
 

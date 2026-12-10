@@ -3,6 +3,36 @@
 Advanced Package Tool (or APT) is the main command-line package manager for
 Debian and its derivative distros.
 
+== Updating packages
+
+Refresh the lists of available packages and versions from the repositories.
+Do this before installing or upgrading:
+
+[source]
+----
+sudo apt-get update
+----
+
+Install the newest versions of all installed packages. `upgrade` never removes
+a package, or installs one that isn't installed already, so it holds back any
+upgrade that would need to:
+
+[source]
+----
+sudo apt-get upgrade
+----
+
+`dist-upgrade` also handles changed dependencies. It installs new packages,
+and removes others, if an upgrade needs it:
+
+[source]
+----
+sudo apt-get dist-upgrade
+----
+
+With the newer `apt` command, the equivalents are `apt update`, `apt upgrade`
+(which may install new packages, but never removes any), and `apt full-upgrade`.
+
 == Package installation
 
 You can specify the specific version of a package to install using either of the
@@ -23,4 +53,18 @@ the system.
 [source]
 ----
 sudo apt-get --purge remove "mysql*"
+----
+
+== Querying installed packages
+
+`dpkg` is the low-level tool that APT uses to install `.deb` files.
+
+[source]
+----
+dpkg -l                       # List all installed packages.
+dpkg -l | grep -i <name>      # Search installed packages by name.
+dpkg -L <package-name>        # List the files a package installed.
+dpkg -S /path/to/file         # Find which package installed a file.
+apt show <package-name>       # Describe a package, installed or not.
+apt search <keyword>          # Search the available packages.
 ----

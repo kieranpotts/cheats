@@ -1,0 +1,76 @@
+= `chroot`
+
+`chroot` ("change root") runs a command, usually a shell, with a different
+directory as its root directory, `/`. The command and its children can't see
+files outside that directory tree.
+
+It's most often used to repair a system that won't boot, from a live USB or
+another installed system:
+
+* Reinstall the bootloader.
+* Rebuild the initramfs image.
+* Upgrade, downgrade, or reinstall packages.
+* Reset a forgotten password.
+
+It's also used to build software in a clean environment.
+
+WARNING: `chroot` isn't a security boundary. A root process can escape from
+it. Use containers or virtual machines to isolate untrusted code.
+
+== Requirements
+
+* Root privileges.
+* A working Linux environment to start from, such as a live USB.
+* The same architecture inside and outside the chroot. Check with
+  `uname -m`.
+* Any kernel modules needed inside the chroot, loaded beforehand with
+  `modprobe`. The chroot shares the running kernel.
+
+== Changing root
+
+Mount the target system's root filesystem, then mount the kernel's virtual
+filesystems inside it:
+
+[source]
+----
+cd /mnt/newroot
+sudo mount -t proc proc proc/
+sudo mount --rbind /sys sys/
+sudo mount --rbind /dev dev/
+sudo mount --rbind /run run/       # Optional.
+----
+
+To use the network inside the chroot, copy the DNS configuration:
+
+[source]
+----
+sudo cp /etc/resolv.conf etc/resolv.conf
+----
+
+Change root, and start a shell:
+
+[source]
+----
+sudo chroot /mnt/newroot /bin/bash
+----
+
+Inside the chroot, load the shell configuration, and change the prompt so it's
+clear where you are:
+
+[source]
+----
+source /etc/profile
+source ~/.bashrc
+export PS1="(chroot) $PS1"
+----
+
+When you're done, leave the chroot and unmount everything:
+
+[source]
+----
+exit
+cd /
+sudo umount --recursive /mnt/newroot
+----
+
+On Arch Linux, `arch-chroot` does the mounting and unmounting for you.

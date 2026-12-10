@@ -1,0 +1,39 @@
+= `uname`
+
+The `uname` ("Unix name") command prints information about the operating
+system and the machine. With no options, it prints the kernel name, the same as
+`uname -s`.
+
+.Example: print everything
+----
+$ uname -a
+Linux ws-5084 6.8.0-49-generic #49-Ubuntu SMP PREEMPT_DYNAMIC Mon Nov  4 02:06:24 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux
+----
+
+That's the kernel name, the host name, the kernel release, the kernel version
+(its build number and date), the machine's hardware name, the processor type,
+the hardware platform, and the operating system.
+
+[cols="1,3"]
+|===
+| Option | Prints
+
+| `-a`, `--all` | All of the following, omitting `-p` and `-i` if they're
+unknown.
+| `-s`, `--kernel-name` | The kernel name, e.g. `Linux`.
+| `-n`, `--nodename` | The machine's network host name.
+| `-r`, `--kernel-release` | The kernel release, e.g. `6.8.0-49-generic`.
+| `-v`, `--kernel-version` | The kernel's build version and date.
+| `-m`, `--machine` | The machine's hardware name, e.g. `x86_64` or
+`aarch64`.
+| `-p`, `--processor` | The processor type. Not portable, and often
+`unknown`.
+| `-i`, `--hardware-platform` | The hardware platform. Not portable, and often
+`unknown`.
+| `-o`, `--operating-system` | The operating system, e.g. `GNU/Linux`. (GNU
+only.)
+|===
+
+`uname` reports on the kernel, not the distribution. See
+link:../../linux/distros.adoc[Linux distributions] to find the distro's name
+and version.

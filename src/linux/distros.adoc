@@ -13,3 +13,57 @@ Reading the `/etc/*-release` files produces at least some useful information on
 all distros. The `lsb_release` command displays certain Linux Standard Base
 (LSB) and distribution-specific information. The `hostnamectl` works for GNU
 systemd-based distros.
+
+== `/etc/os-release`
+
+`/etc/os-release` is the standard place to look, and the best first choice.
+It's present on all systemd-based distros, and many others: Arch, Debian,
+Fedora, openSUSE, RHEL, Ubuntu, and more. It's a list of shell variable
+assignments:
+
+[source]
+----
+NAME="CentOS Linux"
+VERSION="7 (Core)"
+ID="centos"
+ID_LIKE="rhel fedora"
+VERSION_ID="7"
+PRETTY_NAME="CentOS Linux 7 (Core)"
+----
+
+* `ID` is a machine-readable name, such as `debian` or `fedora`.
+* `ID_LIKE` lists the distros this one is derived from. It's useful for
+  deciding which package manager to use.
+* `VERSION_ID` is the version number, and `PRETTY_NAME` is a name for display.
+
+Because it's valid shell syntax, a script can source it. Do so in a subshell,
+to keep its variables out of the current shell:
+
+[source,bash]
+----
+$ ( . /etc/os-release && echo "$PRETTY_NAME" )
+Fedora 24 (Workstation Edition)
+----
+
+== Distro-specific files
+
+[cols="1,3"]
+|===
+| File | Contents
+
+| `/etc/lsb-release` | Ubuntu and some other Debian-based distros:
+`DISTRIB_ID`, `DISTRIB_RELEASE`, `DISTRIB_CODENAME`.
+| `/etc/redhat-release` | RHEL, CentOS, Fedora, and their derivatives, e.g.
+`Fedora release 24 (Twenty Four)`.
+| `/etc/issue` | The text shown before the login prompt. It often includes the
+distro's name and version.
+| `/etc/debian_version` | Debian's version number. Don't use it to identify
+the distro: on Ubuntu and other derivatives it holds the version of Debian they
+were based on, e.g. `trixie/sid`.
+|===
+
+`lsb_release` isn't installed by default on every distro, including some
+non-Debian ones.
+
+See link:./kernel.adoc[Linux kernel] for the kernel version, which `uname`
+reports, and which is separate from the distro's version.

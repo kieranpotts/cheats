@@ -48,12 +48,24 @@ Use `-r` or `-R` to search all text files in a directory recursively:
 grep -r 'example.com' /etc/httpd/
 ----
 
+Without `-r`, giving `grep` a directory fails with "Is a directory". `-R` also
+follows symbolic links; `-r` only follows links named on the command line.
+
 == Other flags
 
 Prefix the output with the line number of the match:
 
 ----
 grep -n 'root' /etc/passwd
+----
+
+When searching more than one file, `grep` prefixes each match with its file
+name. `-h` leaves the file names out, and `-l` prints only the names of the
+files that match:
+
+----
+grep -rh 'font' /var/www/html/
+grep -rl 'font' /var/www/html/
 ----
 
 Count the number of matching lines:

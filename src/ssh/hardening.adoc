@@ -134,3 +134,42 @@ systemctl restart sshd.service
 Log out of the server, and try logging in again to a limited user account using
 the user's standard password (do not submit the private key). It should fail
 with the message "No supported authentication methods available".
+
+== Restrict who can log in
+
+`AllowUsers` in `/etc/ssh/sshd_config` limits SSH logins to the listed users.
+Everyone else is refused, even with a valid key:
+
+[source]
+----
+AllowUsers alice bob
+----
+
+`AllowGroups` does the same for groups. Restart the SSH service after changing
+either.
+
+== Change the port
+
+Moving SSH off port 22 doesn't stop a determined attacker, but it cuts the
+noise from automated scans in your logs:
+
+[source]
+----
+Port 2222
+----
+
+Open the new port in your firewall before you restart the SSH service, and
+connect with `ssh -p 2222`.
+
+== Disable the SSH server
+
+To stop the SSH server, and stop it from starting at boot:
+
+[source]
+----
+sudo systemctl disable --now ssh    # Debian, Ubuntu.
+sudo systemctl disable --now sshd   # Fedora, RHEL, Arch Linux.
+----
+
+On Ubuntu 22.10 and later, SSH is started by a socket unit, so disable
+`ssh.socket` too.

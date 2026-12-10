@@ -1,0 +1,50 @@
+= Hardware information
+
+== CPU
+
+`lscpu` summarizes the CPU: its architecture, model, number of sockets, cores
+and threads, speed, cache sizes, and virtualization support.
+
+[source]
+----
+lscpu
+----
+
+`/proc/cpuinfo` has the same details, repeated for each logical CPU:
+
+[source]
+----
+cat /proc/cpuinfo
+grep -c ^processor /proc/cpuinfo   # The number of logical CPUs.
+nproc                              # The same, as available to this process.
+----
+
+== Devices
+
+[source]
+----
+sudo lshw -short           # All hardware, one line per device.
+lspci -tv                  # PCI devices, as a tree.
+lsusb -tv                  # USB devices, as a tree.
+lsblk                      # Disks and partitions, as a tree.
+sudo dmidecode -q | less   # Firmware (BIOS/UEFI), motherboard, and memory details.
+----
+
+`sudo dmidecode -t memory` shows the size, type, and speed of each memory
+module. See link:../unix/utilities/lshw.adoc[`lshw`] for more of its options.
+
+== Disks
+
+[source]
+----
+sudo hdparm -i /dev/sda            # The disk's model, firmware, and features.
+sudo hdparm -tT /dev/sda           # Time cached and buffered reads: a quick speed test.
+sudo smartctl -a /dev/sda          # SMART health data.
+sudo smartctl -A /dev/sda | grep Power_On_Hours   # How long the disk has been powered on.
+sudo badblocks -sv /dev/sda        # Scan for unreadable blocks. Slow.
+----
+
+`smartctl` is in the `smartmontools` package. `hdparm` is for SATA disks;
+for NVMe drives, use `nvme` (in the `nvme-cli` package) or `smartctl`.
+`badblocks` is read-only by default. Never use its `-w` option on a disk that
+holds data, because it overwrites the whole disk.

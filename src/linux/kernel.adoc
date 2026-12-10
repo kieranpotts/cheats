@@ -21,3 +21,66 @@ Where:
 * `Linux` = kernel name
 * `2.6.32-5-amd64` = kernel version number
 * `x86_64` = machine hardware name (64 bit)
+
+See link:../unix/commands/uname.adoc[`uname`] for all of its options.
+
+`cat /proc/version` also shows the kernel version, and the compiler it was
+built with.
+
+== Compiling the kernel
+
+You need at least 15 GB of free disk space, and the build tools. On Debian and
+Ubuntu, install them with:
+
+[source]
+----
+sudo apt install build-essential libncurses-dev bison flex libssl-dev libelf-dev bc
+----
+
+Download the source from https://kernel.org[kernel.org], then extract it and
+change into its directory:
+
+[source]
+----
+tar xf linux-*.tar.xz
+cd linux-*/
+----
+
+Configure the build. `make menuconfig` opens a text-based menu of options. To
+keep the defaults, choose `< Exit >` and then save the configuration when
+asked:
+
+[source]
+----
+make menuconfig
+----
+
+Build the kernel. `-j` runs that many jobs in parallel; `nproc` is the number
+of CPUs:
+
+[source]
+----
+make -j"$(nproc)"
+----
+
+The compressed kernel image is written to `arch/<arch>/boot/bzImage`, where
+`<arch>` is the architecture, e.g. `x86`. Install the modules and the kernel
+with:
+
+[source]
+----
+sudo make modules_install
+sudo make install
+----
+
+On Ubuntu, to rebuild Ubuntu's own kernel packages rather than a mainline
+kernel, install the build dependencies of the running kernel's package:
+
+[source]
+----
+sudo apt-get build-dep linux-image-"$(uname -r)"
+----
+
+This needs the source repositories (`deb-src`) to be enabled. If you clone
+Ubuntu's kernel from Git, generate the files needed for packaging with
+`fakeroot debian/rules clean`.

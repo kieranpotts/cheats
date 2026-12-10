@@ -1,0 +1,38 @@
+= pacman package manager
+
+`pacman` is the package manager for Arch Linux and its derivatives, such as
+Manjaro.
+
+Search the package database, by name and description:
+
+[source]
+----
+pacman -Ss <keyword> [<keyword> ...]
+----
+
+Install one or more packages, with their dependencies. Run the same command to
+upgrade a package that's already installed:
+
+[source]
+----
+sudo pacman -S <package-name> [<package-name> ...]
+----
+
+Refresh the package database, and upgrade every installed package:
+
+[source]
+----
+sudo pacman -Syu
+----
+
+Arch is a rolling release, and doesn't support partial upgrades. Don't refresh
+the database without also upgrading (`pacman -Sy <package-name>`), because a
+package installed that way can be built against newer libraries than the rest
+of the system.
+
+Remove a package, along with any dependencies that nothing else needs:
+
+[source]
+----
+sudo pacman -Rs <package-name>
+----

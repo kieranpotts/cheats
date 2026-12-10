@@ -1,0 +1,56 @@
+= System logs
+
+== `journalctl`
+
+On systemd-based distros, the journal collects log messages from the kernel and
+from every service. Read it with `journalctl`.
+
+[source]
+----
+journalctl -xe                     # Jump to the end, with explanations of known errors.
+journalctl -f                      # Follow new messages as they're logged.
+journalctl -u <unit>               # One systemd unit's messages, e.g. -u ssh.
+journalctl -t <identifier>         # Messages with one syslog identifier, e.g. -t sshd.
+journalctl -b                      # Since the last boot. -b -1 is the boot before.
+journalctl -p err                  # Only this priority and above.
+journalctl -S yesterday            # Since a time. -U is until.
+journalctl -p err -S yesterday     # Errors since yesterday.
+----
+
+Options combine, e.g. `journalctl -f -u ssh` follows one service's log.
+
+Priorities, from most to least severe, are `emerg`, `alert`, `crit`, `err`,
+`warning`, `notice`, `info`, and `debug`. Times can be absolute
+(`"2026-01-31 09:00"`) or relative (`yesterday`, `today`, `-1h`).
+
+By default, unless you're root or in the `adm` or `systemd-journal` group, you
+see only your own messages.
+
+== Log files
+
+Many services also write, or only write, to text files in `/var/log/`. Read
+them with `less`, or watch them with `tail -f`:
+
+[source]
+----
+sudo tail -f /var/log/syslog
+----
+
+[cols="1,3"]
+|===
+| File | Contents
+
+| `/var/log/syslog` | General system messages, on Debian and Ubuntu.
+| `/var/log/messages` | General system messages, on RHEL, Fedora, and similar.
+| `/var/log/auth.log` | Logins, `sudo`, and other authentication, on Debian
+and Ubuntu.
+| `/var/log/secure` | The same, on RHEL, Fedora, and similar.
+| `/var/log/audit/` | The Linux audit daemon's logs (`auditd`).
+|===
+
+Some services keep their own logs in a subdirectory, e.g. `/var/log/nginx/`.
+If a service's messages aren't in the general log, look for a directory
+named after it.
+
+Newer distros may not run a syslog daemon at all, and so have no `syslog` or
+`messages` file. Use `journalctl` instead.

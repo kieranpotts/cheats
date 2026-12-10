@@ -8,5 +8,46 @@ output of `du` may not match the output of link:./df.adoc[`df`], which reports
 absolute file space. If files have been deleted but their blocks not yet freed,
 `du` will still report the space used by those files, while `df` will not.
 
+[cols="1,3"]
+|===
+| Option | Effect
+
+| `-s`, `--summarize` | Show only a total for each argument, not every
+subdirectory.
+| `-h`, `--human-readable` | Show sizes like `1K`, `234M`, `2G`.
+| `-c`, `--total` | Add a grand total line.
+| `-d <n>`, `--max-depth=<n>` | Show directories only down to depth `<n>`.
+| `-t <size>`, `--threshold=<size>` | Show only entries at least `<size>`
+big. (GNU only.)
+|===
+
+.Example: the size of each file and directory in the current directory
+----
+du -sh *
+----
+
+`*` doesn't match hidden files. `.[!.]*` matches them, without matching `.` and
+`..`:
+
+.Example: the same, including hidden entries, with a grand total
+----
+du -sch .[!.]* *
+----
+
+.Example: find what's filling the root filesystem
+----
+sudo du -sch /.[!.]* /*
+----
+
+.Example: every directory under `/` that uses at least 1 GB
+----
+sudo du --threshold=1G -ch /.[!.]* /*
+----
+
+Add `-x` to stay on one filesystem, so that `du /` skips `/proc` and other
+mounts, and `2>/dev/null` to hide "Permission denied" errors.
+
+Pipe through `sort -h` to order human-readable sizes: `du -sh * | sort -h`.
+
 See also the link:../utilities/ncdu.adoc[`ncdu`] utility, which provides a more
 user-friendly interface for disk usage analysis.

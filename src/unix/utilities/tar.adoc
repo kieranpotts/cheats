@@ -1,0 +1,85 @@
+= `tar`
+
+The `tar` ("tape archive") command bundles files and directories into a
+single archive file, and extracts them again. It can also compress the
+archive.
+
+[cols="1,3"]
+|===
+| Option | Effect
+
+| `-c`, `--create` | Create a new archive.
+| `-x`, `--extract` | Extract files from an archive.
+| `-t`, `--list` | List the contents of an archive.
+| `-f <archive>`, `--file=<archive>` | The archive file to read or write.
+| `-v`, `--verbose` | List each file as it's processed.
+| `-C <dir>`, `--directory=<dir>` | Change to `<dir>` first, e.g. to extract
+somewhere else.
+| `-z`, `--gzip` | Compress or decompress with gzip (`.tar.gz`, `.tgz`).
+| `-j`, `--bzip2` | Compress or decompress with bzip2 (`.tar.bz2`).
+| `-J`, `--xz` | Compress or decompress with xz (`.tar.xz`).
+| `-a`, `--auto-compress` | Choose the compression from the archive's file
+extension, when creating it.
+|===
+
+`-f` takes the next argument as the archive's name, so it must come last in a
+group of short options: `-czf archive.tar.gz`, not `-cfz`.
+
+== Creating archives
+
+.Example: archive a directory, without compression
+----
+tar -cf my-archive.tar my-folder/
+----
+
+.Example: archive a directory, compressed with gzip, bzip2, or xz
+----
+tar -czf my-archive.tar.gz my-folder/
+tar -cjf my-archive.tar.bz2 my-folder/
+tar -cJf my-archive.tar.xz my-folder/
+----
+
+.Example: leave some directories out
+----
+tar -cf archive.tar --exclude='my-folder/sub1' --exclude='my-folder/sub3' my-folder/
+----
+
+`--exclude` applies only to the files named after it, so put it first.
+
+== Listing archives
+
+.Example: list the files in an archive, without extracting them
+----
+tar -tf archive.tar.gz
+tar -tvf archive.tar.gz   # With permissions, owners, sizes, and dates.
+----
+
+== Extracting archives
+
+When extracting or listing, GNU `tar` detects the compression itself, so `-z`,
+`-j`, and `-J` aren't needed.
+
+.Example: extract into the current directory
+----
+tar -xf archive.tar.gz
+----
+
+.Example: extract into another directory, which must exist
+----
+tar -xf archive.tar.gz -C /path/to/destination
+----
+
+.Example: extract one file or directory from an archive
+----
+tar -xf archive.tar.gz my-folder/file1
+----
+
+`--strip-components=<n>` removes the first `<n>` directories from each path as
+it's extracted. It's useful for archives that put everything inside a
+top-level directory:
+
+----
+tar -xf archive.tar.gz --strip-components=1
+----
+
+See also link:./unp.adoc[`unp`], which extracts any kind of archive.

@@ -87,3 +87,84 @@ To check the status of a service on your system:
 ----
 systemctl status <application>.service
 ----
+
+`systemctl enable --now` enables a service and starts it in one command.
+`disable --now` disables and stops it.
+
+== Listing services
+
+[source]
+----
+systemctl                            # All active units.
+systemctl list-units --type=service  # Only services.
+systemctl --failed                   # Units that failed to start.
+----
+
+== Checking a service's state
+
+These print a single word, and set the exit status, so they're useful in
+scripts:
+
+[source]
+----
+systemctl is-active <application>    # active, if it's running now.
+systemctl is-enabled <application>   # enabled, if it starts at boot.
+systemctl is-failed <application>
+----
+
+`systemctl status` shows the service's most recent log lines. See
+link:./logs.adoc[System logs] for the full log.
+
+== Masking services
+
+A disabled service can still be started by hand, or by another service that
+depends on it. Masking a service links its unit file to `/dev/null`, so it
+can't be started at all until it's unmasked:
+
+[source]
+----
+sudo systemctl mask <application>
+sudo systemctl unmask <application>
+----
+
+== Reloading unit files
+
+After you add or edit a unit file, tell systemd to reread its configuration:
+
+[source]
+----
+sudo systemctl daemon-reload
+----
+
+== Targets
+
+Targets group units together, to bring the system to a particular state. They
+replace the runlevels of SysV init: `multi-user.target` is a text-mode system
+with networking, and `graphical.target` adds a desktop.
+
+[source]
+----
+systemctl get-default                            # The target the system boots into.
+sudo systemctl set-default multi-user.target     # Boot to a text console from now on.
+----
+
+== Older init systems
+
+Before systemd, most distros used SysV init, which manages services with
+scripts in `/etc/init.d/`. Ubuntu used Upstart from 6.10 until it switched to
+systemd in 15.04. On those systems, use the `service` command:
+
+[source]
+----
+sudo service <service> start
+sudo service <service> stop
+sudo service <service> status
+service --status-all
+----
+
+In the output of `service --status-all`, `+` marks a running service, `-` a
+stopped one, and `?` one whose status is unknown, such as an Upstart job.
+List Upstart jobs with `sudo initctl list`.
+
+The `service` command still works on systemd-based distros, where it passes the
+command on to `systemctl`.

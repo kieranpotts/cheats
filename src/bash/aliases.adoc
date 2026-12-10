@@ -22,7 +22,9 @@ unalias ll   # Remove an alias.
 ----
 
 Aliases are commonly defined in `~/.bashrc` so they're available in every
-interactive shell session.
+interactive shell session. On Debian and Ubuntu, the default `~/.bashrc` also
+sources `~/.bash_aliases` if it exists, so aliases can be kept in a file of
+their own.
 
 Unlike a link:./fns/declaration.adoc[function], an alias:
 

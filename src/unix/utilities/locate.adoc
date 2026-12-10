@@ -1,0 +1,30 @@
+= `locate`
+
+The `locate` command finds files by name. It searches a database of every
+file's path, rather than the filesystem, so it's much faster than
+link:../commands/find.adoc[`find`].
+
+----
+locate mykey.pem
+----
+
+The pattern matches anywhere in the path. Pipe the results through `grep` to
+narrow them down when you remember only part of a name:
+
+----
+locate pem | grep mykey
+----
+
+`locate -i` ignores case, and `locate -c` counts the matches instead of
+listing them.
+
+The database is usually rebuilt once a day, by a scheduled job. So `locate`
+doesn't find files created since then, and may list files that have since
+been deleted. Update the database by hand with:
+
+----
+sudo updatedb
+----
+
+`locate` isn't installed by default on all distributions. On Debian and
+Ubuntu, install the `plocate` package.

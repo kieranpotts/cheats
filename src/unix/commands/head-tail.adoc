@@ -13,3 +13,18 @@ a switch specifying the number of lines to view:
 ----
 tail -2 <file_name>
 ----
+
+Both show 10 lines by default. `-n <number>` is the portable form of the line
+count option: `head -n 2 <file_name>`.
+
+== Following a file
+
+`tail -f` keeps the file open, and prints lines as they're appended to it. It's
+the usual way to watch a log file. Press Ctrl+C to stop.
+
+----
+tail -f /var/log/syslog
+----
+
+`tail -F` does the same, but keeps following if the file is rotated, ie.
+renamed and replaced by a new file with the same name.

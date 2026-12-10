@@ -303,6 +303,70 @@ On the next GPG command, it will take a few seconds for the agent to start up,
 and then you will be prompted for your passphrase again.
 ======
 
+== Managing keys
+
+Create a key pair. `--gen-key` asks only for a name and email address, and uses
+default settings for the rest. `--full-generate-key` asks about every setting:
+
+----
+$ gpg --gen-key
+----
+
+List the keys in your keyring. `--keyid-format long` shows the 16-character key
+IDs that other commands accept:
+
+----
+$ gpg --list-keys --keyid-format long
+$ gpg --list-secret-keys --keyid-format long
+----
+
+=== Sharing your public key
+
+Your public key is of use only if others have it. Export it to a file, to send
+to people or publish on a website:
+
+----
+$ gpg --armor --export <email-or-key-id> > public_key.asc
+----
+
+`--armor` writes the key as ASCII text, rather than binary. Make sure you're
+exporting the public key. Never share the private key.
+
+Alternatively, upload it to a public key server, from which others can fetch
+it by its ID:
+
+----
+$ gpg --keyserver keys.openpgp.org --send-keys <key-id>
+$ gpg --keyserver keys.openpgp.org --recv-keys <key-id>    # Fetch someone else's key.
+----
+
+`keys.openpgp.org` publishes the email addresses in a key only after it has
+sent a verification email to each one. Older key servers such as `pgp.mit.edu`
+and `keys.gnupg.net` are unreliable or no longer run.
+
+=== Revoking a key
+
+If your private key is lost or stolen, publish a revocation certificate, so
+others know to stop trusting the key. GnuPG 2.1 and later create one
+automatically when a key is created, in `~/.gnupg/openpgp-revocs.d/`. Create
+one yourself, and keep it somewhere safe and separate from the key:
+
+----
+$ gpg --output revoke.asc --gen-revoke <key-id>
+----
+
+To revoke the key, import the certificate, then send the revoked key to the
+key server:
+
+----
+$ gpg --import revoke.asc
+$ gpg --keyserver keys.openpgp.org --send-keys <key-id>
+----
+
+On old systems, key generation could stall while waiting for random data, and
+installing `haveged` was the usual fix. Linux kernels since 5.6 don't block
+like this, so it's no longer needed.
+
 == Passphrase caching
 
 When you use your GPG private key, you may be prompted for your passphrase. To

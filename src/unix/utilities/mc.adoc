@@ -1,0 +1,48 @@
+= `mc`
+
+https://midnight-commander.org/[Midnight Commander] (`mc`) is a console file
+manager with two side-by-side panels. Copy and move operations act on the
+selected file in the current panel, and target the directory open in the other
+panel.
+
+== Browsing mode
+
+[cols="1,3"]
+|===
+| Key | Action
+
+| F1 | Help.
+| F2 | The user menu.
+| F3 | View the selected file.
+| F4 | Edit the selected file in the built-in editor.
+| F5 | Copy the selected file to the other panel's directory.
+| F6 | Move the selected file to the other panel's directory.
+| F7 | Make a new directory in the current panel.
+| F8 | Delete the selected file or directory.
+| F9 | Open the menu bar.
+| F10 | Quit.
+|===
+
+== Editing mode
+
+The built-in editor opens with F4 from the browser. Run it on its own with:
+
+----
+mcedit <filename>
+----
+
+[cols="1,3"]
+|===
+| Key | Action
+
+| F1 | Help.
+| F2 | Save the file.
+| F3 | Start a selection; move the cursor, then press F3 again to end it.
+| F4 | Search and replace.
+| F5 | Copy the selected text to the cursor.
+| F6 | Move the selected text to the cursor.
+| F7 | Search.
+| F8 | Delete the selected text.
+| F9 | Open the menu bar.
+| F10 | Quit the editor.
+|===

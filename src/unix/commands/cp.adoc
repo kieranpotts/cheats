@@ -14,3 +14,16 @@ in the current directory to `/usr/tmp`:
 ----
 cp * /usr/tmp
 ----
+
+.Example: copy a directory and everything in it
+----
+cp -R source_dir destination_dir
+----
+
+.Example: preserve the original's owner, group, permissions, and timestamps
+----
+cp -p source destination
+----
+
+`cp -a` (GNU) combines `-R` and `-p`, and also copies symbolic links as links.
+It's the usual way to copy a directory tree exactly.

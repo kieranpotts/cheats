@@ -5,4 +5,11 @@ $ dig <domain>    # Gets DNS information for domain.
 $ dig -x <host>   # Reverse lookup host.
 ----
 
+Query a particular DNS server, e.g. to check that an internal DNS server
+resolves names properly. `+short` prints only the answer:
+
+----
+$ dig example.com @<dns-server> +short
+----
+
 link:./dog.adoc[`dog`] is an alternative.

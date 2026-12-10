@@ -17,4 +17,39 @@ ps aux
 ps -ef
 ----
 
+.Example: list the processes run by a user
+----
+ps -u root
+----
+
+== Choosing the output
+
+`-o` selects the columns to show. `--sort` orders the rows: prefix a column
+with `-` to sort in descending order. (`--sort` and `--forest` are GNU `ps`
+options.)
+
+.Example: show processes as a tree, with each process under its parent
+----
+ps -e -o pid,args --forest
+----
+
+.Example: the processes using the most CPU
+----
+ps -e -o pid,pcpu,state,cputime,args --sort -pcpu | head
+----
+
+.Example: the processes using the most memory (resident set size, in KiB)
+----
+ps -e -o pid,rss,args --sort -rss | head
+----
+
+.Example: list the threads of a process, by command name
+----
+ps -C firefox -L -o pid,tid,pcpu,state
+----
+
+`-C <name>` selects processes by command name, and `-p <pid>` by PID. `-L`
+shows one line per thread.
+
 See also `top`/`htop` for a live, continuously updating view of processes.
+See also link:../../linux/monitoring.adoc[Performance monitoring].

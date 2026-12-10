@@ -89,7 +89,9 @@ ps -p $$ -o comm=     # The shell that's actually running.
 echo "$0"             # Usually the shell's name in an interactive shell.
 echo "$SHELL"         # The user's LOGIN shell – not necessarily the current one.
 cat /etc/shells       # Shells allowed as login shells.
+chsh -l               # The same list, on distros whose chsh supports it.
 chsh -s /bin/bash     # Change your login shell (it must be in /etc/shells).
+sudo chsh -s /usr/bin/fish alice   # Change another user's login shell.
 exec bash             # Replace the current shell with Bash, for this session.
 ----
 

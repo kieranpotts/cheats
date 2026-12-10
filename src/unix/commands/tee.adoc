@@ -1,0 +1,45 @@
+= `tee`
+
+The `tee` command copies its standard input to standard output, and also to
+each of the files it's given. It's named after the T-shaped pipe fitting that
+splits one flow into two.
+
+.Example: show output on the screen and also save it to a file
+----
+ls | tee file
+----
+
+.Example: write to several files at once
+----
+ls | tee file1 file2 file3
+----
+
+By default `tee` overwrites its files. `-a` appends to them instead:
+
+----
+ls | tee -a file
+----
+
+`tee` can save a copy of the data in the middle of a pipeline, and pass it on
+unchanged. This example backs up the current crontab, edits it with `sed`, and
+installs the result:
+
+----
+crontab -l | tee crontab-backup.txt | sed 's/old/new/' | crontab -
+----
+
+`sudo` doesn't apply to a shell redirection, so `sudo echo text > /etc/file`
+fails. Pipe into `sudo tee` instead, and discard its copy of the output:
+
+----
+echo '192.168.1.44 remote_pc' | sudo tee -a /etc/hosts > /dev/null
+----
+
+[cols="1,3"]
+|===
+| Option | Effect
+
+| `-a`, `--append` | Append to the files, rather than overwriting them.
+| `-i`, `--ignore-interrupts` | Ignore `SIGINT`, so Ctrl+C doesn't stop
+`tee` before the end of its input.
+|===

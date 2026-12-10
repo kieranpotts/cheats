@@ -8,8 +8,10 @@ If creating nested directories, you can use the `-p` option to automatically
 create all parent directories recursively, as needed:
 
 ----
-mkdir -pr <dir-one>/<dir-two>/<dir-three>
+mkdir -p <dir-one>/<dir-two>/<dir-three>
 ----
+
+With `-p`, `mkdir` also doesn't fail if the directory already exists.
 
 To make a directory and set permissions at the same time:
 

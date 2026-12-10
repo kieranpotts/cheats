@@ -6,6 +6,9 @@ them in practice, optimizing your workflow, and hardening servers.
 
 == Client setup
 
+* link:./connecting.adoc[Connecting] — Connect to a server, via jump hosts, and
+  install your public key on it
+* link:./scp.adoc[`scp`] — Copy files to and from remote machines
 * link:./key-generation.adoc[Key generation] — Create SSH key pairs (ed25519 or
   RSA)
 * link:./github-authentication.adoc[GitHub authentication] — Add your public key

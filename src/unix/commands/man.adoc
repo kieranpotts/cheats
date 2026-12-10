@@ -16,7 +16,32 @@ the section number to disambiguate:
 man 5 passwd
 ----
 
-.Example: search manual page descriptions by keyword
+.Example: search manual page names and descriptions by keyword
 ----
 man -k <keyword>
 ----
+
+.Example: search the full text of all manual pages (slow)
+----
+man -K <keyword>
+----
+
+== Other sources of help
+
+[cols="1,3"]
+|===
+| Command | Shows
+
+| `apropos <keyword>` | Pages whose name or one-line description matches
+`<keyword>`. The same as `man -k`. Useful when you can't remember a command's
+name.
+| `whatis <name>` | The one-line description of `<name>`. The same as
+`man -f`.
+| `info <name>` | The GNU Info documentation for `<name>`. GNU tools often
+have fuller documentation here than in their man pages.
+| `help` | The list of Bash builtins.
+| `help <name>` | Help for a Bash builtin, such as `cd` or `read`, which has
+no man page of its own.
+| `<command> --help` | Most commands' own usage summary. Some accept `-h`
+instead.
+|===

@@ -2,8 +2,24 @@
 
 See also link:../bash[Bash cheats] and See also link:../unix[Unix cheats].
 
-* link:./apt.adoc[APT package manager]
 * link:./distros.adoc[Linux distributions]
 * link:./kernel.adoc[Linux kernel]
-* link:./systemd.adoc[systemd]
 * link:./users.adoc[User management in Linux]
+
+== Packages
+
+* link:./apt.adoc[APT package manager]
+* link:./pacman.adoc[pacman package manager]
+* link:./yum.adoc[YUM and DNF package managers]
+
+== System administration
+
+* link:./systemd.adoc[systemd]
+* link:./logs.adoc[System logs]
+* link:./networking.adoc[Network configuration]
+* link:./chroot.adoc[`chroot`]
+
+== System information
+
+* link:./hardware.adoc[Hardware information]
+* link:./monitoring.adoc[Performance monitoring]

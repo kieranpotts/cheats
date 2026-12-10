@@ -1,0 +1,77 @@
+= Connecting to a server
+
+== Installation
+
+The OpenSSH client is installed by default on most Linux distributions. To
+accept SSH connections, install the server too:
+
+[source]
+----
+sudo apt install openssh-client openssh-server   # Debian, Ubuntu.
+sudo dnf install openssh-clients openssh-server  # Fedora, RHEL.
+sudo pacman -S openssh                           # Arch Linux.
+----
+
+== Connecting
+
+[source]
+----
+ssh -p <port> <user>@<server>
+----
+
+* `<port>` is the port the server listens on. Leave out `-p` for the default,
+  22.
+* `<user>` must be an account on the server. Leave out `<user>@` if it's the
+  same as your username on the local machine.
+* `<server>` is the server's host name or IP address.
+
+Example:
+
+[source]
+----
+ssh -p 2020 usr1@web-servers.com
+----
+
+Use a particular private key with `-i`:
+
+[source]
+----
+ssh -i ~/.ssh/id_ed25519 <user>@<server>
+----
+
+Rather than type these options every time, save them in the
+link:./ssh-config.adoc[SSH config file].
+
+== Jump hosts
+
+When you can't reach a server directly, connect through another server that
+can, with `-J` (OpenSSH 7.3+):
+
+[source]
+----
+ssh -J usr1@10.0.0.1:2020 usr2@10.0.0.2 -p 2222
+----
+
+This connects to `10.0.0.2`, on port 2222, through `10.0.0.1`, on port 2020.
+You need an account on both. Separate several jump hosts with commas. The
+equivalent setting in the SSH config file is `ProxyJump`.
+
+== Installing your public key
+
+To log in with a key instead of a password, append your public key to
+`~/.ssh/authorized_keys` on the server. `ssh-copy-id` does this for you:
+
+[source]
+----
+ssh-copy-id -i ~/.ssh/id_ed25519.pub <user>@<server>
+----
+
+Without `ssh-copy-id`:
+
+[source]
+----
+ssh <user>@<server> 'mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys' < ~/.ssh/id_ed25519.pub
+----
+
+See link:./key-generation.adoc[Key generation] to create a key pair, and the
+permissions the files need.

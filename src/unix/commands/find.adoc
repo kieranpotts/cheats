@@ -1,0 +1,30 @@
+= `find`
+
+The `find` command searches a directory tree for files that match a set of
+tests, such as their name, type, or age.
+
+.Example: find files by name, under a directory
+----
+find /var/www -name '*.css'
+----
+
+Quote the pattern, so the shell passes it to `find` rather than expanding it.
+`-iname` matches case-insensitively.
+
+.Example: search the whole filesystem
+----
+find / -name mykey.pem -print 2>/dev/null
+----
+
+`-print`, which prints the path of each match, is the default action.
+`2>/dev/null` hides the "Permission denied" errors for directories you can't
+read.
+
+`find` walks the filesystem every time it runs, so it's slow on large trees,
+but always up to date. link:../utilities/locate.adoc[`locate`] is much faster,
+but searches a database that may be out of date.
+
+See link:./chmod.adoc[`chmod`] for an example of running a command on every
+match with `-exec`.
+
+See also link:../utilities/fd.adoc[`fd`], a faster and friendlier alternative.

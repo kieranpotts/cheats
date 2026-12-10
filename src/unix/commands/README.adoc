@@ -25,7 +25,7 @@ Barschel (archived).
 * link:../../bash/ui/read.adoc[`read`] — Read a line from standard input.
 * `sh` — Shell, the standard command language interpreter.
 * link:./sleep.adoc[`sleep`] — Suspend execution for an interval.
-* `tee` — Duplicate the standard output.
+* link:./tee.adoc[`tee`] — Duplicate the standard output.
 * `test` — Evaluate expression.
 * `true` — Return true value.
 * `xargs` — Construct argument lists and invoke utility.
@@ -44,10 +44,10 @@ Barschel (archived).
 
 == User management
 
-* `id` — Return user identity.
+* link:../users.adoc#_listing_a_users_groups[`id`] — Return user identity.
 * `logname` — Return the user's login name.
 * `newgrp` — Change to a new group.
-* `who` — Display a list of users currently on the system.
+* link:../users.adoc#_who_is_logged_in[`who`] — Display a list of users currently on the system.
 * `write` — Write to another user's terminal.
 
 == Filesystem commands
@@ -66,7 +66,7 @@ Barschel (archived).
 * `dirname` — Return the directory portion of a pathname.
 * link:./du.adoc[`du`] — Estimate file space usage.
 * `file` — Determine file type.
-* `find` — Find files.
+* link:./find.adoc[`find`] — Find files.
 * `ln` — Link files.
 * link:./ls.adoc[`ls`] — List directory contents.
 * link:./mkdir.adoc[`mkdir`] — Make directories.
@@ -75,7 +75,7 @@ Barschel (archived).
 * `pathchk` — Check pathnames.
 * link:./pwd.adoc[`pwd`] — Returns the "present working directory".
 * link:./rm.adoc[`rm`] — Remove directory entries.
-* `rmdir` — Remove directories, if they are empty.
+* link:./rm.adoc#_rmdir[`rmdir`] — Remove directories, if they are empty.
 * link:./touch.adoc[`touch`] — Change file access and modification times.
 * `uudecode` — Decode a binary file.
 * `uuencode` — Encode a binary file.
@@ -134,7 +134,7 @@ Barschel (archived).
 * `tty` — Return user's terminal name.
 * `umask` — Get or set file mode creation mask.
 * `unalias` — Remove alias definitions.
-* `uname` — Return system name.
+* link:./uname.adoc[`uname`] — Return system name.
 
 ****
 To find out more about any Unix command or program, view its man pages with the

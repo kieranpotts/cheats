@@ -9,3 +9,18 @@ It can also be used to identify the processes that own a particular port:
 ----
 $ lsof -i :22
 ----
+
+List the files that a process has open, by PID (`$$` is the current shell):
+
+----
+$ lsof -p $$
+----
+
+List the processes that have files open under a path:
+
+----
+$ lsof ~
+----
+
+`lsof +D <dir>` searches the whole directory tree, which is slower. Both are
+useful when a filesystem can't be unmounted because it's "busy".

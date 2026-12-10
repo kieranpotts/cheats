@@ -1,0 +1,61 @@
+= Performance monitoring
+
+== Statistics
+
+The `*stat` tools print a report every few seconds. Most take an interval and
+a count, e.g. `vmstat 2 10` prints a report every 2 seconds, 10 times. The first
+report shows averages since boot.
+
+[cols="1,3"]
+|===
+| Command | Reports
+
+| `mpstat 2 10` | CPU usage. `mpstat -P ALL` reports each CPU separately.
+| `vmstat 2 10` | Processes, memory, swap, I/O, and CPU, one line per report.
+| `iostat -kx 2` | Disk I/O, per device, in kilobytes, with extended
+statistics.
+| `free -h` | Memory and swap use, in human-readable units.
+|===
+
+`mpstat` and `iostat` are in the `sysstat` package.
+
+See also link:../unix/utilities/dstat.adoc[`dstat`], which combines the output
+of `vmstat`, `iostat`, and `ifstat`.
+
+== Network
+
+[source]
+----
+ss -tlnp      # Listening TCP sockets, and the processes that own them.
+ss -ulnp      # Listening UDP sockets.
+ss -xlp       # Listening Unix domain sockets.
+sudo iftop    # Live network traffic, per connection.
+----
+
+`ss` replaces `netstat`, from the older `net-tools` package. `netstat` takes the
+same options, e.g. `netstat -ntlp`. Run either with `sudo` to see the processes
+that belong to other users.
+
+== Processes
+
+`top` shows a continually updated list of processes, sorted by CPU use. Press
+`q` to quit.
+
+Alternatives with more features:
+
+[cols="1,3"]
+|===
+| Command | Description
+
+| link:../htop/README.adoc[`htop`] | A friendlier `top`. `htop -d 5` updates
+every half a second (the delay is in tenths of a second).
+| `atop` | Also logs system and process activity to disk, every 10 minutes by
+default, so you can look back at what happened earlier.
+| link:../unix/utilities/iotop.adoc[`iotop`] | Disk I/O, per process. Needs
+root.
+| `iftop` | Network traffic, per connection. Needs root.
+|===
+
+See link:../unix/commands/ps.adoc[`ps`] for one-off listings, and
+link:../unix/utilities/lsof.adoc[`lsof`] for the files and sockets a process
+has open.
