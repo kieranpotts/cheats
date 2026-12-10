@@ -1,0 +1,191 @@
+= Docker images
+
+An image is a read-only collection of filesystem layers plus metadata. See
+link:./concepts.adoc#_images_vs_containers[Images vs containers] for how images,
+layers, and containers relate to each other.
+
+== Image namespaces
+
+Image names fall into three namespaces:
+
+* *Official images* live in the root namespace, eg. `ubuntu`, `busybox`,
+  `redis`, `postgres`. Docker Inc. curates them, but they are generally
+  authored and maintained by third parties. They include small "Swiss Army
+  knife" images like `busybox`, distro images to use as bases for your builds,
+  and ready-to-use services.
+
+* *User and organization images* on Docker Hub are prefixed with the account
+  name, in the form `<user>/<image>`, eg. `jpetazzo/clock`.
+
+* *Self-hosted images* live on a registry other than Docker Hub. Their names
+  start with the registry's hostname (or IP address) and, optionally, its port,
+  eg. `registry.example.com:5000/my-team/my-image` or
+  `localhost:5000/wordpress`.
+
+The full form of an image reference is:
+
+----
+[<registry-host>[:<port>]/][<namespace>/]<repository>[:<tag>|@<digest>]
+----
+
+== Tags and digests
+
+Tags identify versions or variants of an image, eg. `ubuntu:24.04`,
+`node:20-alpine`. If you don't give a tag, Docker assumes `:latest`. The
+`latest` tag is just a convention: it is whatever the publisher last tagged as
+`latest`, and it changes often.
+
+Leave the tag off when you are prototyping or experimenting, and you just want
+the newest version.
+
+Specify a tag when:
+
+* Recording a procedure in a script or Dockerfile.
+* Deploying to production.
+* You need the same version to be used everywhere.
+* You need builds to be repeatable later.
+
+Tags are mutable: a publisher can move a tag to point at a different image. A
+digest is an immutable content hash of an image. Pin to a digest for strict
+reproducibility:
+
+[source,sh]
+----
+docker pull ubuntu@sha256:<digest>
+----
+
+`docker images --digests` shows the digests of local images.
+
+== Searching for images
+
+`docker search <keyword>` +
+Search Docker Hub. You cannot list every image in a registry, but you can
+search by keyword. In the results:
+
+* "Stars" indicate the popularity of an image.
+* "Official" marks images in the root namespace.
+* "Automated" marks images built automatically by Docker Hub from a linked
+  source repository, so their build recipe is always available.
+
+== Downloading images
+
+Images are downloaded in two ways:
+
+* Explicitly, with `docker pull <image>[:<tag>]`.
+* Implicitly, when `docker run` cannot find the image locally.
+
+Docker downloads each of the image's layers. Layers that are already present
+locally (eg. because another image shares them) are not downloaded again.
+
+== Building images interactively
+
+The preferred way to build an image is with a Dockerfile and `docker build`,
+which is automated and repeatable. See link:./dockerfile.adoc[Dockerfile]. But
+it is useful to know how to build an image by hand, because this is what
+`docker build` does under the hood.
+
+Start a container from a base image, and make some changes in it:
+
+[source,sh]
+----
+docker run -it ubuntu
+# Inside the container:
+apt-get update && apt-get install -y figlet
+exit
+----
+
+The container is now stopped, but it still exists on disk. Inspect what changed
+compared to the base image with `docker diff`:
+
+[source,console]
+----
+$ docker diff <container-id>
+C /root
+A /root/.bash_history
+C /usr
+C /usr/bin
+A /usr/bin/figlet
+...
+----
+
+`A` means added, `C` changed, and `D` deleted.
+
+Freeze those changes into a new layer, and a new image, with `docker commit`.
+The command prints the ID of the new image:
+
+[source,sh]
+----
+docker commit <container-id>
+----
+
+Referring to an image by its ID is inconvenient. Give it a name with
+`docker tag`, or pass the name as an extra argument to `docker commit`:
+
+[source,sh]
+----
+docker tag <image-id> figlet
+# Or:
+docker commit <container-id> figlet
+
+docker run -it figlet
+----
+
+Manual processes are error-prone and hard to repeat. Once you have worked out
+the steps, encode them in a Dockerfile instead.
+
+== Image history
+
+`docker history <image>` +
+List the layers that make up an image. For each layer, it shows when it was
+created, its size, and the command that created it. When an image is built from
+a Dockerfile, each layer corresponds to an instruction in the Dockerfile.
+
+[source,console]
+----
+$ docker history figlet
+IMAGE          CREATED        CREATED BY                                SIZE
+f9e8f1642759   1 hour ago     /bin/sh -c apt-get install -y figlet      1.6MB
+7257c37726a1   1 hour ago     /bin/sh -c apt-get update                 21.6MB
+07c86167cdc4   4 days ago     /bin/sh -c #(nop) CMD ["/bin/bash"]       0B
+<missing>      4 days ago     /bin/sh -c #(nop) ADD file:b...           188MB
+----
+
+`<missing>` means the layer was built on another machine (eg. it was pulled as
+part of the base image), so there is no local intermediate image for it.
+
+== Creating base images
+
+There is a chicken-and-egg problem: the only way to create an image is to
+freeze a container, and the only way to create a container is to instantiate an
+image. Two escape hatches break the cycle:
+
+* `scratch` is a special, empty image. `FROM scratch` starts a build from
+  nothing. It is commonly used for images that contain a single, statically
+  linked binary.
+
+* `docker import <tarball>` loads a tarball of a root filesystem as a new,
+  single-layer image.
+
+You will rarely need to do either, because official base images cover almost
+every need.
+
+== Pushing images to a registry
+
+To share an image via Docker Hub (or any other registry):
+
+. Log in to the registry with `docker login`. For a registry other than Docker
+  Hub, give its hostname: `docker login registry.example.com`.
+
+. Tag the image with a name in your namespace, eg.
+  `docker tag myimage myusername/myimage:1.0`. For a self-hosted registry, the
+  name must include the registry host, eg.
+  `registry.example.com:5000/myimage:1.0`.
+
+. Push it: `docker push myusername/myimage:1.0`. If you leave off the tag,
+  Docker pushes `latest`.
+
+Anybody with access can then `docker run myusername/myimage:1.0` from any
+Docker host. You need write access to the repository to push to it. Docker Hub
+repositories can be public or private.
+
+`docker logout [<registry-host>]` removes stored credentials.

@@ -23,8 +23,10 @@ There are three types of Docker volumes:
   on the host system, which will be something like
   `/var/lib/docker/volumes/<random-hash>/_data`. This is called an anonymous
   volume, and each anonymous volume is scoped to a specific container. It means
-  host files cannot be shared between containers (normally a good thing), and
-  the volume is removed when the container is removed.
+  host files cannot be shared between containers (normally a good thing).
+  Anonymous volumes are not removed when the container is removed, unless the
+  container was started with `docker run --rm` or removed with `docker rm -v`.
+  Otherwise, they linger until you clean them up with `docker volume prune`.
 
 * The third option is an extension of the second, called a named volume:
   `docker run -v name:/var/lib/mysql/data`. Named volumes are RECOMMENDED for
@@ -52,7 +54,7 @@ services:
     # ...
 
 volumes:
-  - db-data
+  db-data:
 ----
 
 The guest path will be specified in the documentation for the container image.
@@ -120,3 +122,210 @@ or equivalent features of other IDEs – see the
 https://containers.dev/[Dev Containers Specification]). The IDE loads a
 container's virtual file system and thus you develop directly inside of a
 running container. This provides highly consistent development environments.
+
+== The -v syntax
+
+The full syntax of the `-v` (`--volume`) flag is:
+
+----
+-v [<host-path>|<volume-name>:]<container-path>[:ro|rw]
+----
+
+* If the first part contains a `/`, it is a host path (a *bind mount*).
+  Otherwise, it is the name of a named volume. Host paths MUST be absolute on
+  the command line (Compose files allow relative paths like `./data`).
+* If the host path doesn't exist, Docker creates it, as a directory owned by
+  `root`. If a named volume doesn't exist, Docker creates it.
+* Append `:ro` to mount the volume read-only. The default is `rw`.
+
+[source,sh]
+----
+# Mount the current directory into the container, eg. for live code editing.
+docker run -d -v $(pwd):/src -p 80:9292 jpetazzo/namer
+
+# Mount configuration read-only.
+docker run -d -v /etc/myapp:/etc/myapp:ro myapp
+----
+
+== The --mount syntax
+
+`--mount` is a more explicit alternative to `-v`, using comma-separated
+key-value pairs. It is easier to read, and supports more options.
+
+[source,sh]
+----
+# Named volume.
+docker run --mount type=volume,source=my_volume,target=/app/data <image>
+
+# Bind mount.
+docker run --mount type=bind,source=/path/on/host,target=/app/data,readonly <image>
+
+# In-memory tmpfs mount (never written to the host's disk).
+docker run --mount type=tmpfs,target=/tmp <image>
+----
+
+Unlike `-v`, `--mount type=bind` fails if the host path doesn't exist, rather
+than silently creating an empty directory.
+
+== Declaring volumes in a Dockerfile
+
+An image can declare that a directory should be a volume, with the `VOLUME`
+instruction:
+
+[source,Dockerfile]
+----
+VOLUME /uploads
+----
+
+This has the same effect as `docker run -v /uploads <image>`: every container
+started from the image gets an anonymous volume at `/uploads`, unless you mount
+something else there.
+
+To see which volumes an image declares:
+
+[source,sh]
+----
+docker image inspect --format '{{ json .Config.Volumes }}' <image>
+----
+
+To see what is actually mounted in a container, and where on the host:
+
+[source,sh]
+----
+docker inspect --format '{{ json .Mounts }}' <container>
+----
+
+== Volumes bypass copy-on-write
+
+Volumes are passthroughs to the host filesystem. They are not part of the
+container's copy-on-write layer. This has some consequences:
+
+* I/O on a volume has native performance, the same as on the host. Use volumes
+  for write-heavy data, such as databases.
+* `docker commit` does not include the contents of volumes in the new image.
+* If a Dockerfile `RUN` instruction changes the contents of a directory after it
+  has been declared with `VOLUME`, the changes are discarded.
+* If a container is started with `--read-only`, its volumes are still writable,
+  unless they were mounted with `:ro`.
+
+When an empty named volume is mounted into a directory that already contains
+files in the image, Docker copies those files into the volume first. A bind
+mount, by contrast, hides whatever the image had at that path.
+
+== Sharing volumes between containers
+
+Several containers can mount the same named volume at the same time, at the
+same or different paths. Under the hood, it is the same directory on the host,
+so the containers all see the same files, in sync.
+
+[source,sh]
+----
+docker volume create website
+
+# A web server serves the content of the volume.
+docker run -d -p 8888:80 -v website:/usr/share/nginx/html nginx
+
+# Another container edits the content of the same volume.
+docker run -it -v website:/website -w /website alpine vi index.html
+----
+
+The second container could equally be an FTP server, a WebDAV server, or a Git
+receiver.
+
+`docker run --volumes-from <container>` mounts all the volumes of another
+container, at the same paths:
+
+[source,sh]
+----
+docker run -it --name alpha -v /var/log ubuntu bash
+# In another terminal:
+docker run --volumes-from alpha ubuntu cat /var/log/now
+----
+
+=== Data containers
+
+Before named volumes existed (Docker 1.9), the way to share and keep hold of
+volumes was a *data container*: a container created only to own one or more
+volumes, typically with a no-op command. Other containers then used
+`--volumes-from`. Named volumes have replaced this pattern, but you may still
+see it.
+
+[source,sh]
+----
+docker run --name files -v /var/www busybox true
+docker run --name logs -v /var/log busybox true
+
+docker run -d --volumes-from files --volumes-from logs webserver
+docker run -d --volumes-from files ftpserver
+docker run -d --volumes-from logs lumberjack
+----
+
+== Migrating data to a new container
+
+Because volumes outlive containers, you can upgrade a stateful service by
+starting a new container, from a newer image, on the old container's volumes.
+For example, to upgrade Redis:
+
+[source,sh]
+----
+docker run -d --name redis28 redis:2.8
+# ... use it ...
+docker stop redis28
+docker run -d --name redis30 --volumes-from redis28 redis:3.0
+----
+
+The new container inherits the data of the old one. With named volumes, just
+mount the same volume into the new container. Docker Compose does this
+automatically when it recreates a service's container. See
+link:./compose.adoc[Docker Compose].
+
+== Bind mounts vs named volumes
+
+Prefer named volumes, and let Docker manage the storage. Use a bind mount (a
+specific host directory) when:
+
+* You want to manage storage and snapshots yourself, eg. with LVM, ZFS, or a
+  SAN.
+* You have a separate disk with better performance (eg. SSD) or resilience (eg.
+  EBS) than the system disk, and want to put important data on it.
+* You want to share source code between the host, where it is edited, and the
+  container, where it is compiled or run.
+
+== Sharing a single file
+
+`-v` can also mount a single file, eg. a configuration file.
+
+A common example is mounting the Docker control socket, so that a container can
+manage Docker on the host (eg. CI runners, or tools like Portainer):
+
+[source,sh]
+----
+docker run -it -v /var/run/docker.sock:/var/run/docker.sock docker sh
+----
+
+[WARNING]
+====
+Mounting the Docker socket gives the container root-equivalent access to the
+host. Only do it for containers you fully trust.
+====
+
+== Removing volumes
+
+Volumes are not removed when their container stops or is removed, so data is not
+lost by accident.
+
+* `docker rm -v <container>` also removes the container's anonymous volumes.
+  So does `docker run --rm`, when the container exits.
+* Named volumes are only removed explicitly, with `docker volume rm <name>` or
+  `docker volume prune`.
+* Volumes that are no longer used by any container still show up in
+  `docker volume ls`, and can still be mounted into a new container with `-v`.
+
+You are responsible for the backup, monitoring, and cleanup of your volumes. See
+link:./commands.adoc#_volume_commands[Volume commands].
+
+== Volume plugins
+
+Volume plugins (drivers) back volumes with other storage systems, or add extra
+features, eg. NFS shares, distributed block storage, and cloud block storage
+such as AWS EBS. Select one with `docker volume create --driver <driver>`.

@@ -1,0 +1,92 @@
+= Docker Swarm
+
+Docker Swarm (aka. Swarm mode) is Docker's built-in clustering and orchestration
+tool. It turns a group of Docker hosts, called *nodes*, into a single cluster on
+which you can deploy and scale containerized applications. It provides load
+balancing, service discovery, and rolling updates.
+
+Swarm is declarative: you describe the desired state of the cluster (which
+services should run, and how many replicas of each), and the swarm managers
+work to make the actual state match it. The desired state can be described in a
+Compose file and deployed as a *stack*, or managed with `docker service`
+commands.
+
+There are two kinds of node:
+
+* *Manager nodes* maintain the cluster state and schedule services onto nodes.
+* *Worker nodes* run the containers (tasks) that managers schedule onto them.
+
+== Creating a swarm
+
+Initialize Swarm mode on the first node, which becomes a manager.
+`--advertise-addr` is the IP address that other nodes will use to reach it:
+
+[source,sh]
+----
+docker swarm init --advertise-addr <manager-ip>
+----
+
+The output includes a `docker swarm join` command with a token. Run that
+command on each machine that should join as a worker:
+
+[source,sh]
+----
+docker swarm join --token <token> <manager-ip>:2377
+----
+
+To print the join command again, or to get the command for joining additional
+managers, run these on a manager:
+
+[source,sh]
+----
+docker swarm join-token worker
+docker swarm join-token manager
+----
+
+`docker node ls` +
+List the nodes in the swarm and their status. Run it on a manager.
+
+== Deploying services
+
+Services must use images from a registry that every node can reach, because
+each node pulls the image itself.
+
+`docker service create --name <service> --replicas <n> <image>` +
+Create a service. The managers distribute the replicas across the nodes.
+
+`docker service ls` +
+List services and how many of their replicas are running.
+
+`docker service ps <service>` +
+List the tasks (containers) of a service, and the nodes they are running on.
+
+`docker service scale <service>=<n>` +
+Change the number of replicas.
+
+`docker service update --image <new-image> <service>` +
+Roll out a new image. Swarm performs a rolling update, replacing replicas
+gradually.
+
+`docker service rm <service>` +
+Remove a service.
+
+`docker stack deploy -c docker-compose.yml <stack>` +
+Deploy (or update) all the services in a Compose file as a stack.
+
+== Multi-host networking
+
+Containers on different nodes communicate over *overlay* networks, which Docker
+implements with VXLAN tunnels between the hosts.
+
+[source,sh]
+----
+docker network create --driver overlay mynet
+docker service create --network mynet --name api myimage
+----
+
+Once services share an overlay network, name resolution and the other
+networking features described in link:./networking.adoc[Networking] work
+across nodes exactly as they do on a single host. Swarm also provides a load
+balancer (based on Linux IPVS), and its *routing mesh* makes a published port
+reachable on every node in the swarm, whichever node the container is actually
+running on.

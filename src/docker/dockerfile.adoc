@@ -71,19 +71,19 @@ referencing the image later.
 Once the container is built, to execute it we use the `docker run` command, eg:
 
 ----
-docker run -rm -it btop-image
+docker run --rm -it btop-image
 ----
 
 To run the container in detached mode, use the `-d` flag. This will run the
 container in the background and return the container ID.
 
 ----
-docker run -rm -d btop-image
+docker run --rm -d btop-image
 ----
 
-Use the `-rm` flag for tell Docker to throw away any old containers previously
-built from the specified image. The `-it` flag is used to run the container in
-interactive mode.
+Use the `--rm` flag to tell Docker to remove the container automatically when
+it exits, so stopped containers don't accumulate. The `-it` flag is used to run
+the container in interactive mode.
 
 For containerized applications, more commonly the Dockerfile instructions
 include steps to copy some of the source files into the container. This is done
@@ -104,3 +104,444 @@ RUN npm install
 
 CMD ["npm", "start"]
 ----
+
+== Dockerfile rules
+
+* Instructions are executed in order, from top to bottom.
+* Each instruction creates a new layer in the image (strictly, only `RUN`,
+  `COPY`, and `ADD` add filesystem content; the others add metadata).
+* `FROM` MUST be the first instruction, except for comments, parser directives,
+  and `ARG` instructions that set variables used in `FROM`.
+* Lines starting with `#` are comments.
+* Only the last `CMD` and the last `ENTRYPOINT` take effect. Earlier ones are
+  overridden, so there is no point having more than one of each.
+* Instructions are written in uppercase by convention, but they are not
+  case-sensitive.
+
+== The build context
+
+In `docker build -t myimage .`, the `.` is the *build context*. The client sends
+the whole build context, as an archive, to the Docker daemon before the build
+starts. This is what allows a remote daemon to build images from local files.
+
+* Keep the build context small. A large directory (or one containing
+  `node_modules`, build output, or `.git`) makes every build slow, especially
+  over a slow link to a remote daemon.
+
+* Exclude files from the build context with a `.dockerignore` file in the
+  context's root directory. It uses a syntax similar to `.gitignore`.
++
+.`.dockerignore`
+[source,text]
+----
+.git
+node_modules
+dist
+*.log
+.env
+----
+
+* `COPY` and `ADD` can only reference files inside the build context. Absolute
+  source paths are anchored to the root of the build context, so `COPY . /src`
+  and `COPY / /src` are equivalent. Attempts to escape the context with `..`
+  are blocked, and the build fails. Otherwise, a Dockerfile could succeed on one
+  host and fail on another.
+
+== How a build works
+
+For each instruction, Docker:
+
+. Creates a temporary container from the image produced by the previous step.
+. Runs the instruction in that container.
+. Commits the container to a new intermediate image (layer).
+. Removes the temporary container.
+
+The output of each step is the base image for the next. This is the same thing
+you could do by hand with `docker run` and `docker commit`. See
+link:./images.adoc#_building_images_interactively[Building images interactively].
+
+Builds are non-interactive. No input can be given during the build, so commands
+that prompt for confirmation MUST be told not to, eg. `apt-get install -y`.
+
+== The build cache
+
+After each step, Docker keeps the resulting layer. Before executing a step, it
+checks whether it has already built the same step on top of the same parent
+layer. If so, it reuses the cached layer and skips the step. That's why a
+repeated build of an unchanged Dockerfile is almost instantaneous.
+
+* For most instructions, Docker only compares the instruction's text. So
+  `RUN apt-get install figlet cowsay` and `RUN apt-get install cowsay figlet`
+  are different steps, and `RUN apt-get update` is _not_ re-run when the
+  package mirrors are updated.
+
+* For `COPY` and `ADD`, Docker also compares a checksum of the files being
+  copied. If any file has changed, the step is re-run.
+
+* `ADD` with a remote URL always downloads the file before it can check whether
+  it has changed.
+
+* Once one step is re-run, every subsequent step is re-run too, because its
+  parent layer has changed.
+
+* Force a full rebuild with `docker build --no-cache .`.
+
+Because `apt-get update` might be cached while a later `apt-get install` is not,
+always combine them in the same `RUN` instruction.
+
+== Shell form vs exec form
+
+`RUN`, `CMD`, and `ENTRYPOINT` accept their arguments in two forms.
+
+*Shell form* is a plain string. Docker wraps it in `/bin/sh -c "..."`, so you
+get shell features such as variable expansion, pipes, and `&&`:
+
+[source,Dockerfile]
+----
+RUN apt-get install -y figlet
+----
+
+*Exec form* is a JSON array. Docker executes the program directly, with no
+shell. There is no variable expansion, but it works in images that don't contain
+`/bin/sh`, and there are no quoting surprises:
+
+[source,Dockerfile]
+----
+RUN ["apt-get", "install", "-y", "figlet"]
+----
+
+Exec form MUST use double quotes, because it is parsed as JSON.
+
+`docker history` shows the difference: a shell-form step is recorded as
+`/bin/sh -c apt-get install ...`, an exec-form step as `apt-get install ...`.
+
+Prefer exec form for `CMD` and `ENTRYPOINT`. With shell form, the container's
+main process (PID 1) is `/bin/sh`, not your application. The shell does not
+forward signals, so your application never receives the `SIGTERM` sent by
+`docker stop`, and is killed 10 seconds later instead of shutting down
+gracefully.
+
+== Instructions
+
+=== FROM
+
+Sets the base image. The image can be an official image, a specific tag, a user
+image, or an image from a self-hosted registry:
+
+[source,Dockerfile]
+----
+FROM ubuntu
+FROM ubuntu:24.04
+FROM training/sinatra
+FROM localhost:5000/funtoo
+----
+
+`FROM` can appear more than once. Each `FROM` starts a new build stage. See
+link:./multi-stage-builds.adoc[Multi-stage builds].
+
+=== RUN
+
+Executes a command at build time and records the resulting filesystem changes
+as a new layer. It is ideal for installing packages, libraries, and other files.
+
+`RUN` does not record the state of processes, and it does not start daemons in
+the final container. Anything started by `RUN` stops when that build step ends.
+To start something when the container runs, use `CMD` or `ENTRYPOINT`.
+
+Run several commands in a single step, to produce one layer instead of many.
+Break long commands across lines with `\`:
+
+[source,Dockerfile]
+----
+RUN apt-get update \
+    && apt-get install -y wget \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+----
+
+Files deleted in a later `RUN` still take up space in the earlier layer that
+created them. Clean up in the same `RUN` instruction that created the mess.
+
+=== CMD and ENTRYPOINT
+
+Both set what runs when a container starts.
+
+`CMD` sets the *default command*. Any arguments given after the image name in
+`docker run` replace it entirely:
+
+[source,Dockerfile]
+----
+FROM ubuntu
+RUN apt-get update && apt-get install -y figlet
+CMD ["figlet", "-f", "script", "hello"]
+----
+
+[source,sh]
+----
+docker run figlet          # Runs: figlet -f script hello
+docker run -it figlet bash # Runs: bash
+----
+
+`ENTRYPOINT` sets the *base command*. Arguments given after the image name in
+`docker run` are appended to it:
+
+[source,Dockerfile]
+----
+ENTRYPOINT ["figlet", "-f", "script"]
+----
+
+[source,sh]
+----
+docker run figlet salut    # Runs: figlet -f script salut
+----
+
+Use them together to give the entrypoint default arguments. `ENTRYPOINT`
+defines the command, and `CMD` defines the default parameters, which are used
+only when no arguments are given to `docker run`. Both MUST use exec form for
+this to work:
+
+[source,Dockerfile]
+----
+ENTRYPOINT ["figlet", "-f", "script"]
+CMD ["hello world"]
+----
+
+[source,sh]
+----
+docker run figlet              # Runs: figlet -f script "hello world"
+docker run figlet hola mundo   # Runs: figlet -f script hola mundo
+----
+
+Another example: `ENTRYPOINT ["nginx"]` with `CMD ["-g", "daemon off;"]`. Then
+`docker run <image> -t` runs `nginx -t` instead, to test the configuration.
+
+If `ENTRYPOINT` uses shell form, command-line arguments are silently ignored.
+`docker run figlet salut` would run `sh -c "figlet -f script" salut`, and
+`salut` becomes an argument to `sh`, not to `figlet`.
+
+To override the entrypoint, eg. to get a shell, use `--entrypoint`:
+`docker run -it --entrypoint bash figlet`. Writing `docker run figlet bash`
+would just display the word "bash".
+
+=== COPY
+
+Copies files and directories from the build context into the image.
+Directories are copied recursively.
+
+[source,Dockerfile]
+----
+COPY . /src
+COPY package.json package-lock.json /app/
+----
+
+Use `--chown=<user>:<group>` to set the ownership of copied files, and
+`--from=<stage>` to copy from another build stage (see
+link:./multi-stage-builds.adoc[Multi-stage builds]).
+
+=== ADD
+
+Works like `COPY`, with two extra features:
+
+* It can download remote files: `ADD https://example.com/webapp.jar /opt/`.
+* It automatically extracts local tar archives (including gzip-, bzip2-, and
+  xz-compressed tarballs) into the destination:
+  `ADD ./assets.tar.gz /var/www/htdocs/assets/`. Zip files are _not_
+  extracted, and neither are remote archives.
+
+Prefer `COPY` unless you specifically need one of these features, because its
+behavior is more predictable.
+
+=== WORKDIR
+
+Sets the working directory for subsequent `RUN`, `CMD`, `ENTRYPOINT`, `COPY`,
+and `ADD` instructions. It also sets the working directory of the running
+container. The directory is created if it doesn't exist. `WORKDIR` can be used
+multiple times; a relative path is resolved against the previous `WORKDIR`.
+
+[source,Dockerfile]
+----
+WORKDIR /src
+----
+
+=== ENV
+
+Sets environment variables, both for subsequent build steps and for any
+container started from the image:
+
+[source,Dockerfile]
+----
+ENV WEBAPP_PORT=8080
+ENV FLASK_APP=app.py FLASK_RUN_HOST=0.0.0.0
+----
+
+The legacy form `ENV KEY value` (without `=`) still works, but is deprecated.
+
+Override or add variables at run time with `docker run -e`:
+
+[source,sh]
+----
+docker run -e WEBAPP_PORT=8000 -e WEBAPP_HOST=www.example.com <image>
+----
+
+=== ARG
+
+Defines a build-time variable, which can be set with
+`docker build --build-arg <name>=<value>`. Unlike `ENV`, it is not present in
+the running container.
+
+[source,Dockerfile]
+----
+ARG NODE_VERSION=20
+FROM node:${NODE_VERSION}
+----
+
+Don't use `ARG` for secrets. Build arguments are visible in `docker history`.
+
+=== EXPOSE
+
+Documents which ports the containerized application listens on:
+
+[source,Dockerfile]
+----
+EXPOSE 8080
+EXPOSE 80 443
+EXPOSE 53/tcp 53/udp
+----
+
+`EXPOSE` does not publish anything. All ports are private by default, and the
+Dockerfile cannot make a port publicly reachable.
+
+* `docker run -p <host-port>:<container-port>` publishes a port, whether or not
+  it is declared with `EXPOSE`.
+* `docker run -P` publishes every port declared with `EXPOSE`, each on a random
+  high port on the host.
+
+=== VOLUME
+
+Declares that a directory should be a volume:
+
+[source,Dockerfile]
+----
+VOLUME /var/lib/mysql
+----
+
+Each container started from the image gets an anonymous volume mounted at that
+path, unless the user mounts something else there. Note that any changes a later
+`RUN` instruction makes to that directory are discarded. See
+link:./volumes.adoc[Volumes].
+
+=== USER
+
+Sets the user (name or UID, and optionally group) used for subsequent `RUN`,
+`CMD`, and `ENTRYPOINT` instructions, and for the running container. It can be
+used multiple times, eg. to switch back to `root` for a privileged step.
+
+[source,Dockerfile]
+----
+RUN useradd --create-home app
+USER app
+----
+
+Running containers as a non-root user is good security practice.
+
+=== LABEL
+
+Adds arbitrary key-value metadata to the image. View it with
+`docker image inspect`.
+
+[source,Dockerfile]
+----
+LABEL org.opencontainers.image.authors="team@example.com" \
+      org.opencontainers.image.source="https://github.com/example/app"
+----
+
+The old `MAINTAINER <name>` instruction is deprecated. Use a label instead.
+
+=== ONBUILD
+
+Registers a trigger instruction that runs later, when another image is built
+`FROM` this one. This is useful for base images intended for building other
+images, eg. a language runtime image that copies in the application source:
+
+[source,Dockerfile]
+----
+ONBUILD COPY . /src
+ONBUILD RUN make /src
+----
+
+`ONBUILD` cannot be chained (`ONBUILD ONBUILD ...`), and cannot trigger `FROM`
+or `MAINTAINER`.
+
+=== STOPSIGNAL
+
+Sets the signal that `docker stop` sends to the container (`SIGTERM` by
+default), eg. `STOPSIGNAL SIGQUIT` for programs that use `SIGQUIT` for graceful
+shutdown.
+
+=== HEALTHCHECK
+
+Defines a command that Docker runs periodically to check whether the container
+is healthy. Its status is shown in `docker ps`.
+
+[source,Dockerfile]
+----
+HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
+  CMD curl -f http://localhost/ || exit 1
+----
+
+=== SHELL
+
+Changes the shell used for shell-form instructions (the default is
+`["/bin/sh", "-c"]` on Linux):
+
+[source,Dockerfile]
+----
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+----
+
+== Writing efficient Dockerfiles
+
+Order instructions from least to most frequently changing, to get the most out
+of the build cache. In particular, copy dependency manifests (eg.
+`package.json`, `requirements.txt`, `pom.xml`) and install dependencies
+_before_ copying the rest of the source code.
+
+In this Dockerfile, the dependencies are reinstalled on every build, because
+any change to any source file invalidates the `COPY . /src/` step, and every
+step after it:
+
+.Bad
+[source,Dockerfile]
+----
+FROM python:3.12
+COPY . /src/
+WORKDIR /src
+RUN pip install -qr requirements.txt
+EXPOSE 5000
+CMD ["python", "app.py"]
+----
+
+Copying the dependency list on its own means the install step is only re-run
+when `requirements.txt` changes:
+
+.Good
+[source,Dockerfile]
+----
+FROM python:3.12
+WORKDIR /src
+COPY requirements.txt .
+RUN pip install -qr requirements.txt
+COPY . .
+EXPOSE 5000
+CMD ["python", "app.py"]
+----
+
+Other tips:
+
+* Combine related commands into a single `RUN` with `&&`, and clean up
+  temporary files in the same step.
+* Use a `.dockerignore` file to keep the build context small.
+* Pin base image tags, eg. `python:3.12-slim`, not `python`.
+* Use small base images (eg. `-slim` or `-alpine` variants) where practical.
+* Use link:./multi-stage-builds.adoc[multi-stage builds] to leave build tools
+  out of the final image.

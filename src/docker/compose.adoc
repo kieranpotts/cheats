@@ -190,3 +190,133 @@ file, run:
 ----
 docker compose up -d
 ----
+
+== Service configuration
+
+Each service MUST have either a `build` key or an `image` key:
+
+* `build` is the path to a directory containing a Dockerfile (the build
+  context).
+* `image` is the name of an image, local or on a registry.
+
+If a service has both, Compose builds the image and tags it with the `image`
+name.
+
+Most other keys encode the options you would otherwise pass to `docker run`:
+
+[cols="1,1,2"]
+|===
+|Compose key |`docker run` flag |Notes
+
+|`command`
+|Trailing command
+|Overrides the image's `CMD`.
+
+|`entrypoint`
+|`--entrypoint`
+|Overrides the image's `ENTRYPOINT`.
+
+|`ports`
+|`-p`
+|`"<host>:<container>"`. Quote the values, as YAML can misread some
+`xx:yy` values as base-60 numbers.
+
+|`volumes`
+|`-v`
+|Relative host paths (eg. `./data:/data`) are allowed, resolved against the
+Compose file's directory.
+
+|`environment`
+|`-e`
+|A list (`- KEY=value`) or a map (`KEY: value`).
+
+|`env_file`
+|`--env-file`
+|Load variables from a file into the container.
+
+|`user`
+|`--user`
+|Run as a specific user, eg. `nobody`.
+
+|`working_dir`
+|`-w`
+|
+
+|`container_name`
+|`--name`
+|Prevents scaling the service beyond one instance.
+
+|`restart`
+|`--restart`
+|eg. `always`, `unless-stopped`, `on-failure`.
+
+|`stdin_open`, `tty`
+|`-i`, `-t`
+|
+|===
+
+For the full reference, see https://docs.docker.com/reference/compose-file/.
+
+== Networking in Compose
+
+Compose creates a default network for each project, named
+`<project>_default`. The project name defaults to the name of the directory
+containing the Compose file, and can be overridden with `docker compose -p
+<name>` or a top-level `name:` key.
+
+Every service joins the default network, and is reachable by the other
+services at its service name (eg. `db`), as well as its `container_name`, if
+one is set. See link:./networking.adoc#_name_resolution[Name resolution].
+
+Define extra networks under the top-level `networks` key. A network's `name`
+option sets the real network name, instead of the prefixed default. Services
+can also be given extra network aliases:
+
+[source,yaml]
+----
+services:
+  api:
+    build: ./api
+    networks:
+      backend:
+        aliases:
+          - api.internal
+
+networks:
+  backend:
+    name: my-backend
+----
+
+== Volumes in Compose
+
+When Compose recreates a service's container (eg. after you change its
+configuration or pull a newer image), it carefully reuses the volumes the old
+container was using. This makes upgrading a stateful service easy:
+
+[source,sh]
+----
+docker compose pull db
+docker compose up -d db
+----
+
+== Stopping in the foreground
+
+When `docker compose up` is running in the foreground, pressing `Ctrl+C` stops
+all the containers gracefully. After 10 seconds (or if you press `Ctrl+C`
+again), Compose kills them.
+
+== Compose file versions
+
+Older Compose files declare a `version`:
+
+* Version 1 (no `version` key) put the services at the top level of the file.
+* Versions 2 and 3 added the top-level `version`, `services`, `networks`, and
+  `volumes` keys.
+
+Modern Compose implements the
+https://compose-spec.io/[Compose Specification], which merges the old formats.
+The `version` key is obsolete: Compose ignores it and prints a warning. New
+files should start directly with `services:`.
+
+See link:./commands.adoc#_compose_commands[Compose commands] for more
+`docker compose` commands, such as `ps`, `logs`, `run`, and `--scale`.

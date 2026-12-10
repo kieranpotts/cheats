@@ -1,0 +1,80 @@
+= Installing Docker
+
+== Linux
+
+There are several ways to install Docker Engine on Linux:
+
+* *Docker's own package repositories.* This is the preferred method, because
+  upstream packages are more up-to-date than distro packages. The packages are
+  `docker-ce`, `docker-ce-cli`, and `containerd.io`, plus the
+  `docker-buildx-plugin` and `docker-compose-plugin` add-ons. Follow the
+  instructions for your distro at https://docs.docker.com/engine/install/.
+
+* *Distro packages*, eg. `sudo apt-get install docker.io` on Debian and Ubuntu,
+  or `sudo dnf install docker` on Fedora. These are often older versions.
+
+* *Docker's convenience script.* This detects the distro and installs the
+  upstream packages. It is handy for throwaway VMs, but it is not recommended
+  for production machines, because it runs as root without prompting.
++
+[source,sh]
+----
+curl -fsSL https://get.docker.com | sudo sh
+----
+
+== macOS and Windows
+
+Install https://www.docker.com/products/docker-desktop/[Docker Desktop]. It
+runs Docker Engine in a lightweight Linux VM. See
+link:./concepts.adoc#_docker_engine_vs_docker_desktop[Docker Engine vs Docker Desktop].
+
+On Windows, hardware virtualization MUST be enabled in the BIOS/UEFI settings.
+Docker Desktop uses the WSL 2 backend (or Hyper-V) to run the VM.
+
+== Verifying the installation
+
+`docker version` +
+Display the versions of the client and the server (daemon). If only the client
+section is shown, the CLI cannot reach the daemon. Check that the daemon is
+running and that you have permission to access its socket.
+
+`docker run hello-world` +
+Pull and run a tiny test image. If it prints "Hello from Docker!", everything
+is working.
+
+`docker run busybox echo hello world` +
+Another quick smoke test. `busybox` is one of the smallest useful images
+available, typically used in embedded systems.
+
+== Running Docker without sudo
+
+[WARNING]
+====
+Access to the Docker daemon is root-equivalent. Anyone who can talk to the
+Docker API can, for example, start a container that mounts the host's root
+filesystem, and so has full control of the host. Restrict access to the Docker
+socket as you would restrict access to `root`.
+====
+
+By default, the Docker socket (`/var/run/docker.sock`) is owned by `root` and
+the `docker` group. If your user is not in the `docker` group, every `docker`
+command needs `sudo`, eg. `sudo docker version`.
+
+To run Docker as a non-root user, add the user to the `docker` group:
+
+[source,sh]
+----
+# Create the docker group, if the package did not already create it.
+sudo groupadd docker
+
+# Add the current user to the group.
+sudo usermod -aG docker $USER
+----
+
+Then log out and log back in so the new group membership takes effect (or run
+`newgrp docker` to apply it to the current shell). Check it works with
+`docker version`, without `sudo`.
+
+Alternatively, consider
+https://docs.docker.com/engine/security/rootless/[rootless mode], which runs
+the daemon itself as an unprivileged user.

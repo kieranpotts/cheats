@@ -1,0 +1,81 @@
+= Troubleshooting Docker
+
+== Container does not start
+
+Causes include an incorrect `docker run` command, a problem with the image, or
+a problem with the Docker daemon.
+
+* Check the container's logs for error messages: `docker logs <container>`.
+
+* Check the exit code in `docker ps -a`. See
+  link:./commands.adoc#_exit_codes[Exit codes].
+
+* Check the image's configuration (`docker image inspect <image>`), and try
+  running the container with different options, eg. override the command with
+  a shell to look around: `docker run -it --entrypoint sh <image>`.
+
+* Restart the Docker daemon (eg. `sudo systemctl restart docker`) and try
+  again.
+
+== Container cannot reach the internet
+
+This is usually a DNS or network configuration problem.
+
+* Check that the container is connected to the right network:
+  `docker inspect <container>`, under `NetworkSettings.Networks`.
+
+* Check that the container's DNS settings are correct:
+  `docker exec <container> cat /etc/resolv.conf`. Override them with
+  `docker run --dns <ip>` if needed.
+
+* Check that the network was not created with `--internal`, which disables
+  outbound traffic.
+
+* Restart the Docker daemon and try again.
+
+== Containers cannot communicate with each other
+
+* Check that the containers are on the same network. Containers can only reach
+  each other, by IP address or by name, when they share a network.
+
+* Check that they are on a user-defined network if they are trying to reach
+  each other by name. Docker does not provide name resolution on the default
+  `bridge` network.
+
+* Check that the application inside the target container listens on
+  `0.0.0.0`, not just on `127.0.0.1`.
+
+* Check that the client connects to the container port, not the host port.
+  Published ports (`-p <host>:<container>`) are for access from outside Docker.
+  Containers on the same network talk to each other on the container port
+  directly.
+
+== Container runs out of disk space
+
+* Limit how much data the application generates, eg. configure log rotation.
+
+* Move large or growing data out of the container's writable layer and into a
+  link:./volumes.adoc[volume].
+
+* Set the size of the container's writable layer with
+  `docker run --storage-opt size=<size>`. This is only supported by some
+  storage drivers and backing filesystems (eg. `overlay2` on XFS with project
+  quotas).
+
+== Image build fails
+
+* Check that the Dockerfile is correct, and that each `RUN` command can run
+  non-interactively (eg. `apt-get install -y`).
+
+* Keep the build context small by excluding unnecessary files and directories
+  with a `.dockerignore` file. See
+  link:./dockerfile.adoc#_the_build_context[The build context].
+
+* Rebuild without the cache, to rule out stale cached layers:
+  `docker build --no-cache .`.
+
+== Attached to a container but see nothing
+
+If you `docker attach` to a container running a shell, interpreter, or other
+REPL, the program doesn't know you just attached, so it doesn't print anything.
+Press Enter or `Ctrl+L` to make it redraw.

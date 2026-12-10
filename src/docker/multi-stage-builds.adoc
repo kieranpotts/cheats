@@ -197,3 +197,46 @@ Usage:
 ----
 docker compose -f docker-compose.prod.yml up --build
 ----
+
+== Running tests in the build
+
+Multiple stages can also integrate unit tests into the build. A build fails as
+soon as any instruction fails. So if the test stage fails, no image is produced.
+If the tests pass, the final image is built cleanly, without the test libraries
+and fixtures.
+
+.Dockerfile
+[source,Dockerfile]
+----
+FROM node:20 AS build
+WORKDIR /app
+COPY package*.json .
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM build AS test
+COPY test/fixtures ./test/fixtures
+RUN npm test
+
+FROM node:20-slim AS prod
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/node_modules ./node_modules
+CMD ["node", "dist/index.js"]
+----
+
+[source,sh]
+----
+# Run the tests. The build fails if they fail.
+docker build --target test .
+
+# Build the production image.
+docker build -t myapp .
+----
+
+By default, `docker build` builds the last stage in the Dockerfile, and `-t`
+applies to that stage. Use `--target <stage>` to stop at a different stage.
+With BuildKit (the default builder), stages that the target stage does not
+depend on are skipped. That's why the tests are built explicitly with
+`--target test` above.

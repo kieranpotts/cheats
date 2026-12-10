@@ -44,10 +44,12 @@ docker run -d \
   -p 27017:27017 \
   -e MONGO_INITDB_ROOT_USERNAME=admin \
   -e MONGO_INITDB_ROOT_PASSWORD=password \
-  --name mongodb \\n  --net mongo-network \\n  mongo
+  --name mongodb \
+  --net mongo-network \
+  mongo
 ----
 
-Type `docker log <container-id>`, using the output from the previous command to
+Type `docker logs <container-id>`, using the output from the previous command to
 capture the container ID, to check the log output. An entry near the end of the
 log should read "... waiting for connections ...", indicating that the MongoDB
 database instance started successfully.
@@ -110,3 +112,244 @@ Or to stream the output:
 ----
 docker logs mongodb -f
 ----
+
+== Why map ports?
+
+Containers get private IP addresses on an internal subnet. They cannot have
+public IPv4 addresses (there aren't enough to go round), so services are exposed
+to the outside world port by port, by mapping a host port to a container port.
+Mapping ports also avoids conflicts, eg. two containers can both listen on port
+80 internally, published on host ports 8080 and 8081.
+
+Some ways to plumb containers into your infrastructure:
+
+* Let Docker allocate a host port (`-P`), then look up the port with
+  `docker port` and feed it to your configuration.
+* Pick fixed host ports in advance, and publish them with `-p`.
+* Use a network plugin to connect containers with eg. VLANs or tunnels.
+* Use Swarm mode to deploy across a cluster, so a service is reachable through
+  any node. See link:./swarm.adoc[Docker Swarm].
+
+== Network drivers
+
+The driver is selected with `docker run --network <driver|network>` (or the
+older `--net`), or with `docker network create --driver <driver>`.
+
+[cols="1,3"]
+|===
+|Driver |Description
+
+|`bridge`
+|The default. Containers get a private IP address on a virtual network,
+connected to the host via a bridge. They can talk to each other and, via NAT,
+to the outside world.
+
+|`host`
+|The container uses the host's network stack directly, with no isolation. It can
+bind to any address and any port on the host. There is no NAT, bridge, or veth
+overhead, so performance is native. Use cases: performance-sensitive
+applications (VoIP, gaming, streaming), and peer discovery protocols (eg.
+Erlang's port mapper, Raft, Serf). Port mappings (`-p`) are ignored.
+
+|`none`
+|The container only gets a loopback interface (`lo`), and cannot send or receive
+network traffic. Useful for isolated or untrusted workloads.
+
+|`container:<id\|name>`
+|The container reuses the network stack of another container: the same
+interfaces, IP addresses, routes, and iptables rules. The two containers can
+talk to each other over `lo`, eg. one binds to `127.0.0.1` and the other
+connects to it. (This is how Kubernetes pods share a network.)
+
+|`overlay`
+|Connects containers on multiple Docker hosts into a single virtual network,
+using VXLAN. Used with Swarm mode. See
+link:./swarm.adoc#_multi_host_networking[Multi-host networking].
+
+|`macvlan`
+|Gives the container its own MAC address, so it appears as a physical device on
+the host's network. Useful for legacy applications that expect to be directly
+connected to the physical network.
+|===
+
+Third-party plugins (eg. Weave, Calico) can provide additional drivers. Install
+and configure the plugin, then `docker network create --driver <plugin-name>`.
+
+=== The default bridge network
+
+When Docker starts, it creates a network named `bridge`. Containers that are not
+given a `--network` join it.
+
+* Each container gets a virtual `eth0` interface (in addition to its own `lo`
+  loopback interface). It is one end of a veth pair, whose other end is
+  attached to a Linux bridge on the host named `docker0`.
+* Addresses are allocated from a private subnet, `172.17.0.0/16` by default.
+  The bridge name and subnet can be changed in the daemon configuration.
+* Outbound traffic goes through an iptables `MASQUERADE` (NAT) rule.
+* Inbound traffic to published ports goes through an iptables `DNAT` rule.
+
+The default bridge network does not provide name resolution between containers.
+Always create a user-defined network for containers that need to find each
+other by name.
+
+== Name resolution
+
+On a user-defined network, Docker runs an embedded DNS server (at `127.0.0.11`
+inside each container). Containers can resolve each other by container name, by
+network alias, and by Compose service name.
+
+[source,sh]
+----
+docker network create dev
+docker run -d --name search --network dev elasticsearch:8.15.0
+
+# From another container on the same network:
+docker run --rm --network dev alpine ping -c 3 search
+----
+
+* Names are local to each network. A container that is not on the `dev`
+  network cannot resolve `search` (`ping: bad address 'search'`), and cannot
+  reach the container by IP address either.
+
+* Code should connect to service names like `redis` or `db`, not to IP
+  addresses or fully qualified domain names. The same image then works in any
+  environment, as long as something named `redis` is on the same network.
+
+* Don't hard-code container IP addresses. They change whenever containers are
+  recreated.
+
+== Network aliases
+
+Container names are unique per Docker host, so there can only be one container
+called `redis`. A *network alias* gives a container an extra name, scoped to one
+network, independently of its container name:
+
+[source,sh]
+----
+docker run -d --network dev --network-alias redis redis
+----
+
+* A container can have multiple aliases.
+* Aliases only exist within the network they were defined in. So a `dev`
+  network and a `prod` network can each have their own `search` container.
+* Multiple containers can share the same alias, even on the same network.
+  Resolving the alias returns the IP addresses of all of them.
+
+[source,sh]
+----
+docker network create prod
+docker run -d --name prod-es-1 --network prod --network-alias search elasticsearch:8.15.0
+docker run -d --name prod-es-2 --network prod --network-alias search elasticsearch:8.15.0
+
+docker run --rm --network prod alpine nslookup search
+# Returns the addresses of both prod-es-1 and prod-es-2.
+----
+
+This gives crude, round robin DNS load balancing. Don't rely on it as a real
+load balancer. Depending on DNS caching, the client language, and the base
+distro, you may see all traffic going to one instance, or traffic split
+unevenly. DNS is fine for discovering endpoints, but clients must re-resolve
+periodically to discover new ones. For real load balancing, use a proxy (eg.
+NGINX, HAProxy) or Swarm mode's built-in load balancer.
+
+In Compose, networks and aliases are created automatically. See
+link:./compose.adoc[Docker Compose].
+
+== Custom network options
+
+`docker network create` accepts options to control addressing:
+
+* `--internal` — Disable outbound traffic. The network has no default gateway,
+  so containers on it cannot reach the outside world.
+* `--subnet <cidr>` — The subnet to use, eg. `10.66.0.0/16`.
+* `--ip-range <cidr>` — A sub-range of the subnet to allocate container
+  addresses from.
+* `--gateway <ip>` — The address to use for the gateway.
+* `--aux-address <name>=<ip>` — Reserve addresses that must not be allocated
+  to containers.
+
+On a network with a user-specified subnet, you can give a container a fixed IP
+address with `--ip` (but see the warning above about hard-coding addresses):
+
+[source,sh]
+----
+docker network create --subnet 10.66.0.0/16 pubnet
+docker run -d --network pubnet --ip 10.66.66.66 nginx
+----
+
+== Connecting to multiple networks
+
+A container can be connected to several networks at once. Connect and
+disconnect running containers dynamically:
+
+[source,sh]
+----
+docker network connect <network> <container>
+docker network disconnect <network> <container>
+----
+
+This is useful for putting a reverse proxy on both a public-facing network and
+an `--internal` back-end network, for example.
+
+== Finding a container's IP address
+
+[source,sh]
+----
+docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' <container>
+----
+
+`docker network inspect <network>` lists every container on a network, with its
+IP address.
+
+== Legacy links
+
+Before user-defined networks existed, containers were connected with links.
+Links are deprecated, but you may still see them in old guides and Compose
+files.
+
+[source,sh]
+----
+docker run -d --name datastore redis
+docker run -d -P --link datastore:redis jpetazzo/trainingwheels
+----
+
+`--link <name>:<alias>` lets the client container reach `datastore` by the name
+`redis`. Docker adds a hosts entry and also sets environment variables in the
+client, prefixed with the alias, eg. `REDIS_PORT_6379_TCP_ADDR`,
+`REDIS_PORT_6379_TCP_PORT`, plus any `ENV` variables of the target container.
+
+Differences from network aliases:
+
+* With links, the server must be started before the client. With networks,
+  containers can start in any order.
+* Links work on the default bridge network. Aliases need a user-defined network.
+* Links only work between containers on the same host. Aliases work across
+  multi-host (overlay) networks.
+* Links expose the target container's environment variables. Aliases don't.
+
+== The ambassador pattern
+
+An *ambassador* is a proxy container that sits between a client and a service,
+and abstracts away the details of connecting to the service. The client connects
+to the ambassador as if it were the service itself, using normal Docker
+networking, so the client needs no special configuration. Use cases:
+
+* *Service discovery.* The application connects to `redis:6379`, but the real
+  Redis runs on another machine on a non-default port. An ambassador named
+  `redis`, listening on 6379, forwards the connections.
+
+* *Migration and failover.* The ambassador watches eg. DNS SRV records, and
+  updates its forwarding destination when the service moves, without the
+  client needing to be reconfigured.
+
+* *Credentials injection.* The application doesn't send credentials. The
+  ambassador authenticates with the real service, using different credentials
+  in staging and production, before forwarding traffic.
+
+* *Load balancing.* An ambassador named `api` runs a load balancer (eg. HAProxy
+  or NGINX), and distributes requests across multiple back-end instances.
+
+* *Encryption.* The ambassador adds TLS when traffic crosses untrusted networks.
+
+Ambassador is a pattern, not a product, and can be implemented in many ways. In
+Kubernetes, the same idea appears as a sidecar container in a pod.

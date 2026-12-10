@@ -1,7 +1,22 @@
 = Docker commands
 
 Running the `docker` program without any arguments will display a list of
-available commands and options.
+available commands and options. Append `--help` to any command to see its
+options, eg. `docker run --help`.
+
+Wherever a command takes a container ID, you can give the container's name
+instead, or a unique prefix of its ID, eg. `docker logs 068` for the container
+with ID `068cc994ffd0`. Most commands that act on containers, such as `stop`,
+`kill`, and `rm`, accept multiple IDs or names separated by spaces.
+
+== System commands
+
+`docker version` +
+Display the versions of the Docker client and server (daemon).
+
+`docker info` +
+Display system-wide information, such as the number of containers and images,
+the storage driver, and the location of Docker's data directory.
 
 == Image commands
 
@@ -9,8 +24,27 @@ available commands and options.
 Build a Docker image from the Dockerfile in the current working directory. See
 link:./dockerfile.adoc[Dockerfile] for more information on this command.
 
+`docker build [OPTIONS] PATH` +
+The `PATH` is the build context. Common options:
+
+* `-t`, `--tag <name>[:<tag>]` — Name and optionally tag the image. Can be
+  given more than once.
+* `-f`, `--file <path>` — Path to the Dockerfile, if it is not
+  `<PATH>/Dockerfile`.
+* `--no-cache` — Do not use cached layers from previous builds.
+* `--pull` — Always try to pull a newer version of the base image.
+* `-q`, `--quiet` — Suppress the build output, and print only the image ID on
+  success.
+
 `docker pull <image-name>(:<tag>)` +
 Pull a pre-built image from a registry (Docker Hub by default).
+
+`docker pull <image-name>@<digest>` +
+Pull an exact, immutable version of an image by its content digest. See
+link:./images.adoc#_tags_and_digests[Tags and digests].
+
+`docker pull --all-tags <image-name>` +
+Pull every tagged version of an image.
 
 `docker search <query>` +
 Search for images on Docker Hub. This is useful to find pre-built images for
@@ -22,6 +56,15 @@ Display all pulled Docker images (intermediate images are hidden).
 `docker image ls -a` +
 Display all pulled Docker images (including intermediate images).
 
+`docker images <repository>[:<tag>]` +
+Display only images matching the given repository and, optionally, tag.
+
+`docker images -q` +
+Display only image IDs. Useful for scripting.
+
+`docker images --digests` +
+Include each image's content digest in the output.
+
 `docker image inspect <image-id>` +
 View the configuration of a specific image.
 
@@ -29,7 +72,50 @@ View the configuration of a specific image.
 Remove an image. Any containers built from the image must be removed first - use
 `docker rm <container-id|name>`.
 
+`docker rmi -f <image-id>` +
+Force removal of an image, even if it is tagged in multiple repositories or
+used by stopped containers.
+
+`docker tag <source-image>[:<tag>] <target-image>[:<tag>]` +
+Give an image an additional name (a tag). This does not copy the image. See
+link:./images.adoc[Images].
+
+`docker history <image>` +
+List the layers of an image, with the size and creating command of each.
+
+`docker diff <container-id|name>` +
+Show the files added (`A`), changed (`C`), and deleted (`D`) in a container,
+compared with the image it was created from.
+
+`docker commit <container-id|name> [<image>[:<tag>]]` +
+Create a new image from a container's changes. See
+link:./images.adoc#_building_images_interactively[Building images interactively].
+Prefer a Dockerfile and `docker build` for repeatable builds.
+
+`docker import <tarball>` +
+Create a single-layer image from a tarball of a root filesystem.
+
+== Registry commands
+
+`docker login [<registry-host>]` +
+Log in to a registry (Docker Hub by default). Required before pushing.
+
+`docker logout [<registry-host>]` +
+Log out of a registry, removing the stored credentials.
+
+`docker push <name>[:<tag>]` +
+Upload an image to a registry. The name must be in a namespace you can write
+to, eg. `myusername/myimage:1.0` on Docker Hub, or
+`registry.example.com:5000/myimage:1.0` on a self-hosted registry. If no tag is
+given, `latest` is pushed. See
+link:./images.adoc#_pushing_images_to_a_registry[Pushing images to a registry].
+
 == Container commands
+
+`docker run [OPTIONS] IMAGE [COMMAND] [ARG...]` +
+The full syntax of `docker run`. A `COMMAND` given after the image name
+overrides the image's default command (`CMD`), eg. `docker run -it ubuntu bash`.
+See link:./dockerfile.adoc#_cmd_and_entrypoint[CMD and ENTRYPOINT].
 
 `docker run <image-name>(:<tag>)` +
 Build a container from an image, and then run the container. If the image is not
@@ -45,12 +131,11 @@ Docker will generate a random name for a container, unless you specify one using
 `--name`.
 
 `docker run --rm <image-name>(:<tag>)` +
-By default, `docker run` creates a fresh container from the specified version
-tag. This means you can end up with lots of unused containers lying around if
-you do not explicitly delete them later. Commonly, you will only want one
-container instance per image. Use the `--rm` option to automatically remove
-existing containers built from the specified image, before building and running
-a new container.
+Every `docker run` creates a new container, and containers are not deleted
+when they stop. This means you can end up with lots of stopped containers lying
+around if you do not explicitly delete them later. Use the `--rm` option to
+automatically remove the container (and its anonymous volumes) when it exits.
+It does not affect any other containers created from the same image.
 
 `docker stop|start|restart <container-id>` +
 The `run` command builds a new container before running it. If you just want to
@@ -79,16 +164,75 @@ host machine, use `-p 8080:80`. The container's web server will be available on
 port 8080 on the host machine: `localhost:8080`. We could run another
 containerized web server and map its port 80 to port 8081, and so on.
 
+The `-p` flag can be given multiple times, and the same container port can be
+published on several host ports, eg. `-p 8080:80 -p 8888:80`. Publish UDP ports
+with a `/udp` suffix, eg. `-p 53:53/udp`.
+
+`docker run -d -P nginx` +
+Publish all the ports declared with `EXPOSE` in the image (`-P` is short for
+`--publish-all`). Docker maps each one to a random high port on the host. Use
+`docker ps` or `docker port` to find out which host ports were allocated.
+
+`docker run -e <KEY>=<value> <image-name>` | `--env` +
+Set an environment variable in the container. Repeat the flag for multiple
+variables. Use `--env-file <file>` to read variables from a file.
+
+`docker run -w <path> <image-name>` | `--workdir` +
+Set the working directory inside the container, overriding the image's
+`WORKDIR`.
+
+`docker run --entrypoint <command> <image-name>` +
+Override the image's `ENTRYPOINT`, eg.
+`docker run -it --entrypoint bash <image>` to get a shell in an image whose
+entrypoint is some other program.
+
+`docker run --read-only <image-name>` +
+Mount the container's root filesystem as read-only. Volumes can still be
+writable.
+
+`docker run --network <network> <image-name>` | `--net` +
+Connect the container to a network. See link:./networking.adoc[Networking].
+
 `docker logs <container-id|name>` +
 Show logs for a running container. This is useful especially for containers that
 are started in detached mode, as the startup logs will not have been printed to
-the terminal.
+the terminal. Docker collects everything the container writes to its standard
+output and standard error streams.
+
+`docker logs --tail <n> <container-id|name>` +
+Show only the last `n` lines of the logs.
+
+`docker logs -f <container-id|name>` | `--follow` +
+Follow the log output in real time, like `tail -f`. Combine with `--tail` to
+avoid printing the whole log history first, eg.
+`docker logs --tail 1 --follow <container>`. Press `Ctrl+C` to stop following.
+
+`docker logs --since <timestamp|duration> <container-id|name>` +
+Show only logs since a point in time, eg. `--since 10m` or
+`--since 2024-01-01T00:00:00`.
+
+`docker logs -t <container-id|name>` | `--timestamps` +
+Prefix each log line with a timestamp.
 
 `docker ps` ("process status") +
 Display details of all containers, except stopped ones.
 
 `docker ps -a` +
-Display details of all containers, including stopped ones.
+Display details of all containers, including stopped ones. The `STATUS` column
+shows the exit code of stopped containers, eg. `Exited (137)`. See
+<<_exit_codes>>.
+
+`docker ps -l` +
+Display only the last container that was created.
+
+`docker ps -q` +
+Display only container IDs. Combine flags to get the ID of the last container
+started: `docker ps -lq`. This is handy in command substitutions, eg.
+`docker attach $(docker ps -lq)`.
+
+`docker ps --format '{{.ID}} {{.Names}} {{.Status}}'` +
+Customize the output with a Go template. `--format table ...` keeps the column
+headers.
 
 `docker container ls` +
 Display all _running_ containers.
@@ -96,17 +240,112 @@ Display all _running_ containers.
 `docker container ls -a` +
 Display all containers, even if stopped.
 
-`docker container inspect <container-id|name>` +
-View the configuration of a specific container.
+`docker container inspect <container-id|name>` | `docker inspect` +
+View the configuration of a specific container, as JSON. This includes its
+network settings, environment variables, and mount points. See
+<<_formatting_output>>.
 
 `docker container rm <container-id|name>` | `docker rm <container-id|name>` +
-Remove a specific container.
+Remove a specific container. The container's writable layer, and any changes
+made to its filesystem, are deleted. A running container cannot be removed
+unless you force it.
+
+`docker rm -f <container-id|name>` +
+Force removal of a running container (it is killed first).
+
+`docker rm -v <container-id|name>` +
+Also remove the anonymous volumes associated with the container.
+
+`docker stop <container-id|name>` +
+Stop a container gracefully. Docker sends the container's main process a
+`SIGTERM` signal, then waits 10 seconds. If the container is still running, it
+sends `SIGKILL`, which cannot be intercepted and forcibly terminates the
+container. A process that doesn't handle `SIGTERM` (eg. a simple shell script)
+will always take the full 10 seconds to stop.
+
+`docker stop -t <seconds> <container-id|name>` | `--time` +
+Change how long to wait before sending `SIGKILL`.
+
+`docker kill <container-id|name>` +
+Stop a container immediately by sending `SIGKILL`, without the grace period.
+Use `-s <signal>` to send a different signal, eg. `docker kill -s HUP <name>`
+to ask a process to reload its configuration.
+
+`docker start <container-id|name>` +
+Restart a stopped container, with the same options it was created with. Add
+`-a` (attach) and `-i` (interactive) to attach to it as it starts.
+
+`docker rename <old-name> <new-name>` +
+Rename a container. This frees up a name without destroying the container.
+
+`docker port <container-id|name> [<container-port>]` +
+Show which host port is mapped to a container port, eg.
+`docker port web 80`. Easier to script than parsing `docker ps`.
+
+=== Container names
+
+Each container has a unique name, as well as an ID. If you don't set one with
+`--name`, Docker generates one by joining an adjective to the surname of a
+famous scientist or hacker, eg. `happy_curie`, `jovial_lovelace`.
+
+Names are unique. If you try to create a container with a name that already
+exists, Docker refuses. This is a useful way to make sure only one instance of a
+particular resource exists, eg. a container named `prod-db`.
+
+=== Exit codes
+
+`docker ps -a` shows the exit code of each stopped container. An exit code above
+128 means the process was terminated by a signal, where the signal number is the
+exit code minus 128.
+
+* `0` — The process exited normally.
+* `1` (or other low numbers) — The application exited with an error. Check
+  `docker logs`.
+* `130` — Terminated by `SIGINT` (2), eg. `Ctrl+C` in the foreground.
+* `137` — Terminated by `SIGKILL` (9), eg. by `docker kill`, by `docker stop`
+  after its timeout, or by the kernel's out-of-memory killer.
+* `143` — Terminated by `SIGTERM` (15), eg. a graceful `docker stop`.
 
 == Volume commands
+
+`docker volume create <name>` +
+Create a named volume. See link:./volumes.adoc[Volumes].
+
+`docker volume ls` +
+List all volumes. Named volumes show their name; anonymous volumes show a
+generated hex ID.
+
+`docker volume inspect <name>` +
+Show details of a volume, including its mount point on the host.
+
+`docker volume rm <name>` +
+Delete a volume. A volume that is in use by a container cannot be deleted.
 
 `docker volume prune` +
 Remove all unused volumes. This does not remove data persisted locally, it just
 removes the volume reference.
+
+== Network commands
+
+`docker network ls` +
+List networks.
+
+`docker network create <name>` +
+Create a user-defined bridge network. See link:./networking.adoc[Networking]
+for options.
+
+`docker network inspect <name>` +
+Show details of a network, including its subnet and the containers connected to
+it.
+
+`docker network connect <network> <container>` +
+Connect a running container to an additional network.
+
+`docker network disconnect <network> <container>` +
+Disconnect a container from a network.
+
+`docker network rm <name>` +
+Remove a network.
 
 == Compose commands
 
@@ -130,11 +369,44 @@ Stop all running containers, without removing them.
 Stop and remove all containers, images, networks and volumes as defined in the
 `docker compose.yml` file in the current working directory.
 
+`docker compose build` +
+Build (or rebuild) the images of all services that have a `build` key. A common
+sequence is `docker compose build && docker compose up -d`.
+
+`docker compose ps` +
+Show the status of only the containers in the current Compose project. Easier
+than `docker ps` when running multiple projects at once.
+
+`docker compose logs [<service>]` +
+Show the aggregated logs of all services, or of one service. Add `-f` to
+follow.
+
+`docker compose run <service> <command>` +
+Start a new, one-off container for a service and run a command in it, eg.
+`docker compose run web npm test`. Add `--rm` to remove the container
+afterwards.
+
+`docker compose up -d --scale <service>=<n>` +
+Run `n` instances of a service. The service must not set a fixed
+`container_name` or publish a fixed host port, or the instances will clash.
+
+`docker compose kill` +
+Forcibly stop all containers (`SIGKILL`), without the graceful period.
+
+`docker compose rm` +
+Remove stopped service containers, after asking for confirmation.
+
 == Interactive mode
 
 The `-it` option is used to run a container, or a command within a container, in
 interactive mode. This option is commonly used when a container is created from
 an image: `docker run -it <image-name>`.
+
+`-it` is shorthand for two flags:
+
+* `-i` (`--interactive`) connects the container's standard input, keeping it
+  open even when nothing is attached.
+* `-t` (`--tty`) allocates a pseudo-terminal.
 
 `docker exec -it <container-id|name> <command>` executes a command in a
 container that is already running. Use
@@ -148,3 +420,80 @@ container is based on a lightweight Linux distribution, you may not have access
 to common Linux utilities like `curl`.
 
 Type the command `exit` to leave the interactive session.
+
+Other useful `docker exec` options:
+
+* `-d`, `--detach` — Run the command in the background.
+* `-u`, `--user <user|uid>` — Run the command as a specific user, eg.
+  `docker exec -u root <container> apt-get update`.
+* `-w`, `--workdir <path>` — Run the command in a specific directory.
+* `-e`, `--env <KEY>=<value>` — Set an environment variable for the command.
+
+== Attaching and detaching
+
+From Docker's point of view, there is no real difference between foreground and
+background containers. All containers run the same way, whether or not a client
+is attached to them. You can always detach from a container, and reattach to it
+later. Attaching to a container is like plugging a keyboard and screen into a
+physical server.
+
+When you `exit` the main process of a container (eg. the shell started by
+`docker run -it ubuntu`), the container stops. It still exists on disk, but its
+compute resources are freed. To leave the container running, detach instead.
+
+`Ctrl+P` `Ctrl+Q` +
+Detach from a container started with `-it`, leaving it running. Do not use
+`Ctrl+C` for this, as that delivers `SIGINT` to the container's process, which
+will usually stop it.
+
+`docker run -it --detach-keys ctrl-x,x <image-name>` +
+Use a custom detach sequence (here, `Ctrl+X` followed by `X`). The default can
+also be changed in the client's `~/.docker/config.json` (`detachKeys`).
+
+`docker attach <container-id|name>` +
+Attach your terminal to a running container's main process, to send it input
+and see its output. Multiple clients can attach to the same container. Unless
+`--detach-keys` is given again, the detach sequence reverts to `Ctrl+P`
+`Ctrl+Q`.
+
+Some caveats:
+
+* If the container was started without `-it`, you cannot detach with
+  `Ctrl+P` `Ctrl+Q`, and `Ctrl+C` is proxied to the container. You can always
+  detach by killing the Docker client process instead (eg. close the terminal).
+
+* If you attach to a shell, interpreter, or other REPL, you may see nothing,
+  because the program doesn't know you have just attached. Press Enter or
+  `Ctrl+L` to make it redraw.
+
+* On attaching, Docker sends a `SIGWINCH` ("window change") signal to the
+  container, which causes some terminal programs to redraw the screen, but not
+  all of them.
+
+* If you only want to see a container's output, use `docker logs -f` instead of
+  `docker attach`.
+
+== Formatting output
+
+`docker inspect` outputs a large JSON document. Avoid parsing it with `grep`,
+`cut`, or `awk`. Either pipe it into `jq`, or use the `--format` option.
+
+`docker inspect <container-id|name> | jq .` +
+Pretty-print and query the JSON with `jq`.
+
+`docker inspect --format '{{ .State.Status }}' <container>` +
+Extract a single field with a Go template. The expression is wrapped in double
+curly braces. It starts with a dot, which represents the root JSON object, and
+fields are accessed in dot notation.
+
+`docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' <container>` +
+Get the container's private IP address on each network it is connected to.
+(Older guides use `{{ .NetworkSettings.IPAddress }}`, which only covers the
+default bridge network and is deprecated.)
+
+`docker inspect --format '{{ json .Config.Env }}' <container>` +
+The `json` function outputs the field as valid JSON (eg. adding the
+surrounding quotes to strings, or rendering arrays and objects).
+
+The same `--format` option is supported by many other commands, including
+`docker ps`, `docker images`, and `docker volume ls`.
