@@ -71,6 +71,25 @@ association exists whenever an actor is involved with an interaction described
 by a use case. Arrowheads on associations are optional but often omitted to
 avoid confusion with data flow.
 
+Associations between actors and use cases are many-to-many. One actor may
+take part in several use cases, and one use case may involve several actors.
+Below, both the `Manager` and the `Customer` take part in "Use case 2".
+
+[mermaid]
+....
+flowchart LR
+    Manager(["Manager"])
+    Customer(["Customer"])
+    subgraph system [System]
+        uc1(["Use case 1"])
+        uc2(["Use case 2"])
+    end
+
+    Manager --- uc1
+    Manager --- uc2
+    Customer --- uc2
+....
+
 [mermaid]
 ....
 flowchart LR
