@@ -309,3 +309,76 @@ See link:./indirect-references.adoc[Indirect references].
 
 The `-l` and `-u` attributes convert a variable's value to lowercase or
 uppercase on every assignment. See link:./attributes.adoc[Variable attributes].
+
+== Toggling case
+
+`${var~}` toggles the case of the first character, and `${var~~}` toggles every
+character. These operators are undocumented, so prefer `^`, `^^`, `,`, and `,,`
+in scripts:
+
+[source,bash]
+----
+v="Hello World"
+echo "${v~~}"   # hELLO wORLD
+----
+
+== Transformations with `@`
+
+`${var@op}` (Bash 4.4+) transforms a value:
+
+[source,bash]
+----
+v="hello world"
+${v@U}   # HELLO WORLD (Bash 5.1+)
+${v@u}   # Hello world (Bash 5.1+)
+${v@L}   # Lowercase (Bash 5.1+)
+${v@Q}   # 'hello world' – quoted for reuse as shell input.
+${v@E}   # Expand backslash escapes, as in $'...'.
+${v@A}   # An assignment statement that recreates the variable.
+${v@a}   # The variable's attributes, e.g. "r" or "x".
+----
+
+== `&` in replacement strings
+
+From Bash 5.2, an unquoted `&` in the replacement string of `${var/pattern/string}`
+is replaced by the matched text (the `patsub_replacement` option, on by
+default). Escape or quote it to insert a literal `&`:
+
+[source,bash]
+----
+v="abc"
+echo "${v/b/[&]}"    # a[b]c
+echo "${v/b/[\&]}"   # a[&]c
+----
+
+Scripts written for older versions that use `&` in replacements may behave
+differently on Bash 5.2+.
+
+== Length in characters, not bytes
+
+`${#var}` counts characters according to the current locale, which isn't the
+same as the number of bytes in UTF-8. To count bytes, use the `C` locale:
+
+[source,bash]
+----
+s="é"
+echo "${#s}"                            # 1
+( LC_ALL=C; s="é"; echo "${#s}" )       # 2 – set the locale before assigning.
+----
+
+== Optional arguments with `:+`
+
+`${var:+...}` is handy for adding an option only when a variable is set. Put the
+quotes around the value, not around the whole expansion, so the option and
+its value stay separate arguments:
+
+[source,bash]
+----
+output=/tmp/report.txt
+wget ${output:+-o "$output"} https://example.com   # wget -o /tmp/report.txt ...
+
+unset output
+wget ${output:+-o "$output"} https://example.com   # wget https://example.com
+----
+
+For anything more complex, build the arguments in an array instead.

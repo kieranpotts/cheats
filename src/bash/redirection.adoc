@@ -329,3 +329,31 @@ echo "Title" | cat - body.txt > page.txt   # Prepend a line.
 Under `cron`, scripts don't have a terminal. Their `stdout` and `stderr` are
 usually mailed to the owner, or discarded – redirect them to a log file
 explicitly.
+
+== Reading and writing the same file
+
+A redirection is set up before the command runs, so `>` truncates the output
+file before the command has read anything from it:
+
+[source,bash]
+----
+cat header.txt body.txt > body.txt   # body.txt now contains only the header!
+sort data.txt > data.txt             # data.txt is now empty.
+----
+
+Process substitution doesn't help, because it also starts reading after the
+truncation. Write to a temporary file, then move it into place:
+
+[source,bash]
+----
+cat header.txt body.txt > body.txt.new && mv -- body.txt.new body.txt
+----
+
+Tools with an in-place option, such as `sed -i` and `sort -o`, do the same
+thing internally.
+
+== `&>` in other shells
+
+`&>` is a Bash extension. In a POSIX shell, `cmd &> file` is parsed as `cmd &`
+(run in the background) followed by `> file` (truncate the file) – a silent,
+confusing bug. Use `> file 2>&1` in scripts that might run under `sh`.

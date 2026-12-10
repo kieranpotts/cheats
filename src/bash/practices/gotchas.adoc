@@ -68,6 +68,15 @@ Bash reads a script as it runs it. Editing a script while it's running can
 make the running copy execute garbage. Wrap the body in a function called on
 the last line (`main "$@"`) to force Bash to read it all first.
 
+== Files
+
+`cmd file > file` empties `file` before `cmd` reads it, because the shell sets
+up the redirection first. Write to a temporary file and `mv` it into place. See
+link:../redirection.adoc[Redirection].
+
+A file whose last line has no trailing newline loses that line in a plain
+`while read` loop. Use `while IFS= read -r line || [[ -n $line ]]`.
+
 == Subshells
 
 Variables set in a subshell are lost when it exits. Subshells are created by

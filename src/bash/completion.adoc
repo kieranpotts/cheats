@@ -1,0 +1,116 @@
+= Bash: Programmable completion
+
+When you press Tab in an interactive shell, Bash completes command names, file
+names, and variable names. *Programmable completion* lets you define what Tab
+completes for the arguments of a particular command.
+
+== `complete`
+
+`complete` tells Bash how to complete arguments for a command:
+
+[source,bash]
+----
+complete -W "start stop status restart" myservice   # A fixed list of words.
+complete -f mytool          # File names.
+complete -d mycd            # Directory names.
+complete -c mywrapper       # Command names.
+complete -u mylogin         # User names.
+complete -A hostname myssh  # Host names.
+complete -F _mytool mytool  # Call a function to generate the completions.
+
+complete -p mytool          # Show the completion defined for a command.
+complete -r mytool          # Remove it.
+----
+
+== Completion functions
+
+A completion function receives three arguments: the command name, the word
+being completed, and the word before it. It returns its results in the
+`COMPREPLY` array. `compgen` filters a list of candidates against the current
+word:
+
+[source,bash]
+----
+_mytool() {
+  local cur=$2 prev=$3
+
+  case $prev in
+    --config)
+      mapfile -t COMPREPLY < <(compgen -f -- "$cur")   # Complete file names.
+      return
+      ;;
+  esac
+
+  mapfile -t COMPREPLY < <(compgen -W "--config --verbose --help build test" -- "$cur")
+}
+
+complete -F _mytool mytool
+----
+
+[source,bash]
+----
+$ mytool b<Tab>
+$ mytool build
+$ mytool --config ~/.co<Tab>
+----
+
+Always pass `--` before the current word, so a word that starts with `-` isn't
+treated as an option to `compgen`.
+
+== Completion variables
+
+[cols="1,3"]
+|===
+| Variable | Meaning
+
+| `COMP_WORDS` | An array of the words on the command line.
+| `COMP_CWORD` | The index in `COMP_WORDS` of the word being completed.
+| `COMP_LINE` | The whole command line.
+| `COMP_POINT` | The cursor position in `COMP_LINE`.
+| `COMPREPLY` | The array the function fills with completions.
+|===
+
+`${COMP_WORDS[COMP_CWORD]}` is the current word, and
+`${COMP_WORDS[COMP_CWORD-1]}` is the previous one – an alternative to the
+function's arguments.
+
+== `compgen`
+
+`compgen` prints the matches for a word, one per line. It's useful on its own,
+outside completion functions, too:
+
+[source,bash]
+----
+compgen -W "alpha beta gamma" -- b   # beta
+compgen -c git                       # Commands starting with "git".
+compgen -A function                  # All defined functions.
+compgen -v BASH                      # Variables starting with "BASH".
+compgen -a                           # All aliases.
+compgen -b                           # All builtins.
+compgen -k                           # All keywords.
+----
+
+== Options
+
+[source,bash]
+----
+complete -o filenames -F _mytool mytool  # Treat results as file names: add "/"
+                                         # to directories, quote special chars.
+complete -o default -F _mytool mytool    # Fall back to file names if the
+                                         # function returns nothing.
+complete -o nospace -F _mytool mytool    # Don't add a space after a completion.
+----
+
+== Where completions live
+
+Most Linux distributions ship the `bash-completion` package, which provides
+completions for hundreds of commands and loads them on demand. Its own helper
+functions, such as `_init_completion`, simplify writing completion functions.
+
+* System-wide completions: `/usr/share/bash-completion/completions/`
+* Your own: `~/.local/share/bash-completion/completions/<command>`, or define
+  them in `~/.bashrc`.
+
+Many command-line tools can generate their own completion scripts, for
+example `kubectl completion bash` or `gh completion -s bash`. Source the output
+from `~/.bashrc`.

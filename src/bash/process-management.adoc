@@ -239,3 +239,61 @@ wait "$pid"
   children.
 * `time` (a keyword, not a builtin) times a whole pipeline:
   `time sort big.txt | uniq > /dev/null`.
+
+== More job control details
+
+In the output of `jobs`, `+` marks the *current* job – the default for `fg` and
+`bg` with no arguments – and `-` marks the previous job. `(wd: dir)` is shown
+when a job was started in a different directory:
+
+[source,bash]
+----
+$ jobs
+[1]   Running                 sleep 500 &  (wd: ~)
+[2]-  Running                 sleep 600 &
+[3]+  Stopped                 vim notes.txt
+----
+
+Shortcuts in interactive shells:
+
+[source,bash]
+----
+fg          # Resume the current (+) job in the foreground.
+bg          # Resume the current job in the background.
+%           # Same as fg.
+%2          # Same as fg %2.
+%2 &        # Same as bg %2.
+fg %?sle    # The job whose command contains "sle" (an error if ambiguous).
+----
+
+For a background pipeline, `$!` is the PID of the *last* command in the
+pipeline.
+
+== PID files
+
+A long-running background process can record its PID, so that a later script
+can stop exactly that process, rather than guessing from its name with
+`pkill`:
+
+[source,bash]
+----
+pidfile=/tmp/worker.pid
+
+start() {
+  if [[ -e "$pidfile" ]] && kill -0 "$(<"$pidfile")" 2>/dev/null; then
+    echo "Already running with PID $(<"$pidfile")" >&2
+    return 1
+  fi
+  ./worker &
+  echo "$!" > "$pidfile"
+}
+
+stop() {
+  [[ -e "$pidfile" ]] || { echo "Not running" >&2; return 1; }
+  kill "$(<"$pidfile")" && rm -f -- "$pidfile"
+}
+----
+
+Checking with `kill -0` handles a stale PID file left behind by a process that
+died. (A recycled PID can still fool it, so for anything important use a
+service manager such as systemd.)

@@ -223,3 +223,62 @@ out, start it with `nohup`, or remove it from the job table with `disown`. See
 link:./process-management.adoc[Process management].
 
 An interactive shell ignores `TERM` (so `kill $$` doesn't kill it), and `QUIT`.
+
+== More trap patterns
+
+Setting a trap replaces any earlier trap on the same signal. To let different
+parts of a script register their own cleanup, collect the commands in an array
+and run them all from a single `EXIT` trap:
+
+[source,bash]
+----
+exit_handlers=()
+
+on_exit() {
+  local handler
+  for handler in "${exit_handlers[@]}"; do
+    "$handler"
+  done
+}
+trap on_exit EXIT
+
+add_exit_handler() {
+  exit_handlers+=("$1")
+}
+
+remove_tmpfile() { rm -f -- "$tmpfile"; }
+tmpfile=$(mktemp)
+add_exit_handler remove_tmpfile
+----
+
+Stop any background jobs the script started when it exits:
+
+[source,bash]
+----
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
+----
+
+React to the terminal being resized, with `WINCH`:
+
+[source,bash]
+----
+trap 'cols=$(tput cols); lines=$(tput lines)' WINCH
+----
+
+(In interactive shells, `shopt -s checkwinsize` keeps `COLUMNS` and `LINES`
+up to date automatically.)
+
+Require Ctrl+C to be pressed twice in quick succession to quit:
+
+[source,bash]
+----
+last_int=0
+on_int() {
+  if (( EPOCHSECONDS - last_int <= 1 )); then
+    exit 130
+  fi
+  echo "Press Ctrl+C again to quit" >&2
+  last_int=$EPOCHSECONDS
+}
+trap on_int INT
+----

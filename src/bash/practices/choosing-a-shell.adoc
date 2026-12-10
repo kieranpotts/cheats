@@ -80,3 +80,47 @@ where Bash and POSIX disagree. So a script that works with Bash running as
 A `#!/bin/sh` shebang means the script will run on whatever `/bin/sh` is. On
 Debian and Ubuntu, that's `dash`. On macOS and most other Linux distributions,
 it's Bash in POSIX mode.
+
+== Finding and changing the shell
+
+[source,bash]
+----
+ps -p $$ -o comm=     # The shell that's actually running.
+echo "$0"             # Usually the shell's name in an interactive shell.
+echo "$SHELL"         # The user's LOGIN shell – not necessarily the current one.
+cat /etc/shells       # Shells allowed as login shells.
+chsh -s /bin/bash     # Change your login shell (it must be in /etc/shells).
+exec bash             # Replace the current shell with Bash, for this session.
+----
+
+== Bash versions
+
+Features worth knowing the minimum version for:
+
+[cols="1,1,4"]
+|===
+| Version | Released | Notable additions
+
+| 2.0 | 1996 | Indexed arrays.
+| 2.02 | 1998 | `[[ ]]`, extended globs, `**` exponentiation.
+| 2.04 | 2000 | `for (( ))` loops, `/dev/tcp` and `/dev/udp`.
+| 2.05b | 2002 | Herestrings (`<<<`), 64-bit integers.
+| 3.0 | 2004 | `=~` regex matching, brace ranges (`{1..10}`).
+| 3.1 | 2005 | `+=` append, `printf -v`.
+| 3.2 | 2006 | The quoted right-hand side of `=~` is matched literally. (The
+version still shipped with macOS.)
+| 4.0 | 2009 | Associative arrays, `mapfile`, `coproc`, `globstar`, `;&` and
+`;;&`, `\|&`, `&>>`, case conversion (`${v^^}`), zero-padded and stepped brace
+ranges.
+| 4.1 | 2009 | `{fd}` automatic file descriptors, `BASH_XTRACEFD`.
+| 4.2 | 2011 | `lastpipe`, negative array indices, `\u` escapes,
+`printf '%(...)T'`, `declare -g`, `[[ -v ]]`.
+| 4.3 | 2014 | Namerefs (`declare -n`), `wait -n`.
+| 4.4 | 2016 | `${var@Q}` and other transformations, `local -`,
+`inherit_errexit`, `PS0`.
+| 5.0 | 2019 | `EPOCHSECONDS`, `EPOCHREALTIME`, `BASH_ARGV0`.
+| 5.1 | 2020 | `SRANDOM`, `wait -p`, `${var@U}`, `PROMPT_COMMAND` arrays.
+| 5.2 | 2022 | `patsub_replacement` (`&` in replacements).
+| 5.3 | 2025 | `${ cmd; }` command substitution that runs in the current shell,
+without a subshell.
+|===

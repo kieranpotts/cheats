@@ -87,6 +87,9 @@ for file in **/*.log; do
 done
 ----
 
+If both `nullglob` and `failglob` are set, `failglob` wins: a glob that matches
+nothing is an error.
+
 == Matching rules
 
 * A leading `.` in a file name MUST be matched explicitly, unless `dotglob` is

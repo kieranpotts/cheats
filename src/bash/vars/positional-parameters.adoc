@@ -183,3 +183,21 @@ while (( $# )); do
   esac
 done
 ----
+
+== Positional parameters with `bash -c`
+
+With `bash -c 'script'`, the first argument after the script becomes `$0`, and
+the rest become `$1`, `$2`, and so on. Pass a name for `$0` explicitly, so that
+error messages make sense and `$1` isn't swallowed:
+
+[source,bash]
+----
+bash -c 'echo "0=$0 1=$1"' myname first   # 0=myname 1=first
+bash -c 'echo "1=$1"' first               # 1= – "first" became $0!
+
+find . -name '*.log' -exec bash -c 'gzip -- "$@"' _ {} +
+----
+
+Negative lengths aren't allowed when slicing the positional parameters:
+`${@:2:-1}` is an error ("substring expression < 0"). Use
+`${@:2:$#-2}` instead.

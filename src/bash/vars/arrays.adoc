@@ -184,6 +184,19 @@ unset arr                       # Remove the whole array.
 arr=("${arr[@]}")               # Re-index, closing any holes.
 ----
 
+Insert, prepend, and merge by rebuilding the array from slices:
+
+[source,bash]
+----
+arr=(a b d)
+arr=("new" "${arr[@]}")                        # Prepend: new a b d
+i=3
+arr=("${arr[@]:0:i}" "c" "${arr[@]:i}")        # Insert at index 3: new a b c d
+merged=("${arr[@]}" "${other[@]}")             # Merge two arrays.
+----
+
+Rebuilding an array like this re-indexes it from 0.
+
 Quote the argument to `unset`. Unquoted, `arr[1]` is a glob pattern that
 matches a file named `arr1` if there is one.
 

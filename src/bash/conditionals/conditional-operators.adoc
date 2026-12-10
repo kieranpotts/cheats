@@ -305,6 +305,47 @@ if [[ "${my_var}" == "some_string" ]]; then
 fi
 ----
 
+=== Telling unset, empty, and non-empty apart
+
+`-z` and `-n` can't distinguish an unset variable from an empty one. Combine
+them with `${var+x}` (which expands to `x` only if `var` is set) and
+`${var-x}` (which expands to `x` only if `var` is unset):
+
+[cols="2,1,1,1"]
+|===
+| Test | Unset | Empty | Non-empty
+
+| `[[ -z $var ]]` | true | true | false
+| `[[ -z ${var+x} ]]` | true | false | false
+| `[[ -z ${var-x} ]]` | false | true | false
+| `[[ -n $var ]]` | false | false | true
+| `[[ -n ${var+x} ]]` | false | true | true
+| `[[ -n ${var-x} ]]` | true | false | true
+|===
+
+In Bash 4.2+, `[[ -v var ]]` is a clearer way to test whether a variable is set.
+
+A `case` statement can distinguish all four states:
+
+[source,bash]
+----
+case ${var+x$var} in
+  x)                   echo "empty" ;;
+  "")                  echo "unset" ;;
+  x*[![:blank:]]*)     echo "non-blank" ;;
+  *)                   echo "blank (only spaces or tabs)" ;;
+esac
+----
+
+Test whether a string is empty or contains only spaces:
+
+[source,bash]
+----
+[[ -z "${string// }" ]] && echo "empty or only spaces"
+----
+
+There are no `<=` or `>=` operators for strings. Use `! [[ $a > $b ]]`.
+
 == File test operators
 
 === `-e` file or directory exists
@@ -477,3 +518,30 @@ Grouping inside `[ ... ]` uses escaped parentheses, `\( ... \)`. Inside
 ----
 [[ ( -f "$a" || -f "$b" ) && -r "$c" ]]
 ----
+
+== Notes on file tests
+
+`f1 -ef f2` is true whenever the two names refer to the same file: hard links,
+two symbolic links to the same target, or a symbolic link and its target. Files
+with identical contents but separate inodes are different. To compare contents,
+use `cmp -s -- "$f1" "$f2"`.
+
+File tests are subject to race conditions. A file that passes `-w` or `-e` now
+may have changed by the time the next command runs (a "time of check to time of
+use" bug). Where it matters, try the operation and handle the error instead of
+testing first:
+
+[source,bash]
+----
+# Racy:
+[[ -w "$file" ]] && echo "data" >> "$file"
+
+# Better:
+if ! echo "data" >> "$file"; then
+  echo "Can't write to $file" >&2
+fi
+----
+
+The access tests (`-r`, `-w`, `-x`) take the file's permissions and the
+script's effective user into account. As root, `-r` and `-w` are true for
+almost any file.

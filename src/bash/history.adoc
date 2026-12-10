@@ -98,3 +98,28 @@ any secret it contains – out of the history.
 
 Ctrl+R searches the history interactively. `fc` opens the previous command in
 `$EDITOR`, and runs it when you save and quit.
+
+== More history expansion
+
+[cols="1,3"]
+|===
+| Expression | Meaning
+
+| `!#` | The current command line typed so far.
+| `!#:1` | The first word of the current command line.
+| `!:2-4` | Words 2 to 4 of the previous command.
+| `!:2-$`, `!:2*` | Words 2 to the last.
+| `!$:h` | The last argument, with its final path component removed (like
+`dirname`).
+| `!$:t` | The last path component only (like `basename`).
+| `!$:r` | The last argument, with its extension removed.
+| `!$:e` | The extension only.
+| `!$:q` | The last argument, quoted.
+|===
+
+[source,bash]
+----
+mkdir -p build/output && cd !#:2   # cd build/output (word 1 is -p)
+vim src/app/main.c
+cd !$:h                            # cd src/app
+----

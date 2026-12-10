@@ -64,6 +64,11 @@ Prefer setting options with `set` on the following lines instead, because
 options on the shebang line are ignored when the script is run as
 `bash script.sh`.
 
+On Linux, everything after the interpreter path is passed to it as a *single*
+argument, followed by the script's path and then the script's arguments. So
+`#!/bin/bash -e -u` passes `-e -u` as one argument, which fails. Use one
+option at most, or `set` options in the script.
+
 A `#!` line anywhere other than the first line is just a comment.
 
 [IMPORTANT]
@@ -135,3 +140,22 @@ link:../redirection.adoc[Redirection].
 `/usr/bin:/bin`, there's no terminal, and the user's shell startup files aren't
 read. In scripts intended for `cron`, use absolute paths or set `PATH`
 explicitly, and redirect output to a log file.
+
+== Finding the script's own directory
+
+Scripts that work with files stored next to them need the script's directory,
+not the current working directory:
+
+[source,bash]
+----
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$script_dir/lib/common.sh"
+----
+
+`BASH_SOURCE[0]` is more reliable than `$0`, because it's also correct when
+the script is sourced. To resolve symbolic links too (GNU `readlink`):
+
+[source,bash]
+----
+script_dir=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
+----

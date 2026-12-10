@@ -312,3 +312,13 @@ n="hello"  # 0
 built-in arithmetic. It's slow (it forks a process for every calculation) and
 awkward (operators must be separate, escaped arguments: `expr 3 \* 4`).
 Prefer `$(( ... ))` in Bash.
+
+Quote `let` expressions that contain array subscripts, because `a[1]` is also a
+glob pattern that could match a file named `a1`:
+
+[source,bash]
+----
+let a[1]=1+1        # Risky.
+let 'a[1] = 1 + 1'  # Safe.
+(( a[1] = 1 + 1 ))  # Simplest.
+----

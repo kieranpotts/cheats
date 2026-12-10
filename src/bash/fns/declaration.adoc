@@ -148,3 +148,14 @@ command_not_found_handle() {
   return 127
 }
 ----
+
+With `shopt -s extdebug`, `declare -F name` also prints the file and line where
+the function was defined – useful for tracking down where a function in your
+interactive shell came from:
+
+[source,bash]
+----
+shopt -s extdebug
+declare -F my_function   # my_function 42 /home/user/.bashrc
+shopt -u extdebug
+----

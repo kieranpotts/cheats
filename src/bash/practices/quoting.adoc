@@ -183,3 +183,17 @@ To safely build a command string that will be evaluated later, use
 file="my file's name.txt"
 echo "${file@Q}"         # 'my file'\''s name.txt'
 ----
+
+== Assignments that aren't assignments
+
+The right-hand side of a real variable assignment isn't word-split, so
+`another=$var` is safe without quotes. But a `NAME=value` *argument* to a
+command is just a word, and it is split:
+
+[source,bash]
+----
+another=$var                # Fine: a shell assignment.
+make CFLAGS=$flags          # WRONG if $flags contains spaces.
+make "CFLAGS=$flags"        # Right.
+export PATH=$PATH:$dir      # Fine in Bash: export arguments are treated as assignments.
+----

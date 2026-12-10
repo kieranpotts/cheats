@@ -26,3 +26,54 @@ print_me "Hello, World!"
 A variable number of arguments can be passed to any function (or program or
 built-in command). It is up to the function or program to verify that any
 required arguments have been provided.
+
+== Calling functions by name
+
+A function name stored in a variable can be called directly. Check that it
+exists first with `declare -F`:
+
+[source,bash]
+----
+cmd_start() { echo "Starting"; }
+cmd_stop()  { echo "Stopping"; }
+
+action=$1
+if declare -F "cmd_${action}" > /dev/null; then
+  "cmd_${action}" "${@:2}"
+else
+  echo "Unknown command: ${action}" >&2
+  exit 2
+fi
+----
+
+This is the basis of subcommand-style scripts (`script start`, `script stop`).
+
+The same idea gives a simple publish/subscribe (event) pattern, where handlers
+register for named events:
+
+[source,bash]
+----
+declare -A handlers
+
+subscribe() {   # subscribe EVENT FUNCTION
+  handlers[$1]+="$2 "
+}
+
+publish() {     # publish EVENT [ARGS...]
+  local event=$1 fn
+  shift
+  for fn in ${handlers[$event]-}; do
+    "$fn" "$@"
+  done
+}
+
+log_deploy()    { echo "LOG: deployed $1"; }
+notify_deploy() { echo "NOTIFY: $1 is live"; }
+
+subscribe deploy log_deploy
+subscribe deploy notify_deploy
+publish deploy v1.2.3
+----
+
+Only call functions whose names come from a fixed set, or have been checked
+with `declare -F` – never run an unchecked name taken from user input.

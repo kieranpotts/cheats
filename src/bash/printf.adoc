@@ -184,3 +184,36 @@ Pitfalls of `echo`:
 
 `echo` is both a builtin and an external program (`/usr/bin/echo`). `type -a
 echo` shows both. The builtin is used unless you give a path.
+
+== Dates and times without `date`
+
+`%(format)T` (Bash 4.2+) formats a time using a `strftime` format string,
+without starting the external `date` command. The argument is a Unix
+timestamp; `-1` (or no argument) means the current time, and `-2` means the
+time the shell started:
+
+[source,bash]
+----
+printf '%(%F)T\n'                 # 2026-12-10
+printf '%(%Y-%m-%d %H:%M:%S)T\n' -1
+printf -v now '%(%H:%M)T'         # Store the current time in a variable.
+printf '%(%c)T\n' 0               # The Unix epoch, in the local time zone.
+printf '%(%F)T\n' "$EPOCHSECONDS" # Bash 5.0+
+----
+
+`TZ=UTC printf '%(%T)T\n'` prints the time in another time zone.
+
+== Decoding URL-encoded strings
+
+`%b` interprets `\xHH` escapes, so converting each `%` to `\x` decodes a
+percent-encoded string:
+
+[source,bash]
+----
+url_decode() {
+  local s=${1//+/ }           # "+" means a space in query strings.
+  printf '%b\n' "${s//%/\\x}"
+}
+
+url_decode 'a%20b%3F+c'       # a b? c
+----

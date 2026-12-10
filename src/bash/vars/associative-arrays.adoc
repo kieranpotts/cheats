@@ -90,3 +90,29 @@ colors[green]="#00ff00"   # Overwrites colors[0].
 
 Large associative arrays are slower than indexed arrays, but lookups are still
 far faster than searching an indexed array in a loop.
+
+== Subscripts are strings
+
+In an indexed array, the subscript is an arithmetic expression, so variables
+don't need a `$`. In an associative array, the subscript is a string, so a bare
+name is a literal key:
+
+[source,bash]
+----
+declare -A map=([i]="key i" [1]="key 1")
+i=1
+echo "${map[i]}"    # key i – the literal key "i".
+echo "${map[$i]}"   # key 1
+----
+
+Spaces inside the brackets are part of the key: `[ two ]` and `[two]` are
+different keys.
+
+Use `declare -p` to see exactly what an associative array contains, including
+keys with spaces:
+
+[source,bash]
+----
+declare -p map
+# declare -A map=([i]="key i" [1]="key 1" )
+----

@@ -44,7 +44,14 @@ These backslash escapes are replaced in `PS0`, `PS1`, `PS2`, and `PS4`:
 | `\e` | Escape character, for terminal colors.
 | `\[` ... `\]` | Wrap non-printing characters, such as color codes.
 | `\\` | Backslash.
+| `\l` | The basename of the terminal device, e.g. `pts/3`.
+| `\a` | Bell.
+| `\r` | Carriage return.
+| `\NNN` | The character with octal value `NNN`.
 |===
+
+Set `PROMPT_DIRTRIM` to shorten long paths in `\w`. With
+`PROMPT_DIRTRIM=2`, `~/src/github/project/app` is shown as `~/.../project/app`.
 
 [source,bash]
 ----

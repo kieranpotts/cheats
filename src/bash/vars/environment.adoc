@@ -105,3 +105,41 @@ Child processes inherit the environment, so an untrusted environment can
 change a script's behavior – for example, through `PATH`, `IFS`, `BASH_ENV`,
 or `LD_PRELOAD`. Scripts that run with elevated privileges SHOULD set `PATH`
 explicitly. See link:../practices/security.adoc[Security].
+
+== Managing `PATH`
+
+Add a directory only if it isn't already in `PATH`, so that sourcing a startup
+file twice doesn't duplicate entries:
+
+[source,bash]
+----
+path_prepend() {
+  [[ -d "$1" ]] || return
+  [[ ":$PATH:" == *":$1:"* ]] || PATH="$1${PATH:+:$PATH}"
+}
+
+path_append() {
+  [[ -d "$1" ]] || return
+  [[ ":$PATH:" == *":$1:"* ]] || PATH="${PATH:+$PATH:}$1"
+}
+
+path_prepend "$HOME/.local/bin"
+----
+
+Remove a directory from `PATH`:
+
+[source,bash]
+----
+path_remove() {
+  local p=":$PATH:"
+  p=${p//":$1:"/:}
+  p=${p#:}
+  PATH=${p%:}
+}
+
+path_remove /usr/games
+----
+
+Changes to `PATH` only affect the current shell and its children. To make
+them permanent, put them in a startup file such as `~/.bashrc` or
+`~/.profile`. See link:../start/startup-files.adoc[Startup files].

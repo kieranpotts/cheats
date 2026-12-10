@@ -99,6 +99,7 @@ is a subset of Bash that is supported by multiple other Unix shells.
 * link:./printf.adoc[`printf`]
 * link:./traps.adoc[Signal handling (`trap`)]
 * link:./prompts.adoc[Prompts]
+* link:./completion.adoc[Programmable completion]
 * link:./directory-stack.adoc[Directory stack]
 * link:./dev-and-proc.adoc[`/dev` and `/proc`]
 

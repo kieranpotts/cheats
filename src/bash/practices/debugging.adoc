@@ -178,3 +178,28 @@ script.sh: line 3: [37: command not found
 Trace the value of a variable as it changes with a `DEBUG` trap, and dump the
 state of key variables when the script exits with an `EXIT` trap. See
 link:../traps.adoc[Signal handling (`trap`)].
+
+== `bashdb`
+
+`bashdb` is a debugger for Bash scripts, similar to `gdb`. Install it with your
+package manager, then run a script under it:
+
+[source,bash]
+----
+bashdb ./script.sh arg1 arg2
+----
+
+[cols="1,3"]
+|===
+| Command | Effect
+
+| `l` | List source lines around the current line.
+| `s`, `n` | Step into, or step over, the next command.
+| `b N`, `b func` | Set a breakpoint at line `N` or at a function.
+| `c` | Continue to the next breakpoint.
+| `p $var`, `print $var` | Print a variable.
+| `i b` | List breakpoints. `d N` deletes breakpoint `N`.
+| `eval cmd` | Run a command in the script's context.
+| `restart` | Restart the script.
+| `q` | Quit.
+|===

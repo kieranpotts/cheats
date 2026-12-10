@@ -173,3 +173,26 @@ A herestring always appends a trailing newline to the string.
 
 Unlike `echo "$var" | read x`, `read x <<< "$var"` runs `read` in the current
 shell, so the variable is still set afterwards.
+
+== Running commands remotely or as another user
+
+A heredoc can feed a script to a remote shell, or to a shell running as
+another user. Quote the terminator so that variables and command
+substitutions are expanded by the remote shell, not the local one:
+
+[source,bash]
+----
+ssh user@host <<'EOF'
+cd /var/log
+echo "Disk usage on $(hostname):"
+du -sh .
+EOF
+
+sudo -s <<'EOF'
+whoami
+echo "$HOME"   # root's home, not yours.
+EOF
+----
+
+To mix local and remote expansion, leave the terminator unquoted, and escape
+the parts the remote shell should expand: `echo "local $USER, remote \$USER"`.

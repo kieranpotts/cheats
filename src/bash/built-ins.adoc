@@ -198,3 +198,15 @@ shopt -s nullglob    # Enable an option.
 shopt -u nullglob    # Disable it.
 shopt -q nullglob    # Test it quietly (exit status only).
 ----
+
+== Getting help on builtins
+
+Builtins don't have their own man pages. Use `help` instead:
+
+[source,bash]
+----
+help             # List all builtins and keywords.
+help -d          # One-line descriptions.
+help unset       # Full help for one builtin.
+help -m read     # Help in man-page format.
+----

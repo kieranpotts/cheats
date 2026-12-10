@@ -99,3 +99,20 @@ alias where='echo $PWD'   # Prints the current directory.
 * Bypass an alias by quoting or escaping any part of the command name, or with
   `command`: `\ls`, `'ls'`, or `command ls`.
 * `unalias -a` removes all aliases.
+
+== Inspecting aliases
+
+[source,bash]
+----
+alias -p                       # List aliases in a reusable "alias name=value" form.
+echo "${#BASH_ALIASES[@]}"     # Aliases are also stored in this associative array.
+for name in "${!BASH_ALIASES[@]}"; do
+  printf '%-10s %s\n' "$name" "${BASH_ALIASES[$name]}"
+done
+----
+
+Press Ctrl+Alt+E in an interactive shell to expand aliases (and other
+expansions) on the current command line before running it.
+
+A full path also bypasses an alias, because aliases only apply to the command
+name as typed: `/bin/ls`.

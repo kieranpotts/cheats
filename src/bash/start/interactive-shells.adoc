@@ -86,7 +86,26 @@ bindings), and in most terminal programs:
 | Ctrl+V | Insert the next character literally, such as a tab.
 | Tab | Complete a command, file name, or variable name.
 | Alt+. | Insert the last argument of the previous command.
+
+| Alt+Y | After Ctrl+Y, cycle through earlier cut text (the kill ring).
+| Ctrl+P, Ctrl+N | Previous and next command in the history.
+| Ctrl+G | Abort a history search, or the current editing command.
+| Alt+_N_ Alt+. | Insert the _N_th word of the previous command.
+| Ctrl+Alt+E | Expand aliases, variables, and history on the current line.
+| Ctrl+X Ctrl+E | Edit the current line in `$EDITOR`.
+| Ctrl+X ( , Ctrl+X ), Ctrl+X E | Start recording a keyboard macro, stop
+recording, and run it.
 |===
 
 `set -o vi` switches to Vi-style key bindings. `bind -P` lists the current
 bindings.
+
+`bind` defines custom key bindings, for the current shell. (Put them in
+`~/.inputrc`, without `bind`, to make them permanent.)
+
+[source,bash]
+----
+bind '"\ew": " > /dev/null 2>&1"'    # Alt+W inserts a redirection.
+bind '"\eg": "git status\C-m"'       # Alt+G runs git status (\C-m is Enter).
+bind -x '"\C-t": date'               # Ctrl+T runs a shell command.
+----
