@@ -15,7 +15,7 @@ This is an _explicit_ function declaration. _Implicit_ function declarations are
 possible with the following syntax:
 
 ----
-[function_name] {
+[function_name] () {
   # function body
 }
 ----
@@ -40,3 +40,111 @@ POSIX standard so it is more portable.
 The function body is placed inside the curly braces.
 
 Functions don't need to be declared in any specific order.
+
+== Syntax rules
+
+The opening brace may go on the same line as the name, or on the next line:
+
+[source,bash]
+----
+greet()
+{
+  echo "Hello"
+}
+----
+
+A function may be written on one line, but then the final command MUST be
+followed by a semicolon (or newline) before the closing brace:
+
+[source,bash]
+----
+greet() { echo "Hello"; }   # OK
+greet() { echo "Hello" }    # Syntax error.
+----
+
+A function body can't be empty – a body containing only comments counts as
+empty, too. Use the null command `:` as a placeholder:
+
+[source,bash]
+----
+todo() {
+  # Not implemented yet.
+  :
+}
+----
+
+Function names follow similar rules to variable names. Hyphens and periods are
+not allowed in a function name in POSIX mode, so prefer underscores
+(`do_thing`, not `do-thing`). Avoid giving a function the same name as a
+variable, or a command it doesn't intend to replace.
+
+== Definition order
+
+A function MUST be defined before it is *called*. There is no forward
+declaration, as there is in C. But a function body may refer to another
+function that is defined later, so long as that function exists by the time
+the call actually happens:
+
+[source,bash]
+----
+main() {
+  helper   # OK – helper is defined by the time main runs.
+}
+
+helper() {
+  echo "helping"
+}
+
+main
+----
+
+For this reason, a common structure is to define every function first, then
+call a `main` function on the last line of the script: `main "$@"`.
+
+If a function is defined more than once, the last definition wins. Functions
+can even override builtins and external commands of the same name – which is
+rarely a good idea (see link:../start/command-types.adoc[Types of commands]).
+
+== Conditional and nested definitions
+
+A function definition is itself a command, so it can appear anywhere a command
+can – inside an `if` block, or in an `&&`/`||` list. The function only exists
+once that definition has actually been executed.
+
+[source,bash]
+----
+if [[ "$OSTYPE" == darwin* ]]; then
+  open_url() { open "$1"; }
+else
+  open_url() { xdg-open "$1"; }
+fi
+----
+
+A function defined inside another function is not created until the outer
+function runs, and then it is global – Bash has no nested (local) functions.
+
+== Listing and removing functions
+
+[source,bash]
+----
+declare -F          # List the names of all defined functions.
+declare -f          # Print all function definitions.
+declare -f greet    # Print the definition of one function.
+type greet          # Says "greet is a function", and prints it.
+unset -f greet      # Remove a function.
+export -f greet     # Make the function available to child Bash processes.
+----
+
+== `command_not_found_handle`
+
+If a function named `command_not_found_handle` is defined, Bash calls it
+(with the command name and its arguments as parameters) whenever a command
+can't be found, instead of printing the usual error:
+
+[source,bash]
+----
+command_not_found_handle() {
+  echo "No such command: $1 (args: ${*:2})" >&2
+  return 127
+}
+----

@@ -141,3 +141,191 @@ in place at a specific position:
 ----
 exec 3<> data.txt
 ----
+
+== Redirection operators
+
+[cols="2,3"]
+|===
+| Operator | Meaning
+
+| `cmd > file` | Write `stdout` to `file`, truncating it first.
+| `cmd >> file` | Append `stdout` to `file`.
+| `cmd < file` | Read `stdin` from `file`.
+| `cmd 2> file` | Write `stderr` to `file`.
+| `cmd &> file` | Write both `stdout` and `stderr` to `file`. The same as
+`> file 2>&1`.
+| `cmd &>> file` | Append both `stdout` and `stderr` to `file`.
+| `cmd1 \|& cmd2` | Pipe both `stdout` and `stderr`. The same as
+`cmd1 2>&1 \| cmd2`.
+| `cmd >\| file` | Write to `file` even if `noclobber` is set.
+| `cmd n>&m` | Make file descriptor `n` a copy of `m`.
+| `cmd n<&-`, `cmd n>&-` | Close file descriptor `n`.
+| `cmd n<> file` | Open `file` for reading and writing on descriptor `n`.
+| `cmd << WORD` | Heredoc. See link:./heredocs-and-herestrings.adoc[Heredocs
+and herestrings].
+| `cmd <<< "string"` | Herestring.
+|===
+
+A redirection can appear anywhere in a simple command, not just at the end:
+`< input.txt sort > output.txt` is valid.
+
+== Truncating and creating files
+
+Redirecting nothing truncates a file to zero length, or creates it if it
+doesn't exist. No process is started:
+
+[source,bash]
+----
+> file.log      # Truncate (or create).
+: > file.log    # The same, more explicit, and also works in other shells.
+: >> file.log   # Create if missing, but don't truncate.
+----
+
+== `noclobber`
+
+`set -o noclobber` (or `set -C`) stops `>` from overwriting existing files.
+`>|` overrides it for one command:
+
+[source,bash]
+----
+set -o noclobber
+echo "data" > existing.txt   # Error: cannot overwrite existing file.
+echo "data" >| existing.txt  # Overwrites.
+----
+
+== Redirecting only `stderr` to a pipe
+
+Pipes only carry `stdout`. To pipe `stderr` while leaving `stdout` on the
+terminal, swap the streams using a spare file descriptor:
+
+[source,bash]
+----
+exec 3>&1                            # Save stdout as FD 3.
+command 2>&1 >&3 3>&- | grep "error" 3>&-
+exec 3>&-                            # Close FD 3.
+----
+
+`2>&1` sends `stderr` into the pipe, then `>&3` points `stdout` back at the
+saved terminal. Closing FD 3 in each command (`3>&-`) stops the child processes
+inheriting it.
+
+== Saving and restoring `stdin` and `stdout`
+
+`exec` with only redirections changes the current shell's file descriptors
+permanently. Save the originals on spare descriptors first, to restore them
+later:
+
+[source,bash]
+----
+exec 6>&1             # Save stdout as FD 6.
+exec > output.log     # Redirect stdout to a file.
+echo "This goes to the log"
+exec 1>&6 6>&-        # Restore stdout, and close FD 6.
+
+exec 7<&0             # Save stdin as FD 7.
+exec < input.txt      # Read stdin from a file.
+read -r first_line
+exec 0<&7 7<&-        # Restore stdin, and close FD 7.
+----
+
+`exec 3> file` opens FD 3 for the rest of the script, whereas `cmd 3> file`
+opens it only for the duration of `cmd`.
+
+== Reading and writing with `<>`
+
+`<>` opens a file without truncating it. Reads and writes share a single file
+offset, which allows simple in-place edits:
+
+[source,bash]
+----
+printf 'abcdefgh' > data.txt
+exec 3<> data.txt
+read -r -n 4 <&3      # Read "abcd"; the offset is now 4.
+printf '.' >&3        # Overwrite the 5th character.
+exec 3>&-
+cat data.txt          # abcd.fgh
+----
+
+== Redirecting blocks of code
+
+Loops, `if` statements, `case` statements, functions, and `{ ...; }` groups
+can be redirected as a whole. The redirection applies to every command inside:
+
+[source,bash]
+----
+while IFS= read -r line; do
+  echo "${line^^}"
+done < input.txt > output.txt
+
+{
+  echo "Report generated $(date)"
+  df -h
+  free -h
+} > report.txt
+
+log() {
+  echo "$(date +%T) $*"
+} >> app.log
+----
+
+Unlike a pipe, redirecting a block doesn't create a subshell, so variables set
+inside it are still visible afterwards.
+
+== Choosing file descriptor numbers
+
+Descriptors 3 to 9 are free for scripts to use. Avoid 5, which Bash sometimes
+uses internally. Bash 4.1+ can also allocate a free descriptor and store its
+number in a variable:
+
+[source,bash]
+----
+exec {fd}> output.log
+echo "Hello" >&"$fd"
+exec {fd}>&-
+----
+
+Child processes inherit the shell's open file descriptors. Close descriptors
+you don't want commands to see, with `n>&-`.
+
+== Log levels with file descriptors
+
+Open a descriptor for each log level, and point it at `stderr` or `/dev/null`
+depending on the configured verbosity:
+
+[source,bash]
+----
+exec 3>/dev/null 4>/dev/null
+(( LOG_LEVEL >= 1 )) && exec 3>&2
+(( LOG_LEVEL >= 2 )) && exec 4>&2
+
+echo "Info message" >&3
+echo "Debug message" >&4
+----
+
+== Special files
+
+[cols="1,3"]
+|===
+| File | Meaning
+
+| `/dev/null` | Discards everything written to it. Reads return end-of-file.
+| `/dev/stdin`, `/dev/stdout`, `/dev/stderr` | The current process's standard
+streams.
+| `/dev/fd/N` | File descriptor `N` of the current process. Also available as
+`/proc/self/fd/N` on Linux.
+| `/dev/tcp/host/port`, `/dev/udp/host/port` | Network sockets. Bash
+simulates these – they don't exist on disk. See
+link:./dev-and-proc.adoc[`/dev` and `/proc`].
+|===
+
+Many commands also accept `-` as a file name meaning `stdin` (or `stdout`),
+but this is a convention of each program, not a Bash feature:
+
+[source,bash]
+----
+echo "Title" | cat - body.txt > page.txt   # Prepend a line.
+----
+
+Under `cron`, scripts don't have a terminal. Their `stdout` and `stderr` are
+usually mailed to the owner, or discarded – redirect them to a log file
+explicitly.

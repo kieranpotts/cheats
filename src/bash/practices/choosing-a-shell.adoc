@@ -33,3 +33,50 @@ if ((BASH_VERSINFO[0] < 4)); then
   exit 1
 fi
 ----
+
+== Bash-only features
+
+These features aren't available in POSIX `sh`:
+
+* `[[ ... ]]` tests, including pattern matching and `=~` regex matching.
+* `(( ... ))` arithmetic commands, and `let`. (`$(( ... ))` is POSIX.)
+* Arrays and associative arrays, `mapfile`, `read -a`.
+* `local` (supported by most `sh` implementations, but not in POSIX).
+* `function` keyword.
+* Brace expansion, `{a,b}` and `{1..10}`.
+* Process substitution, `<( )` and `>( )`.
+* Herestrings, `<<<`.
+* `${var:offset:length}`, `${var/pattern/replacement}`, `${var^^}`, and
+  `${!var}`.
+* `$'...'` ANSI-C quoting (added to POSIX in 2024, but not yet in all shells).
+* `&>` and `|&` redirections.
+* `source` (use `.` instead), `select`, `coproc`, `declare`, `shopt`.
+* `==` inside `[ ... ]` (use `=`).
+* `echo -e` and `echo -n` (use `printf`).
+* `pipefail` (added to POSIX in 2024).
+* `$RANDOM`, `$BASH_SOURCE`, `$FUNCNAME`, `$PIPESTATUS`, and other
+  Bash-specific variables.
+
+Check scripts written for `sh` with `checkbashisms`, or by running them with
+`dash`. ShellCheck also warns about Bash-isms when the shebang is `#!/bin/sh`.
+
+== POSIX mode
+
+Bash can run in a mode that follows the POSIX standard more closely, where
+Bash's default behavior differs from it:
+
+[source,bash]
+----
+bash --posix script.sh
+set -o posix                 # Within a script.
+POSIXLY_CORRECT=1 ./script   # Via the environment.
+----
+
+Bash also starts in POSIX mode when it's invoked as `sh`. POSIX mode doesn't
+disable Bash extensions such as arrays and `[[ ]]` – it only changes behavior
+where Bash and POSIX disagree. So a script that works with Bash running as
+`sh` may still fail with `dash`.
+
+A `#!/bin/sh` shebang means the script will run on whatever `/bin/sh` is. On
+Debian and Ubuntu, that's `dash`. On macOS and most other Linux distributions,
+it's Bash in POSIX mode.

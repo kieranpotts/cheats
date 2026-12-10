@@ -9,3 +9,60 @@ variables are treated as integers when used in arithmetic contexts.
 Furthermore, community conventions have emerged for simulating other types; for
 example, the string values `"true"` and `"false"` are commonly used to represent
 boolean values.
+
+== Strings as numbers
+
+In an arithmetic context, a value is interpreted as an integer. Unset or empty
+variables, and strings that aren't valid numbers or variable names, evaluate to
+0:
+
+[source,bash]
+----
+unset n
+echo $(( n + 1 ))      # 1
+s="hello"
+echo $(( s + 1 ))      # 1 – "hello" is an unset variable name.
+----
+
+A variable that has never been assigned is *unset*, which is different from
+being set to an empty string. Both usually expand to nothing, but
+`${var-default}`, `[[ -v var ]]`, and `set -u` can tell them apart. See
+link:./declaration.adoc[Declaring variables].
+
+The `-i` attribute makes a variable an integer: every value assigned to it is
+evaluated arithmetically. Arrays and associative arrays are also declared with
+attributes. See link:./attributes.adoc[Variable attributes].
+
+String comparison and numeric comparison are different operations. `"10"` and
+`"010"` are equal numerically but not as strings, and `"9" > "10"` as strings.
+See link:../conditionals/conditional-operators.adoc[Conditional operators].
+
+== Booleans
+
+Bash has no boolean type. A common, readable approach is to store the name of
+the `true` or `false` command, and run it as the condition:
+
+[source,bash]
+----
+verbose=false
+[[ "$1" == "-v" ]] && verbose=true
+
+if $verbose; then
+  echo "Verbose mode"
+fi
+----
+
+This works because `true` and `false` are builtins that return 0 and 1. Only
+use it with values you control – if the variable could hold anything else, it
+will be run as a command.
+
+Integers (0 and 1) with `(( ))` are an alternative. Note that `(( ))` treats
+non-zero as true, the opposite of exit statuses:
+
+[source,bash]
+----
+verbose=0
+(( verbose )) && echo "Verbose mode"
+----
+
+Or test for a non-empty string: `[[ -n "$verbose" ]]`.

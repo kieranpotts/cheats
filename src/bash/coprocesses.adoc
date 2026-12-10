@@ -36,3 +36,37 @@ simpler and there's no coprocess left running for you to clean up.
 
 IMPORTANT: Bash only supports a single unnamed coprocess (`COPROC`) at a time,
 but any number of named ones.
+
+The syntax for naming a coprocess is subtle. A name can only be given when the
+command is a compound command, such as `{ ...; }`. With a simple command, the
+first word is the command, not a name:
+
+[source,bash]
+----
+coproc bc                  # Unnamed: uses COPROC and COPROC_PID.
+coproc calc { bc -l; }     # Named: uses calc and calc_PID.
+----
+
+Read from a coprocess with `read -u`:
+
+[source,bash]
+----
+coproc calc { bc -l; }
+echo "scale=3; 22/7" >&"${calc[1]}"
+read -r -u "${calc[0]}" pi
+echo "$pi"   # 3.142
+----
+
+Caveats:
+
+* A coprocess runs asynchronously. If it exits, its file descriptors are
+  closed and the array is unset, so reads fail. Read its output before it
+  finishes.
+* Many programs buffer their output when it isn't going to a terminal, so a
+  `read` can block forever waiting for a response that's sitting in a buffer.
+  Use the program's unbuffered or line-buffered mode if it has one, or
+  `stdbuf -oL`.
+* The file descriptors aren't available in subshells. Copy them to other
+  descriptors with `exec` if you need them in a subshell.
+* Close the coprocess's input to tell it there's no more data, then wait for
+  it: `exec {calc[1]}>&-; wait "$calc_PID"`.

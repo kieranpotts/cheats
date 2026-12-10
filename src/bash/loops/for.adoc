@@ -35,3 +35,98 @@ done
 See link:../patterns/brace-expansion.adoc[Brace expansion] for generating
 numeric or alphabetic ranges to iterate over (e.g. `for i in {1..5}`), and
 link:../vars/arrays.adoc[Arrays] for iterating over array elements.
+
+== Lists
+
+The list after `in` undergoes the usual expansions, so it can be a literal list
+of words, a glob, a brace expansion, an array, or the output of a command:
+
+[source,bash]
+----
+for planet in Mercury Venus Earth; do echo "$planet"; done
+for file in ./*.txt; do echo "$file"; done
+for n in {1..10..2}; do echo "$n"; done
+for item in "${array[@]}"; do echo "$item"; done
+for user in $(cut -d: -f1 /etc/passwd); do echo "$user"; done
+----
+
+[IMPORTANT]
+======
+Looping over unquoted command substitution splits the output on whitespace and
+expands globs, so it breaks on file names containing spaces. Prefer globs for
+files, and `while read` loops for line-oriented command output.
+======
+
+When a glob matches nothing, it is left as the literal pattern, so the loop
+body runs once with `file='./*.txt'`. Either check that the file exists, or
+enable `nullglob`:
+
+[source,bash]
+----
+for file in ./*.txt; do
+  [[ -e "$file" ]] || continue
+  echo "$file"
+done
+----
+
+Prefix globs with `./` so that a file named `-rf` can't be mistaken for an
+option by the commands in the loop body.
+
+If the `in` list is omitted entirely, the loop iterates over the positional
+parameters, as if you had written `in "$@"`:
+
+[source,bash]
+----
+for arg; do
+  echo "Argument: $arg"
+done
+----
+
+Each item in the list is a single string. To split an item into fields, use
+`set --` (or `read`):
+
+[source,bash]
+----
+for entry in "Mercury 36" "Venus 67" "Earth 93"; do
+  set -- $entry   # Splits into $1 and $2.
+  echo "$1 is $2 million miles from the sun"
+done
+----
+
+== Syntax notes
+
+If `do` is on the same line as `for`, it MUST be preceded by a semicolon (or a
+newline):
+
+[source,bash]
+----
+for i in 1 2 3; do echo "$i"; done
+----
+
+The C-style form can initialize and update several variables with the comma
+operator:
+
+[source,bash]
+----
+for (( a=1, b=10; a <= 5; a++, b-- )); do
+  echo "$a $b"
+done
+----
+
+The whole loop's output can be piped or redirected, just like a single
+command:
+
+[source,bash]
+----
+for name in charlie alice bob; do
+  echo "$name"
+done | sort > sorted.txt
+----
+
+A whole loop's output can also be captured in a variable:
+
+[source,bash]
+----
+digits=$(for i in {1..5}; do printf '%s' "$i"; done)
+echo "$digits"   # 12345
+----

@@ -36,9 +36,7 @@ This output shows that `rm` is an external command, not a shell built-in.
 Built-in commands are available in most shells. These are Bash's built-in
 commands.
 
-* `!!` repeats the last command. Use `sudo !!` to run the last command with root
-  privileges.
-* `:` returns an exit status of zero.
+* `:` returns an exit status of zero. See <<null-command>>.
 * `.` is an alias of `source`.
 * `[` is the same as `test`.
 * `alias` defines or displays the shell's command aliases.
@@ -119,3 +117,84 @@ commands.
 * `unalias` removes aliases.
 * `unset` removes variable or function names.
 * `wait` waits for a process to exit, then displays its return value.
+
+`!!` (repeat the last command) is often listed with the builtins, but it's
+history expansion, not a command. See link:./history.adoc[`history`].
+
+`true` and `false` are builtins that return 0 and 1.
+
+Keywords such as `if`, `for`, `case`, `[[`, `((`, `function`, `time`, and `!`
+are part of the shell's grammar, not builtins. `type -t name` reports which a
+name is.
+
+[[null-command]]
+== The null command, `:`
+
+`:` does nothing, and returns 0. Its arguments are still expanded, which makes
+it useful wherever a command is needed only for its side effects:
+
+[source,bash]
+----
+while :; do ...; done          # An infinite loop (same as while true).
+if [[ -f "$f" ]]; then :; else echo "missing"; fi   # An empty branch.
+: "${PORT:=8080}"              # Assign a default value.
+: "${1:?Usage: ${0##*/} FILE}" # Exit if an argument is missing.
+: $(( count++ ))               # Arithmetic for its side effect.
+: > file.log                   # Truncate (or create) a file.
+: >> file.log                  # Create a file if it doesn't exist.
+----
+
+Don't use `:` for comments. Unlike `#`, its arguments are expanded and
+executed – `: $(rm file)` runs `rm`.
+
+== `eval`
+
+`eval` joins its arguments into a single string, and runs that string as shell
+code. The string is expanded twice: once when `eval`'s arguments are parsed,
+and again when the result is run.
+
+[source,bash]
+----
+cmd="ls -l | head -3"
+eval "$cmd"              # The pipe is interpreted.
+
+n=2
+eval "echo \"\${$n}\""   # Prints the second positional parameter.
+
+name="greeting"
+eval "$name=\"Hello\""   # Assigns to a variable named by $name.
+----
+
+Most uses of `eval` have safer alternatives:
+
+[cols="1,1"]
+|===
+| Instead of | Use
+
+| `eval "echo \$$name"` | `${!name}` (indirect expansion)
+| `eval "$name=\$value"` | `printf -v "$name" '%s' "$value"` or
+`declare -n ref=$name`
+| `eval "$cmd"` for a command line | An array: `cmd=(ls -l); "${cmd[@]}"`
+|===
+
+[WARNING]
+======
+`eval` on data you don't fully control is a code-injection vulnerability. A
+value such as `x; rm -rf ~` will be run as a command. If you must use `eval`,
+quote values with `printf '%q'` or `${var@Q}` first.
+======
+
+See link:./vars/indirect-references.adoc[Indirect references].
+
+== `shopt`
+
+`shopt` turns Bash-specific options on (`-s`) and off (`-u`). See
+link:./shell-options.adoc[Shell options] for the common ones.
+
+[source,bash]
+----
+shopt                # List all options and their state.
+shopt -s nullglob    # Enable an option.
+shopt -u nullglob    # Disable it.
+shopt -q nullglob    # Test it quietly (exit status only).
+----

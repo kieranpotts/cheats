@@ -1,0 +1,100 @@
+= Bash: Prompts
+
+Bash uses five prompt variables:
+
+[cols="1,1,3"]
+|===
+| Variable | Default | Used
+
+| `PS0` | (empty) | After a command is read, before it runs (Bash 4.4+).
+| `PS1` | `\s-\v\$ ` | The primary prompt, before each command.
+| `PS2` | `> ` | The continuation prompt, for multi-line commands.
+| `PS3` | `#? ` | The prompt for `select` menus. See
+link:./ui/select.adoc[User selections].
+| `PS4` | `+ ` | The prefix for `set -x` trace output. See
+link:./practices/debugging.adoc[Debugging].
+|===
+
+Most distributions set a more useful `PS1` in `/etc/bash.bashrc` or the default
+`~/.bashrc`.
+
+== Prompt escapes
+
+These backslash escapes are replaced in `PS0`, `PS1`, `PS2`, and `PS4`:
+
+[cols="1,3"]
+|===
+| Escape | Meaning
+
+| `\u` | Username.
+| `\h` | Hostname, up to the first `.`.
+| `\H` | Full hostname.
+| `\w` | Current directory, with `$HOME` shown as `~`.
+| `\W` | The last part of the current directory.
+| `\$` | `#` for root, `$` for other users.
+| `\d` | Date, e.g. `Tue May 26`.
+| `\t`, `\T`, `\@`, `\A` | Time: 24-hour `HH:MM:SS`, 12-hour `HH:MM:SS`,
+12-hour am/pm, 24-hour `HH:MM`.
+| `\D{format}` | Date and time in a `strftime` format, e.g. `\D{%Y-%m-%d}`.
+| `\j` | Number of jobs.
+| `\!` | History number of this command.
+| `\#` | Command number in this session.
+| `\s`, `\v`, `\V` | Shell name, version, and version with patch level.
+| `\n` | Newline.
+| `\e` | Escape character, for terminal colors.
+| `\[` ... `\]` | Wrap non-printing characters, such as color codes.
+| `\\` | Backslash.
+|===
+
+[source,bash]
+----
+PS1='\u@\h:\w\$ '            # alice@laptop:~/src$
+PS1='[\t] \W \$ '            # [14:03:12] src $
+PS1='\w\n\$ '                # Directory on one line, prompt on the next.
+----
+
+== Colors
+
+Wrap color escape sequences in `\[` and `\]`, so Bash knows they don't take up
+space on the line. Without them, line editing and wrapping go wrong:
+
+[source,bash]
+----
+PS1='\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+----
+
+See link:./ui/colors.adoc[Colors and cursor control] for the color codes.
+
+== Dynamic prompts
+
+`PS1` is expanded each time it's displayed, so it can contain variables and
+command substitutions. Use single quotes, so they're evaluated each time, not
+once when `PS1` is assigned:
+
+[source,bash]
+----
+PS1='$(git branch --show-current 2>/dev/null) \w\$ '
+----
+
+`PROMPT_COMMAND` runs before each `PS1` is shown. It's the place to compute
+values for the prompt, such as the last command's exit status:
+
+[source,bash]
+----
+set_prompt() {
+  local status=$?
+  local mark='\$'
+  (( status != 0 )) && mark="\[\e[31m\]${status}\$\[\e[0m\]"
+  PS1="\w ${mark} "
+}
+PROMPT_COMMAND=set_prompt
+----
+
+`$?` MUST be saved on the first line, before anything else overwrites it.
+
+In Bash 5.1+, `PROMPT_COMMAND` can also be an array of commands.
+
+Prompt strings are only used by interactive shells. A script can test whether
+`PS1` is set to guess whether it's running interactively, but `[[ $- == *i* ]]`
+is more reliable. See link:./start/interactive-shells.adoc[Interactive
+shells].

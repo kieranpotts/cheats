@@ -61,11 +61,11 @@ trap - INT   # Restore the default SIGINT behavior.
 
 == Notes
 
-`DEBUG` and `RETURN` traps are inherited by shell functions and sourced
-scripts by default, unless `set -T`/`shopt -s functrace` was enabled first for
-`DEBUG`, or the trap is set with `trap -p` visibility in mind; this is a
-frequent source of surprise when a `DEBUG` trap installed for debugging a
-function keeps firing long after that function returns.
+`DEBUG` and `RETURN` traps are NOT inherited by shell functions, command
+substitutions, or subshells, unless `set -T` (`set -o functrace`) is enabled.
+Likewise, an `ERR` trap is not inherited unless `set -E` (`set -o errtrace`) is
+enabled – without it, a failure inside a function doesn't fire the `ERR` trap.
+Scripts that rely on an `ERR` trap usually start with `set -eE`.
 
 A `trap ... ERR` handler only fires for failures that would cause `set -e` to
 exit the shell – it's skipped for commands whose exit status is checked
@@ -76,3 +76,150 @@ with `${BASH_SOURCE}`/`${LINENO}` to report where a failure occurred.
 `trap` handlers registered in the current shell are NOT inherited across
 `exec` or by background jobs started with `&` unless re-installed there – each
 subshell starts with the default dispositions unless it explicitly re-traps.
+
+== Common signals
+
+[cols="1,1,2,3"]
+|===
+| Signal | Number | Default action | Typical cause
+
+| `HUP` | 1 | Terminate | The controlling terminal closed. Daemons often use
+it to mean "reload configuration".
+| `INT` | 2 | Terminate | Ctrl+C.
+| `QUIT` | 3 | Terminate, core dump | Ctrl+\.
+| `KILL` | 9 | Terminate | `kill -9`. Can't be caught or ignored.
+| `USR1`, `USR2` | 10, 12 | Terminate | User-defined.
+| `PIPE` | 13 | Terminate | Writing to a pipe with no reader.
+| `ALRM` | 14 | Terminate | A timer expired.
+| `TERM` | 15 | Terminate | `kill` with no signal given. The polite way to
+ask a process to stop.
+| `CHLD` | 17 | Ignore | A child process stopped or exited.
+| `CONT` | 18 | Continue | `fg`, `bg`, or `kill -CONT`.
+| `STOP` | 19 | Stop | `kill -STOP`. Can't be caught or ignored.
+| `TSTP` | 20 | Stop | Ctrl+Z.
+|===
+
+Signal numbers are for Linux on x86 and ARM. They vary between platforms, so
+use signal names in scripts. `kill -l` lists them all.
+
+`KILL` and `STOP` can't be trapped, ignored, or blocked. Always try `TERM`
+first, and use `KILL` only if a process doesn't respond, because a killed
+process gets no chance to clean up.
+
+When a process is killed by a signal, its exit status is 128 plus the signal
+number – for example, 130 for `INT` and 143 for `TERM`. See
+link:./exit-codes.adoc[Exit codes].
+
+`trap ... 0` is the same as `trap ... EXIT`.
+
+== Protecting critical sections
+
+Ignore a signal while some code must not be interrupted, then restore the
+default behavior:
+
+[source,bash]
+----
+trap '' INT TERM    # Ignore Ctrl+C and TERM.
+update_database
+trap - INT TERM     # Restore the default behavior.
+----
+
+Signals that are ignored when a shell starts stay ignored – the shell can't
+trap or reset them. Child processes inherit ignored signals, but not handlers.
+
+== When traps run
+
+Bash runs a trap handler only after the current foreground command finishes.
+If a script is waiting for a long-running external command, such as
+`sleep 600`, the handler won't run until that command exits.
+
+To respond to signals promptly, run the long command in the background and
+`wait` for it. A trapped signal interrupts `wait` immediately, which returns a
+status greater than 128:
+
+[source,bash]
+----
+trap 'echo "Caught TERM"; kill "$pid" 2>/dev/null; exit 143' TERM
+
+long_running_command &
+pid=$!
+wait "$pid"
+----
+
+== Examples
+
+Clean up a temporary file, and exit with a meaningful status, however the
+script ends. The `EXIT` trap still runs after the `INT` and `TERM` handlers
+call `exit`:
+
+[source,bash]
+----
+tmpfile=$(mktemp) || exit 1
+trap 'rm -f -- "$tmpfile"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+----
+
+Hold a lock for the life of the script:
+
+[source,bash]
+----
+lockfile=/tmp/myscript.lock
+if ! ( set -C; echo "$$" > "$lockfile" ) 2>/dev/null; then
+  echo "Already running (PID $(<"$lockfile"))" >&2
+  exit 1
+fi
+trap 'rm -f -- "$lockfile"' EXIT
+----
+
+Report progress from a long-running loop when it receives `USR1` (send it with
+`kill -USR1 <pid>`):
+
+[source,bash]
+----
+trap 'echo "Processed $count files so far" >&2' USR1
+
+count=0
+for file in ./data/*; do
+  process "$file"
+  (( count++ ))
+done
+----
+
+Trace every change to a variable while debugging, with a `DEBUG` trap:
+
+[source,bash]
+----
+trap 'echo "line $LINENO: total=$total" >&2' DEBUG
+----
+
+Report where an error happened, with an `ERR` trap:
+
+[source,bash]
+----
+set -eE
+trap 'echo "Error on line $LINENO: $BASH_COMMAND (status $?)" >&2' ERR
+----
+
+Implement a timeout without the external `timeout` command, using `ALRM`:
+
+[source,bash]
+----
+trap 'echo "Timed out" >&2; exit 1' ALRM
+( sleep 10 && kill -ALRM $$ ) &
+watchdog=$!
+
+slow_command
+kill "$watchdog" 2>/dev/null
+----
+
+== `SIGHUP` and logging out
+
+When an interactive shell receives `HUP` – for example, because its terminal
+window was closed – it resends `HUP` to all its jobs, which usually terminates
+them. With `shopt -s huponexit`, an interactive login shell also sends `HUP` to
+its jobs when it exits normally, with `exit` or `logout`. To keep a job running after you log
+out, start it with `nohup`, or remove it from the job table with `disown`. See
+link:./process-management.adoc[Process management].
+
+An interactive shell ignores `TERM` (so `kill $$` doesn't kill it), and `QUIT`.

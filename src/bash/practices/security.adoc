@@ -1,0 +1,118 @@
+= Bash: Security
+
+Shell scripts often run with privileges, handle file names and input they don't
+control, and call other programs. These practices prevent the most common
+problems.
+
+== Quote everything
+
+Unquoted expansions are split and globbed, so a file name or input value can
+turn into several arguments, or into option flags. Quote every expansion, and
+use `--` to mark the end of options:
+
+[source,bash]
+----
+rm -- "$file"
+grep -- "$pattern" "$file"
+----
+
+See link:./quoting.adoc[Quoting].
+
+== Don't evaluate data as code
+
+Never pass untrusted data to `eval`, `bash -c`, `source`, or `sh -c`, or into
+a string that will later be evaluated. Avoid building commands as strings.
+Build them as arrays instead:
+
+[source,bash]
+----
+cmd=(rsync -a -- "$src" "$dest")
+"${cmd[@]}"
+----
+
+Arithmetic expansion can also run code. A value such as `a[$(cmd)]` in
+`$(( var ))` or `[[ $var -eq 1 ]]` executes `cmd`. Validate untrusted values
+with a regex before using them as numbers:
+
+[source,bash]
+----
+[[ "$input" =~ ^[0-9]+$ ]] || { echo "Not a number" >&2; exit 1; }
+----
+
+The same applies to the format string of `printf`, and to variable names used
+with `printf -v`, `declare`, or indirect expansion.
+
+== Control the environment
+
+A script inherits its environment from whoever runs it. Don't trust it:
+
+* Set `PATH` explicitly at the top of scripts that run with elevated
+  privileges, so an attacker can't put a fake `ls` or `rm` first in `PATH`.
+* Don't rely on `HOME`, `USER`, `IFS`, or other inherited variables in
+  privileged scripts. Reset `IFS` if you depend on its default.
+* `BASH_ENV` and exported functions can inject code into non-interactive Bash
+  scripts. Bash ignores them when the effective and real user IDs differ, or
+  with `set -p`.
+* The setuid bit is ignored on scripts on Linux. Use `sudo` with a specific
+  rule instead.
+
+[source,bash]
+----
+#!/usr/bin/env bash
+PATH=/usr/local/bin:/usr/bin:/bin
+export PATH
+IFS=$' \t\n'
+umask 077
+----
+
+== Keep secrets out of arguments and the environment
+
+* Command-line arguments are visible to every user on the system, via `ps`
+  and `/proc/PID/cmdline`. Never pass a password as an argument.
+* Environment variables are visible to the same user and root (via
+  `/proc/PID/environ`), and are inherited by every child process, including
+  ones that log their environment.
+* Pass secrets through `stdin`, a file descriptor, or a file readable only by
+  the owner:
+
+[source,bash]
+----
+mysql --defaults-extra-file=<(printf '[client]\npassword=%s\n' "$pass") ...
+printf '%s' "$token" | some_tool --token-stdin
+----
+
+* Read secrets from the user with `read -rs`, so they aren't echoed or saved
+  in the history.
+* Disable tracing (`set +x`) around code that handles secrets, because
+  `set -x` prints expanded values.
+
+== Temporary files
+
+* Create them with `mktemp`, never with predictable names such as
+  `/tmp/myscript.$$`, which an attacker can create first as a symlink.
+* Set `umask 077` first, so the files are only readable by you.
+* Remove them in an `EXIT` trap. See link:../traps.adoc[Signal handling].
+
+[source,bash]
+----
+tmp=$(mktemp) || exit 1
+trap 'rm -f -- "$tmp"' EXIT
+----
+
+== Fail safely
+
+* Use `set -u` and `${var:?}` so that an unset variable can't turn a path into
+  something unexpected. See link:./anti-patterns.adoc[Anti-patterns].
+* Check the result of `cd` before running anything in the new directory:
+  `cd -- "$dir" || exit 1`.
+* Validate input against an allowlist of expected values, rather than trying to
+  strip out dangerous characters.
+
+== Hiding source code doesn't work
+
+Tools such as `shc` that "compile" shell scripts only wrap the source code. It
+can be recovered, so don't rely on them to hide secrets or logic. Any script a
+user can run, they can read.
+
+Run link:https://www.shellcheck.net/[ShellCheck] on every script. Many of its
+warnings are security issues.

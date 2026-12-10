@@ -16,3 +16,129 @@ function print_me {
 
 print_me "Hello, World!"
 ----
+
+Inside a function, the positional parameters `$1`, `$2`, …, `$#`, `$@`, and
+`$*` refer to the function's own arguments, not the script's. `$0` still holds
+the name of the script; the function's own name is in `$FUNCNAME`. The script's
+arguments are not visible inside a function unless you pass them through
+explicitly – typically with `"$@"`:
+
+[source,bash]
+----
+show_first() {
+  echo "first arg: ${1}"
+}
+
+show_first          # Prints nothing – the script's $1 isn't seen.
+show_first "$@"     # Passes all the script's arguments through.
+----
+
+`shift` works on function arguments in the same way it works on script
+arguments (see link:../vars/positional-parameters.adoc[Positional parameters]).
+
+== Missing versus empty arguments
+
+Parameter substitution can distinguish between an argument that wasn't passed
+at all and one that was passed as an empty string:
+
+[source,bash]
+----
+f() {
+  echo "${1-<not passed>}"    # Substitutes only if $1 is unset.
+  echo "${1:-<empty or not passed>}"
+}
+
+f        # <not passed> / <empty or not passed>
+f ""     # (empty)      / <empty or not passed>
+----
+
+Check the argument count with `$#`:
+
+[source,bash]
+----
+f() {
+  [[ $# -eq 2 ]] || { echo "Usage: f a b" >&2; return 64; }
+  # ...
+}
+----
+
+== Passing variables by name
+
+Bash passes arguments by value: if you pass a variable's *name*, the function
+just receives a string. To read or modify a caller's variable by name, use a
+name reference (`declare -n`, Bash 4.3+), an indirect expansion (`${!name}`),
+or `printf -v`:
+
+[source,bash]
+----
+# Write to a variable named by the caller.
+set_greeting() {
+  local -n ref=$1      # ref is now an alias for the caller's variable.
+  ref="Hello, $2"
+}
+
+set_greeting msg "World"
+echo "$msg"   # Hello, World
+
+# Alternative without namerefs.
+set_greeting2() {
+  printf -v "$1" 'Hello, %s' "$2"
+}
+
+# Read a variable named by the caller.
+show() {
+  echo "$1 = ${!1}"
+}
+
+color=blue
+show color    # color = blue
+----
+
+Namerefs are also the cleanest way to pass an array to a function:
+
+[source,bash]
+----
+sum_array() {
+  local -n arr=$1
+  local total=0 n
+  for n in "${arr[@]}"; do (( total += n )); done
+  echo "$total"
+}
+
+numbers=(1 2 3 4)
+sum_array numbers   # 10
+----
+
+[IMPORTANT]
+======
+A nameref MUST NOT have the same name as the variable it refers to, or Bash
+reports a circular reference. Choose local names that callers are unlikely to
+use.
+======
+
+Alternatively, pass the array's elements as separate arguments with
+`"${arr[@]}"`, and collect them back into an array inside the function with
+`local arr=("$@")`.
+
+See link:../vars/indirect-references.adoc[Indirect references].
+
+== Redirecting a function's input and output
+
+A function is a compound command, so redirections can be attached to its
+definition. They then apply every time the function is called:
+
+[source,bash]
+----
+print_users() {
+  while IFS=: read -r user _; do
+    echo "$user"
+  done
+} < /etc/passwd
+
+log() {
+  echo "$(date '+%F %T') $*"
+} >> /tmp/script.log
+----
+
+Redirections can also be applied to individual calls, like any other command:
+`my_function < input.txt > output.txt`.

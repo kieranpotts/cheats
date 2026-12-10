@@ -144,3 +144,98 @@ disown
 
 `suspend` pauses the shell itself (not a job) – useful when the shell was
 started from another program you want to briefly return to.
+
+`$!` holds the PID of the most recently started background job.
+
+== Job IDs versus PIDs
+
+`kill`, `wait`, and `disown` accept either a job spec (`%1`) or a PID. `fg`,
+`bg`, and `jobs` work only with job specs. Job specs are local to the shell that
+created the jobs, and are only meaningful while job control is enabled – in
+scripts, use PIDs.
+
+[source,bash]
+----
+jobs -l       # List jobs with their PIDs.
+jobs -p       # List only the PIDs.
+jobs -r       # Only running jobs.
+jobs -s       # Only stopped jobs.
+----
+
+== Waiting for background jobs
+
+`wait` blocks until background jobs finish. With a PID or job spec, it returns
+that job's exit status:
+
+[source,bash]
+----
+long_task &
+pid=$!
+
+do_other_work
+
+if wait "$pid"; then
+  echo "long_task succeeded"
+else
+  echo "long_task failed with status $?"
+fi
+----
+
+Run several jobs in parallel and wait for all of them:
+
+[source,bash]
+----
+for host in web1 web2 web3; do
+  ssh "$host" uptime > "uptime-${host}.txt" &
+done
+wait   # With no arguments, waits for all background jobs. Returns 0.
+----
+
+`wait -n` (Bash 4.3+) waits for the next job to finish, and returns its status.
+It's useful for limiting how many jobs run at once.
+
+Without a `wait`, a script can exit while its background jobs are still
+running, and their output may appear after the shell prompt has been
+redisplayed.
+
+== Checking whether a process is running
+
+`kill -0` sends no signal, but its exit status tells you whether the process
+exists and you have permission to signal it:
+
+[source,bash]
+----
+if kill -0 "$pid" 2>/dev/null; then
+  echo "Process $pid is still running"
+fi
+----
+
+== Timeouts
+
+Use the external `timeout` command where available:
+
+[source,bash]
+----
+timeout 10 slow_command || echo "Timed out or failed"
+----
+
+In pure Bash, start the command in the background, and kill it if it's still
+running after a delay:
+
+[source,bash]
+----
+slow_command &
+pid=$!
+( sleep 10; kill "$pid" 2>/dev/null ) &
+wait "$pid"
+----
+
+== Other builtins
+
+* `kill $$` sends `TERM` to the current shell. A script killed this way exits
+  with status 143 (128 + 15).
+* `logout` exits a login shell. `exit` works in any shell.
+* `times` prints the user and system CPU time used by the shell and its
+  children.
+* `time` (a keyword, not a builtin) times a whole pipeline:
+  `time sort big.txt | uniq > /dev/null`.

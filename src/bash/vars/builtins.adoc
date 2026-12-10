@@ -59,3 +59,149 @@ splitting on something other than whitespace:
 IFS=',' read -ra fields <<< "a,b,c"
 echo "${fields[1]}" # "b"
 ----
+
+== Special parameters in detail
+
+* `$$` is the PID of the main shell. Inside a subshell, it's still the PID of
+  the parent – use `$BASHPID` for the subshell's own PID. `$$` is sometimes
+  used to build unique temporary file names, but `mktemp` is safer.
+* `$!` is only set after a command has been started in the background with
+  `&`.
+* `$-` contains one letter per enabled option: for example `h` (hashall), `i`
+  (interactive), `B` (brace expansion), `H` (history expansion), `e`, `u`, `x`.
+  `[[ $- == *i* ]]` tests whether the shell is interactive.
+* `$_` is set to the last argument of the previous command (after expansion).
+  At shell startup, it's the path used to invoke the shell or script. It's
+  also set to the full path of each external command, in that command's
+  environment.
+* `$?` is overwritten by every command, including `[[ ]]` and `echo`. Save it
+  immediately if you need it later: `status=$?`.
+
+== Reference
+
+The most useful of Bash's other built-in variables:
+
+[cols="1,3"]
+|===
+| Variable | Meaning
+
+| `BASH` | The path of the running Bash binary.
+| `BASH_ARGC`, `BASH_ARGV` | The number and values of the arguments in each
+frame of the call stack (with `shopt -s extdebug`).
+| `BASH_COMMAND` | The command currently being executed. Useful in traps.
+| `BASH_ENV` | A file sourced when a non-interactive shell starts. See
+link:../start/startup-files.adoc[Startup files].
+| `BASH_EXECUTION_STRING` | The argument to `bash -c`.
+| `BASH_LINENO` | An array of the line numbers where each function in
+`FUNCNAME` was called.
+| `BASH_REMATCH` | Capture groups from the last `=~` match. See
+link:../patterns/regex.adoc[Regular expressions].
+| `BASH_SOURCE` | An array of the source files of each function in
+`FUNCNAME`. `${BASH_SOURCE[0]}` is the current file, even when it's sourced.
+| `BASH_SUBSHELL` | The subshell nesting level. 0 in the main shell.
+| `BASHPID` | The PID of the current Bash process. Unlike `$$`, it's different
+in subshells.
+| `BASH_VERSINFO` | A read-only array: major, minor, patch level, build,
+release status, and `MACHTYPE`.
+| `BASH_VERSION` | The version as a string, e.g. `5.2.21(1)-release`.
+| `BASH_XTRACEFD` | The file descriptor that `set -x` output is written to.
+| `CDPATH` | Colon-separated directories that `cd` searches for relative
+directory names.
+| `COMP_*`, `COMPREPLY` | Used by programmable completion functions.
+| `DIRSTACK` | An array holding the directory stack. See
+link:../directory-stack.adoc[Directory stack].
+| `EPOCHSECONDS`, `EPOCHREALTIME` | Seconds since the Unix epoch, as an integer
+or with microseconds (Bash 5.0+).
+| `EUID` | The effective user ID. Read-only. `(( EUID == 0 ))` tests for
+root.
+| `FUNCNAME` | An array of the names of the functions on the call stack.
+`${FUNCNAME[0]}` is the current function.
+| `GLOBIGNORE` | Patterns to exclude from glob results. See
+link:../patterns/globs.adoc[Glob patterns].
+| `GROUPS` | An array of the groups the current user belongs to.
+| `HISTFILE`, `HISTSIZE`, ... | History settings. See
+link:../history.adoc[`history`].
+| `HOSTNAME` | The name of the host.
+| `HOSTTYPE`, `MACHTYPE`, `OSTYPE` | The architecture (`x86_64`), the full
+system type (`x86_64-pc-linux-gnu`), and the operating system (`linux-gnu`,
+`darwin23`).
+| `IGNOREEOF` | The number of consecutive Ctrl+D presses needed to exit an
+interactive shell.
+| `LC_ALL`, `LC_COLLATE`, `LC_CTYPE`, `LANG` | Locale settings. `LC_COLLATE`
+affects sort order in globs and `[[ < ]]`.
+| `LINENO` | The current line number in the script or function.
+| `OLDPWD` | The previous working directory. `cd -` changes to it.
+| `OPTARG`, `OPTIND` | Used by `getopts`. See link:../ui/getopts.adoc[Parsing
+options].
+| `PATH` | Directories searched for commands.
+| `PIPESTATUS` | An array of the exit statuses of the last foreground
+pipeline. See link:../pipes.adoc[Pipes].
+| `PPID` | The PID of the shell's parent process. Read-only.
+| `PROMPT_COMMAND` | A command run before each primary prompt. See
+link:../prompts.adoc[Prompts].
+| `PS0`, `PS1`, `PS2`, `PS3`, `PS4` | Prompt strings. See
+link:../prompts.adoc[Prompts].
+| `PWD` | The current working directory.
+| `RANDOM` | A random integer, 0 to 32767. See link:./random.adoc[Random
+numbers].
+| `REPLY` | The default variable for `read`, and the raw input in `select`.
+| `SECONDS` | Seconds since the shell started.
+| `SHELLOPTS` | A read-only, colon-separated list of the enabled `set -o`
+options. If it's in the environment when Bash starts, those options are
+enabled.
+| `SHLVL` | Incremented each time a new Bash instance starts. Not affected by
+subshells.
+| `SRANDOM` | A 32-bit random number from the system's random source (Bash
+5.1+).
+| `TIMEFORMAT` | The output format of the `time` keyword.
+| `TMOUT` | A default timeout for `read` and `select`, in seconds. In an
+interactive shell, the shell exits after this long at the prompt.
+| `UID` | The real user ID. Read-only.
+|===
+
+Variables such as `HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `EDITOR`, and
+`MAIL` aren't set by Bash itself – they're inherited from the environment. See
+link:./environment.adoc[Environment variables].
+
+== `IFS` and word splitting
+
+`IFS` controls how unquoted expansions, `read`, and `"$*"` split and join
+words. The rules depend on whether the separator characters are whitespace:
+
+* Sequences of IFS *whitespace* (space, tab, newline) count as a single
+  separator, and leading and trailing whitespace is ignored.
+* Each IFS *non-whitespace* character is a separator in its own right. Two
+  adjacent ones produce an empty field.
+* Whitespace next to a non-whitespace separator is absorbed into it.
+
+[source,bash]
+----
+IFS=: read -r -a parts <<< ":a::b:"
+declare -p parts   # ([0]="" [1]="a" [2]="" [3]="b")
+
+IFS=' :'
+s=" a : b  c "
+set -- $s
+echo $#            # 3: a, b, c
+----
+
+If `IFS` is unset, Bash behaves as if it were space, tab, and newline. If it's
+set to the empty string, no splitting happens at all, and `"$*"` joins the
+positional parameters with no separator.
+
+View the current value with `printf '%q\n' "$IFS"`, which prints
+`$' \t\n'` by default.
+
+Set `IFS` for a single command where you can, rather than changing it
+globally. If you must change it, do it in a function with `local IFS`, or in a
+subshell.
+
+== Checking for root
+
+[source,bash]
+----
+if (( EUID != 0 )); then
+  echo "This script must be run as root" >&2
+  exit 1
+fi
+----

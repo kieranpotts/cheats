@@ -36,5 +36,20 @@ quotes.
 ----
 echo "~"      # Literal ~, not expanded – quoting disables it.
 path=~/bin    # Expands, because it's the start of the assigned value.
-export PATH="$PATH:~/bin" # Does NOT expand – ~ is mid-string here.
+export PATH="$PATH:~/bin" # Does NOT expand – the ~ is quoted.
+export PATH=$PATH:~/bin   # Expands: an unquoted ~ after ":" in an assignment.
+----
+
+Prefer `$HOME` inside double quotes: `export PATH="$PATH:$HOME/bin"`.
+
+== Directory stack forms
+
+With the directory stack (`pushd`, `popd`, `dirs`), the tilde can also refer to
+stack entries. See link:../directory-stack.adoc[Directory stack].
+
+[source,bash]
+----
+~N    # Same as ~+N.
+~+N   # The Nth entry of the stack, counting from the left of `dirs` (from 0).
+~-N   # The Nth entry, counting from the right.
 ----

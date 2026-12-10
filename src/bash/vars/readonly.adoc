@@ -12,3 +12,33 @@ echo "${str}"
 
 You can also declare a variable, assign a value to it, and then subsequently
 mark it as `readonly`.
+
+[source,bash]
+----
+max_retries=3
+readonly max_retries
+
+max_retries=5   # Error: max_retries: readonly variable
+unset max_retries   # Error: cannot unset: readonly variable
+----
+
+The read-only attribute can't be removed for the lifetime of the shell. Even
+`declare +r` fails.
+
+`readonly` has a few options:
+
+[source,bash]
+----
+readonly -p           # List all read-only variables.
+readonly -a colors=(red green blue)   # A read-only indexed array.
+readonly -A map=([a]=1)               # A read-only associative array.
+readonly -f my_func   # Make a function read-only (can't be redefined or unset).
+----
+
+`readonly var` is equivalent to `declare -r var`, except that `declare -r`
+inside a function creates a *local* read-only variable, whereas `readonly`
+always creates a global one.
+
+Use read-only variables for configuration values and exit codes that MUST NOT
+change during the script's execution (see link:../exit-codes.adoc[Exit
+codes]).

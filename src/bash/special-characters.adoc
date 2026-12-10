@@ -1,0 +1,96 @@
+= Bash: Special characters
+
+A quick reference to characters and character sequences that have special
+meaning to Bash. Most lose their special meaning when quoted. See
+link:./practices/quoting.adoc[Quoting].
+
+[cols="1,4"]
+|===
+| Characters | Meaning
+
+| `#` | Starts a comment, at the start of a word. Not a comment inside quotes,
+in `${var#pattern}`, in `$#`, or in a number base such as `$((2#101))`.
+| `;` | Separates commands on one line.
+| `;;`, `;&`, `;;&` | End a `case` clause. See
+link:./conditionals/case.adoc[`case`].
+| `.` | `source`, as a command. A leading `.` makes a file hidden. In paths,
+the current directory.
+| `..` | The parent directory. In brace expansion, a range: `{1..5}`.
+| `"` | Double quotes: allow `$`, backticks, and `\`.
+| `'` | Single quotes: everything is literal.
+| `\` | Escape the next character. At the end of a line, continue the line.
+| `/` | Path separator.
+| `+`+` | Backtick. Legacy command substitution. Use `$( )`.
+| `:` | The null command. See link:./built-ins.adoc[Built-in commands]. Also
+the separator in `PATH`-like variables.
+| `!` | Negate an exit status (`! cmd`), or a test (`[[ ! -f x ]]`). History
+expansion in interactive shells. Indirect expansion in `${!var}`.
+| `*` | Glob: any string. Multiplication in arithmetic. `**` is
+exponentiation, or a recursive glob with `globstar`.
+| `?` | Glob: any single character. The ternary operator in arithmetic.
+`${var?msg}` exits if `var` is unset.
+| `$` | Parameter expansion. `$` alone at the end of a regex is an anchor.
+| `${ }` | Parameter expansion.
+| `$( )` | Command substitution.
+| `$(( ))` | Arithmetic expansion.
+| `$'...'` | ANSI-C quoting.
+| `$"..."` | Locale-translated string.
+| `( )` | Subshell. Array literal in assignments: `arr=(a b)`.
+| `{ }` | Command group in the current shell. Brace expansion: `{a,b}`.
+| `{}` | Used by `find -exec` and `xargs -I` for the current file name – a
+convention of those programs, not Bash.
+| `[ ]` | `test`. Glob character set. Array index.
+| `[[ ]]` | Extended test.
+| `(( ))` | Arithmetic evaluation.
+| `>`, `>>`, `<` | Redirection. See link:./redirection.adoc[Redirection].
+| `&>`, `>&`, `>\|`, `<>` | Redirection variants.
+| `<<`, `<<-`, `<<<` | Heredocs and herestrings.
+| `<( )`, `>( )` | Process substitution.
+| `\|` | Pipe.
+| `\|&` | Pipe `stdout` and `stderr`.
+| `\|\|` | OR list: run the next command if the previous one failed.
+| `&` | Run in the background.
+| `&&` | AND list: run the next command if the previous one succeeded.
+| `-` | Option prefix. As a file name, many programs read `stdin` (a program
+convention). `cd -` changes to the previous directory.
+| `--` | End of options: `rm -- -file` removes a file named `-file`.
+| `=` | Assignment (no spaces). String equality in tests.
+| `+=` | Append, or add in arithmetic.
+| `%` | Remainder in arithmetic. `${var%pattern}` removes a suffix. Job specs:
+`%1`.
+| `~` | Home directory. `~+` is `$PWD`, `~-` is `$OLDPWD`.
+| `=~` | Regular expression match in `[[ ]]`.
+| `^` | XOR in arithmetic. `${var^}` uppercases. Negates a glob set: `[^a]`.
+Quick history substitution: `^old^new`.
+| `,` | Comma operator in arithmetic. Separates brace-expansion items.
+`${var,}` lowercases.
+|===
+
+== Control characters
+
+These are interpreted by the terminal or by Readline, not by Bash's parser.
+
+[cols="1,3"]
+|===
+| Keys | Effect
+
+| Ctrl+C | Interrupt the foreground job (`SIGINT`).
+| Ctrl+D | End of input. Exits the shell on an empty line.
+| Ctrl+Z | Suspend the foreground job (`SIGTSTP`).
+| Ctrl+\ | Quit the foreground job, with a core dump (`SIGQUIT`).
+| Ctrl+S, Ctrl+Q | Pause and resume terminal output.
+| Ctrl+V | Insert the next character literally.
+| Ctrl+G | Bell (`\a`).
+| Ctrl+H | Backspace (`\b`).
+| Ctrl+I | Tab (`\t`).
+| Ctrl+J | Newline (`\n`).
+| Ctrl+M | Carriage return (`\r`).
+| Ctrl+[ | Escape (`\e`).
+|===
+
+See link:./start/interactive-shells.adoc[Interactive shells] for line-editing
+shortcuts.
+
+Files created on Windows end their lines with a carriage return and newline
+(`\r\n`). The stray `\r` (`$'\r'`) breaks scripts and data in confusing ways.
+See link:./files/executables.adoc[Executables].

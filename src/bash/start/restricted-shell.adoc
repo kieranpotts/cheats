@@ -1,0 +1,55 @@
+= Bash: Restricted shell
+
+A *restricted shell* disables a set of features, so that a user (or a script)
+can only run the commands they've been given. It's started in any of these
+ways:
+
+[source,bash]
+----
+rbash              # Bash invoked as "rbash".
+bash -r            # Or bash --restricted.
+set -r             # Restrict the rest of the current script.
+----
+
+== What's restricted
+
+In a restricted shell, it's not possible to:
+
+* Change directory with `cd`.
+* Set or unset `SHELL`, `PATH`, `HISTFILE`, `ENV`, or `BASH_ENV`.
+* Run a command whose name contains a `/`.
+* Give a file name containing a `/` to `.` (or `source`), `hash -p`, or
+  `history`.
+* Redirect output with `>`, `>|`, `<>`, `>&`, `&>`, or `>>`.
+* Replace the shell with `exec`.
+* Add or remove builtins with `enable -f` or `enable -d`.
+* Use `command -p` to run a command from the default `PATH`.
+* Import function definitions or `SHELLOPTS` from the environment.
+* Turn off restricted mode, with `set +r` or `shopt -u restricted_shell`.
+
+The restrictions are enforced after the startup files are read.
+
+== Limitations
+
+A restricted shell is only as restrictive as the commands it can run. If `PATH`
+includes programs that can start another shell, edit files, or run commands
+– such as `vi`, `less`, `python`, `env`, or `bash` itself – the user can
+escape the restrictions.
+
+To build a restricted environment, set `PATH` in the user's startup file to a
+directory containing links to only the allowed programs, and make the startup
+files unwritable by the user. For real isolation, prefer containers, `chroot`,
+or SSH forced commands.
+
+== In scripts
+
+`set -r` can be used to limit what the rest of a script can do – for example,
+before running code from a configuration file:
+
+[source,bash]
+----
+#!/usr/bin/env bash
+cd /srv/app || exit 1
+set -r
+# From here on, no cd, no output redirection, no commands with paths.
+----

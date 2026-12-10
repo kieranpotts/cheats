@@ -52,3 +52,81 @@ test_fn() {
   # ...
 }
 ----
+
+== Returning values from functions
+
+`return n` sets a function's exit status, but this is limited to an integer in
+the range 0–255 (see link:../exit-codes.adoc[Exit codes]). Use it for
+success/failure, not for data:
+
+[source,bash]
+----
+f() { return 300; }
+f; echo $?   # 44 (300 modulo 256)
+----
+
+To "return" a string, a large number, or several values, a function has three
+options.
+
+Print the result to `stdout`, and have the caller capture it with command
+substitution. This is the most common approach. Note that it runs the function
+in a subshell, so the function can't change the caller's variables:
+
+[source,bash]
+----
+add() {
+  echo $(( $1 + $2 ))
+}
+
+sum=$(add 33001 33997)
+echo "$sum"   # 66998
+----
+
+[IMPORTANT]
+======
+Everything the function writes to `stdout` is captured, so any other output –
+diagnostics, progress messages – corrupts the result. Send other output to
+`stderr` with `>&2`.
+======
+
+Several values can be printed on one line and split by the caller:
+
+[source,bash]
+----
+sum_and_product() {
+  echo "$(( $1 + $2 )) $(( $1 * $2 ))"
+}
+
+read -r sum product < <(sum_and_product 3 4)
+echo "$sum $product"   # 7 12
+----
+
+Assign to a global variable (or a variable named by the caller – see
+link:../fns/parameters.adoc[Function parameters]), and use the exit status to
+signal success or failure. This avoids the cost of a subshell:
+
+[source,bash]
+----
+count_lines() {
+  [[ -r "$1" ]] || return 1
+  REPLY=$(wc -l < "$1")
+}
+
+if count_lines /etc/passwd; then
+  echo "There are ${REPLY} lines."
+fi
+----
+
+Return an array by printing one element per line, and reading the output
+with `mapfile`:
+
+[source,bash]
+----
+list_numbers() {
+  local i
+  for i in {11..15}; do echo "$i"; done
+}
+
+mapfile -t numbers < <(list_numbers)
+echo "${numbers[2]}"   # 13
+----

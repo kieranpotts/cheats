@@ -189,6 +189,19 @@ Used in `(( ... ))` for C-style arithmetic expressions.
 [[ "$email" =~ ^[a-zA-Z0-9]+@[a-zA-Z0-9]+\.[a-zA-Z]{2,}$ ]]
 ----
 
+In `[[ ... ]]`, quoting the right-hand side of `==` or `!=` turns off pattern
+matching, so the pattern characters are matched literally:
+
+[source,bash]
+----
+[[ "abc" == a* ]]    # True: pattern match.
+[[ "abc" == "a*" ]]  # False: literal comparison with the string "a*".
+[[ "a*" == "a*" ]]   # True.
+----
+
+In `[ ... ]`, `==` never does pattern matching. An unquoted pattern is expanded
+as a glob against file names before `[` even runs.
+
 === `<` lexicographic less than, ASCII order
 
 [source,bash]
@@ -201,6 +214,21 @@ Used in `(( ... ))` for C-style arithmetic expressions.
 [source,bash]
 ----
 [[ "$version" > "1.0" ]]
+----
+
+In `[ ... ]`, the operators MUST be escaped, otherwise they're treated as
+redirections: `[ "$a" \< "$b" ]`.
+
+String comparisons compare characters, not numbers, so `"105"` sorts before
+`"5"`. Use `-lt`/`-gt` or `(( ... ))` to compare numbers. The sort order of
+`[[ ... ]]` also depends on the current locale's collation rules. Set
+`LC_ALL=C` for plain byte order.
+
+[source,bash]
+----
+[[ 105 < 5 ]]     # True! String comparison.
+[[ 105 -lt 5 ]]   # False. Numeric comparison.
+(( 105 < 5 ))     # False.
 ----
 
 === `-z`/`-n` empty (zero length) or non-empty string
@@ -216,7 +244,7 @@ been provided.
 
 [source,bash]
 ----
-if [ -n $1 ]
+if [ -n "$1" ]
 then
   echo "First argument was provided."
 fi
@@ -227,7 +255,7 @@ arguments.
 
 [source,bash]
 ----
-if [ -z $1 ]
+if [ -z "$1" ]
 then
   echo "Sorry, you didn't give me a value."
   exit 2
@@ -239,12 +267,21 @@ if you negate the `-n` result using the `!` (NOT) operator.
 
 [source,bash]
 ----
-if [ ! -n $1 ]
+if [ ! -n "$1" ]
 then
   echo "Sorry, you didn't give me a value."
   exit 2
 fi
 ----
+
+[IMPORTANT]
+======
+Always quote the operand of `-n` and `-z` inside `[ ... ]`. If `$1` is empty
+or unset, `[ -n $1 ]` expands to `[ -n ]`. A test with a single argument is
+true when that argument is non-empty, and `-n` is non-empty, so the test
+wrongly returns true. `[[ ... ]]` doesn't split words, so it doesn't have this
+problem.
+======
 
 The following syntax also achieves the same result, but using `-n`/`-z` is
 preferred for clarity.
@@ -329,11 +366,71 @@ fi
 [[ -x "myscript.sh" ]]
 ----
 
-=== `-L` is a symbolic link
+=== `-L` (or `-h`) is a symbolic link
 
 [source,bash]
 ----
 [[ -L "/usr/bin/python" ]]
+----
+
+Most file tests follow symbolic links, so they test the link's target. A
+broken symlink fails `-e` but passes `-L`:
+
+[source,bash]
+----
+if [[ -L "$link" && ! -e "$link" ]]; then
+  echo "$link is a broken symlink"
+fi
+----
+
+=== Other file tests
+
+[cols="1,4"]
+|===
+| Operator | True if…
+
+| `-a file` | File exists. Deprecated synonym of `-e` – avoid, because `-a` is
+also the (deprecated) AND operator inside `[ ... ]`.
+| `-b file` | File is a block device, such as `/dev/sda`.
+| `-c file` | File is a character device, such as `/dev/tty`.
+| `-p file` | File is a named pipe (FIFO).
+| `-S file` | File is a socket.
+| `-t fd` | File descriptor `fd` is open and refers to a terminal.
+| `-g file` | File has its set-group-ID (sgid) bit set.
+| `-u file` | File has its set-user-ID (suid) bit set.
+| `-k file` | File has its sticky bit set.
+| `-O file` | File is owned by the effective user ID.
+| `-G file` | File's group matches the effective group ID.
+| `-N file` | File was modified since it was last read.
+| `f1 -nt f2` | `f1` is newer than `f2` (by modification time), or `f1`
+exists and `f2` doesn't.
+| `f1 -ot f2` | `f1` is older than `f2`, or `f2` exists and `f1` doesn't.
+| `f1 -ef f2` | `f1` and `f2` are hard links to the same file (same device
+and inode).
+|===
+
+`-t` and `-p` are useful to find out how a script was invoked:
+
+[source,bash]
+----
+if [[ -t 0 ]]; then
+  echo "stdin is a terminal (interactive)"
+elif [[ -p /dev/stdin ]]; then
+  echo "stdin is a pipe"
+else
+  echo "stdin is redirected from a file"
+fi
+
+[[ -t 1 ]] || echo "stdout is not a terminal, so don't print colors"
+----
+
+Rebuild a target only when a source file has changed:
+
+[source,bash]
+----
+if [[ src/main.c -nt bin/main ]]; then
+  make
+fi
 ----
 
 == Logical operators
@@ -357,4 +454,26 @@ fi
 [source,bash]
 ----
 [[ ! -f "missing.txt" ]]  # true if file doesn't exist
+----
+
+=== `-a` and `-o` in `[ ... ]`
+
+The single-bracket `test` command has its own AND and OR operators, `-a` and
+`-o`. They are deprecated by POSIX and have parsing ambiguities, and unlike
+`&&` and `||` they don't short-circuit – both operands are always evaluated.
+Use separate tests joined with `&&` or `||` instead:
+
+[source,bash]
+----
+[ "$a" -gt 0 -a "$b" -gt 0 ]           # Avoid.
+[ "$a" -gt 0 ] && [ "$b" -gt 0 ]       # Prefer.
+[[ $a -gt 0 && $b -gt 0 ]]             # Or this.
+----
+
+Grouping inside `[ ... ]` uses escaped parentheses, `\( ... \)`. Inside
+`[[ ... ]]`, use plain parentheses:
+
+[source,bash]
+----
+[[ ( -f "$a" || -f "$b" ) && -r "$c" ]]
 ----

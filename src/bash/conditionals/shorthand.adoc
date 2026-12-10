@@ -32,7 +32,84 @@ syntax:
 [ -z "${var}" ] && echo "var is empty" || echo "var is not empty"
 
 [[ ! -z "${var}" ]] && echo "var is not empty"
-[[ ! -z "${var}" ]] echo "var is empty"
+[[ ! -z "${var}" ]] || echo "var is empty"
 [[ ! -z "${var}" ]] && echo "var is not empty" || echo "var is empty"
 ----
 
+== How `&&` and `||` lists work
+
+`&&` and `||` have equal precedence and are evaluated left to right. Each
+operator looks only at the exit status of the command that ran just before
+it. The exit status of the whole list is the status of the last command that
+actually ran.
+
+[source,bash]
+----
+true  && echo yes   # yes
+false && echo yes   # (nothing; list status is 1)
+false || echo no    # no
+true  || echo no    # (nothing; list status is 0)
+----
+
+[IMPORTANT]
+======
+`A && B || C` is NOT the same as `if A; then B; else C; fi`. `C` runs if
+*either* `A` or `B` fails:
+
+[source,bash]
+----
+true && false || echo "This runs, even though the condition was true!"
+----
+
+Use `A && B || C` only when `B` can't fail, such as with `echo`. Otherwise,
+use a full `if` statement.
+======
+
+Use braces to group several commands on one side of an operator. Don't use
+parentheses unless you want a subshell – an `exit` inside `( ... )` only exits
+the subshell:
+
+[source,bash]
+----
+[[ -r "$config" ]] || { echo "Can't read $config" >&2; exit 1; }
+----
+
+A chain of `&&` operators runs each step only if all the previous steps
+succeeded:
+
+[source,bash]
+----
+test $# -ne 1 && echo "Usage: ${0##*/} <file>" && exit 1
+----
+
+== Common idioms
+
+[source,bash]
+----
+# Run an optional hook only if it exists and is executable.
+[[ -x ./hooks/pre-build ]] && ./hooks/pre-build
+
+# Create a directory if it doesn't exist.
+[[ -d "$dir" ]] || mkdir -p -- "$dir"
+
+# Change directory, or give up.
+cd -- "$dir" || exit 1
+
+# Skip to the next loop iteration on failure.
+for file in ./*.json; do
+  jq empty "$file" 2>/dev/null || continue
+  process "$file"
+done
+
+# Source a file only if it exists.
+[[ -f ~/.bash_aliases ]] && . ~/.bash_aliases
+----
+
+[NOTE]
+======
+With `set -e`, a failing command on the left of `&&` or `||` does not cause
+the script to exit. But if a short-circuit test is the *last* command in a
+function or script, its non-zero status becomes the exit status of the
+function or script. `[[ -n "$debug" ]] && echo "debug mode"` returns 1 when
+`$debug` is empty.
+======

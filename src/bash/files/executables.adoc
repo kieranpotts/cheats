@@ -32,3 +32,106 @@ The `.sh` file extension is not required. It is RECOMMENDED to omit the
 extension on files that are intended to be used as executable commands like
 this, but to keep the `.sh` extension for Bash libraries – ie. Bash files that
 are intended to be sourced from other scripts, but not executed directly.
+
+The current directory is not in `PATH` (and it SHOULD NOT be, for security
+reasons), which is why `./` is needed. To run a script by name alone, put it
+in a directory on `PATH`, such as `~/.local/bin`.
+
+== The shebang line
+
+The first line of an executable script tells the kernel which interpreter to
+run it with. It MUST be the very first line, starting with `#!` in the first
+two bytes – no blank lines or spaces before it.
+
+[source,bash]
+----
+#!/usr/bin/env bash
+----
+
+`#!/usr/bin/env bash` finds `bash` on the user's `PATH`, which is more portable
+than `#!/bin/bash` – on macOS and the BSDs, a modern Bash is usually installed
+elsewhere, such as `/opt/homebrew/bin/bash` or `/usr/local/bin/bash`. The
+trade-off is that `env` can't reliably pass options to the interpreter.
+
+With an absolute path, a single option can be included on the shebang line:
+
+[source,bash]
+----
+#!/bin/bash -e
+----
+
+Prefer setting options with `set` on the following lines instead, because
+options on the shebang line are ignored when the script is run as
+`bash script.sh`.
+
+A `#!` line anywhere other than the first line is just a comment.
+
+[IMPORTANT]
+======
+A script saved with Windows (CRLF) line endings fails with a confusing error,
+because the kernel looks for an interpreter named `bash\r`:
+
+----
+/usr/bin/env: 'bash\r': No such file or directory
+----
+
+Convert the file with `dos2unix`, or `sed -i 's/\r$//' script`.
+======
+
+== Ways to run a script
+
+[source,bash]
+----
+./script            # Needs execute and read permission. Uses the shebang.
+bash script         # Only needs read permission. Ignores the shebang.
+sh script           # Runs with sh, which may not be Bash: Bash features
+                    # may break, even if the shebang says bash.
+bash -x script      # Run with tracing. See ../practices/debugging.adoc.
+source script       # Runs in the CURRENT shell, not a new process.
+----
+
+A script run with `./script` or `bash script` runs in a new child process. It
+can't change the parent shell's working directory or variables. Use `source`
+when that's what you want.
+
+When Bash is invoked as `sh`, it starts in POSIX mode and disables some
+Bash-specific behavior. See link:../practices/choosing-a-shell.adoc[Choosing
+your shell].
+
+The setuid and setgid bits are ignored on scripts on Linux, for security
+reasons.
+
+== Replacing the shell with `exec`
+
+`exec command` replaces the current shell process with `command`. The PID
+stays the same, and nothing after the `exec` line runs. This is common in
+wrapper scripts and container entrypoints, where it lets the wrapped program
+receive signals directly:
+
+[source,bash]
+----
+#!/usr/bin/env bash
+export APP_ENV=production
+cd /srv/app || exit 1
+exec ./server "$@"
+----
+
+A script can re-run itself, for example with elevated privileges:
+
+[source,bash]
+----
+if (( EUID != 0 )); then
+  exec sudo -- "$0" "$@"
+fi
+----
+
+`exec` with only redirections (and no command) doesn't replace the shell. It
+changes the current shell's file descriptors instead. See
+link:../redirection.adoc[Redirection].
+
+== Scripts under `cron`
+
+`cron` runs scripts with a minimal environment: `PATH` is usually just
+`/usr/bin:/bin`, there's no terminal, and the user's shell startup files aren't
+read. In scripts intended for `cron`, use absolute paths or set `PATH`
+explicitly, and redirect output to a log file.

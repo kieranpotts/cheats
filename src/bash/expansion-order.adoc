@@ -1,0 +1,114 @@
+= Bash: Order of expansions
+
+After a command line is split into words, Bash performs expansions on each word
+in a fixed order. Knowing the order explains many otherwise surprising
+behaviors – such as why `{1..$n}` doesn't work.
+
+. *Brace expansion* – `{a,b}`, `{1..5}`. See
+  link:./patterns/brace-expansion.adoc[Brace expansion].
+. *Tilde expansion* – `~`, `~user`, `~+`. See
+  link:./vars/tilde-expansion.adoc[Tilde expansion].
+. These four, together, from left to right:
+  * *Parameter and variable expansion* – `$var`, `${var:-x}`. See
+    link:./vars/substitution.adoc[Variable substitution].
+  * *Arithmetic expansion* – `$(( ))`. See link:./arithmetic.adoc[Arithmetic].
+  * *Command substitution* – `$( )`. See
+    link:./vars/command-substitution.adoc[Command substitution].
+  * *Process substitution* – `<( )`, `>( )`. See
+    link:./process-substitution.adoc[Process substitution].
+. *Word splitting* – the results of unquoted expansions in step 3 are split
+  into words using `IFS`.
+. *Pathname expansion* – unquoted words containing `*`, `?`, or `[` are
+  replaced with matching file names. See link:./patterns/globs.adoc[Glob
+  patterns].
+. *Quote removal* – unquoted `\`, `'`, and `"` characters that didn't result
+  from an expansion are removed.
+
+Alias expansion and history expansion happen earlier, while the line is being
+read and split into words.
+
+== Consequences
+
+Brace expansion comes first, so it can't use the results of later expansions:
+
+[source,bash]
+----
+n=3
+echo {1..$n}       # {1..3} – braces are expanded before $n.
+----
+
+Brace expansion's results ARE subject to the later expansions:
+
+[source,bash]
+----
+echo ~/{bin,lib}   # /home/user/bin /home/user/lib
+----
+
+Word splitting and pathname expansion only apply to the results of
+expansions, and only if they're unquoted:
+
+[source,bash]
+----
+files="a.txt b.txt"
+ls $files          # Two arguments.
+ls "$files"        # One argument: "a.txt b.txt".
+
+pattern="*.txt"
+echo $pattern      # Expanded to matching file names.
+echo "$pattern"    # *.txt
+----
+
+Quotes that come from an expansion are NOT removed – they're just characters
+in the value. That's why storing a command line in a string doesn't work:
+
+[source,bash]
+----
+cmd='ls "my file.txt"'
+$cmd               # ls: cannot access '"my': No such file or directory
+
+cmd=(ls "my file.txt")
+"${cmd[@]}"        # Works: use an array.
+----
+
+== Word splitting
+
+Word splitting only happens:
+
+* On the results of unquoted parameter expansion, command substitution, and
+  arithmetic expansion.
+* Using the characters in `IFS` – space, tab, and newline by default.
+
+It doesn't happen:
+
+* Inside double quotes.
+* In variable assignments: `a=$b` is safe without quotes.
+* In `[[ ... ]]`, or in the word after `case`.
+* If `IFS` is empty.
+
+Explicit empty arguments (`""` or `''`) are kept. Empty arguments that result
+from expanding an unquoted, empty variable are removed.
+
+See link:./vars/builtins.adoc[Built-in variables] for the detailed `IFS`
+rules, and link:./practices/quoting.adoc[Quoting].
+
+== Seeing the result of expansion
+
+`set -x` prints each command after all expansions:
+
+[source,bash]
+----
+set -x
+files="a b"
+ls $files *.md
+# + ls a b README.md CHANGELOG.md
+----
+
+`printf '[%s]\n' ...` shows how a line is split into arguments:
+
+[source,bash]
+----
+printf '[%s]\n' $files "$files"
+# [a]
+# [b]
+# [a b]
+----

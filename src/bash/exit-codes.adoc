@@ -4,3 +4,172 @@ Bash functions can both produce output and return exit codes from the same call.
 
 A function can return a numeric value (an exit code) and optionally print
 something to `stdout` and/or `stderr`.
+
+== Range
+
+Every command, function, and script returns an exit status – an integer in the
+range 0–255. By convention, `0` means success and any non-zero value means
+failure. The status of the most recently executed foreground command (or
+pipeline) is held in `$?`.
+
+[source,bash]
+----
+ls /nonexistent
+echo $?   # 2
+
+true;  echo $?  # 0
+false; echo $?  # 1
+----
+
+Values outside 0–255 wrap modulo 256, so don't rely on them:
+
+[source,bash]
+----
+f() { return 257; }; f; echo $?   # 1
+g() { return -1; };  g; echo $?   # 255
+----
+
+== Reserved exit codes
+
+Some exit codes have special meanings, and SHOULD NOT be used for your own
+error conditions.
+
+[cols="1,3,3"]
+|===
+| Code | Meaning | Example
+
+| `0`
+| Success.
+| `true`
+
+| `1`
+| General error (catch-all).
+| `let "x = 1/0"`
+
+| `2`
+| Misuse of a shell builtin, or a syntax error.
+| `empty_function() {}`
+
+| `126`
+| Command found, but it is not executable (permission problem).
+| `/dev/null`
+
+| `127`
+| Command not found (typo, or not in `$PATH`).
+| `no_such_command`
+
+| `128`
+| Invalid argument to `exit`.
+| `exit 3.14`
+
+| `128+n`
+| Terminated by signal `n`.
+| `kill -9 $$` gives `137` (128+9).
+
+| `130`
+| Terminated by `Ctrl+C` (128 + `SIGINT`, 2).
+|
+
+| `141`
+| Terminated by `SIGPIPE` (128+13) – a writer whose reader went away.
+| `yes \| head -1` gives `141` in `PIPESTATUS[0]`.
+
+| `143`
+| Terminated by `SIGTERM` (128+15), the default `kill` signal.
+| `kill $$`
+
+| `255`
+| Exit status out of range (e.g. `exit -1`).
+|
+|===
+
+For your own scripts, codes in the range 64–113 are generally safe to use.
+Some authors follow the conventions of `/usr/include/sysexits.h` (e.g. `64` for
+a usage error, `65` for bad input data, `66` for a missing input file). Naming
+the codes as read-only constants makes the intent clear:
+
+[source,bash]
+----
+readonly E_USAGE=64
+readonly E_NOINPUT=66
+
+[[ $# -eq 1 ]] || { echo "Usage: ${0##*/} file" >&2; exit "${E_USAGE}"; }
+[[ -r "$1" ]]  || { echo "Cannot read $1" >&2; exit "${E_NOINPUT}"; }
+----
+
+== `exit`
+
+`exit n` terminates the current shell (or script) with status `n`. A bare
+`exit` with no argument returns the status of the last command executed – it
+is equivalent to `exit $?`. A script that runs off its last line does the same.
+
+`exit` only terminates the process in which it runs. Inside a subshell –
+`( … )`, a pipeline segment, or a command substitution – it exits only that
+subshell, not the parent script.
+
+[source,bash]
+----
+( echo "in subshell"; exit 3 )
+echo $?   # 3 – but the script keeps running
+----
+
+Inside a function, use `return` (not `exit`) to hand back a status without
+terminating the whole script. `return` has the same 0–255 limitation.
+
+== Negating an exit status
+
+Prefix a command or pipeline with `!` (followed by a space) to invert its exit
+status:
+
+[source,bash]
+----
+if ! grep -q "pattern" file.txt; then
+  echo "Not found"
+fi
+
+! true; echo $?   # 1
+! false; echo $?  # 0
+----
+
+== Arithmetic exit statuses
+
+`(( … ))` and `let` return status `1` when the expression evaluates to `0`, and
+`0` otherwise. This is useful in conditions, but it means arithmetic can look
+like a failure:
+
+[source,bash]
+----
+(( 0 )); echo $?   # 1
+(( 5 )); echo $?   # 0
+
+count=0
+(( count++ ))      # Evaluates to 0 (post-increment), so returns 1!
+echo $?            # 1
+
+var=1 && (( --var )) && echo "never printed"
+----
+
+This matters under `set -e`, where the "failed" arithmetic aborts the script.
+Use `(( ++count ))` or `count=$(( count + 1 ))` instead.
+
+== Exit statuses that hide failures
+
+Some constructs overwrite `$?` with a status other than the one you wanted:
+
+[source,bash]
+----
+f() {
+  local out=$(false)   # $? is the status of `local`, which is 0!
+  echo $?              # 0
+
+  local out2
+  out2=$(false)        # Declare first, then assign.
+  echo $?              # 1
+}
+----
+
+The same applies to `export var=$(cmd)` and `readonly var=$(cmd)`.
+
+For pipelines, `$?` holds only the status of the last command. Use
+`PIPESTATUS` or `set -o pipefail` to see failures earlier in the pipeline (see
+link:./conditionals/return-value-evaluation.adoc[Evaluating return values]).

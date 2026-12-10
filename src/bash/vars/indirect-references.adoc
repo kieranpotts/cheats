@@ -1,0 +1,145 @@
+= Bash: Indirect references
+
+An *indirect reference* uses the value of one variable as the name of another
+variable. Bash offers several ways to do it.
+
+== Indirect expansion, `${!name}`
+
+`${!name}` expands to the value of the variable whose name is stored in `name`:
+
+[source,bash]
+----
+greeting="Hello"
+ref="greeting"
+echo "${!ref}"   # Hello
+----
+
+It works with array elements and positional parameters too:
+
+[source,bash]
+----
+arr=(a b c)
+ref="arr[1]"
+echo "${!ref}"   # b
+
+n=2
+echo "${!n}"     # The second positional parameter, $2.
+echo "${!#}"     # The last positional parameter.
+----
+
+`${!name}` is read-only – it can't be used to assign to the referenced
+variable.
+
+Don't confuse it with `${!prefix*}` and `${!arr[@]}`, which use the same `!`
+for different purposes:
+
+[source,bash]
+----
+${!prefix*}   # The names of all variables starting with "prefix".
+${!prefix@}   # The same, but each name is a separate word when quoted.
+${!arr[@]}    # The indices (or keys) of an array.
+----
+
+== Namerefs, `declare -n`
+
+A *nameref* is a variable that refers to another variable by name. Reading or
+assigning to the nameref reads or assigns to the referenced variable
+(Bash 4.3+):
+
+[source,bash]
+----
+declare -n ref=greeting
+ref="Hi"
+echo "$greeting"   # Hi
+----
+
+Namerefs are the cleanest way to let a function modify a variable – or an
+array – whose name is passed as an argument:
+
+[source,bash]
+----
+append() {
+  local -n _list=$1
+  shift
+  _list+=("$@")
+}
+
+items=(a b)
+append items c d
+echo "${items[@]}"   # a b c d
+----
+
+Give namerefs inside functions unusual names (such as a leading `_`). A nameref
+that has the same name as the variable it refers to creates a circular
+reference. See link:../fns/parameters.adoc[Function parameters].
+
+`unset -n ref` unsets the nameref itself. Plain `unset ref` unsets the variable
+it refers to.
+
+== Assigning by name
+
+Without namerefs, `printf -v` assigns to a variable whose name is in another
+variable:
+
+[source,bash]
+----
+name="result"
+printf -v "$name" '%s' "some value"
+echo "$result"   # some value
+----
+
+`declare` works too, but inside a function it creates a local variable unless
+you add `-g`: `declare -g "$name=value"`.
+
+== `eval`
+
+Before `${!name}` existed, indirect references used `eval`:
+
+[source,bash]
+----
+eval "value=\$$ref"         # Read.
+eval "$name=\"\$value\""    # Write.
+----
+
+Prefer the alternatives above. `eval` runs its argument as code, so a
+malicious or unexpected value in `name` can execute arbitrary commands. See
+link:../built-ins.adoc[Built-in commands].
+
+== Lookup tables
+
+Indirect references can simulate a lookup table by building variable names
+from data:
+
+[source,bash]
+----
+color_red="#ff0000"
+color_green="#00ff00"
+
+key="red"
+var="color_${key}"
+echo "${!var}"   # #ff0000
+----
+
+An associative array does the same job more clearly, and is preferred in Bash
+4+:
+
+[source,bash]
+----
+declare -A color=([red]="#ff0000" [green]="#00ff00")
+echo "${color[$key]}"
+----
+
+See link:./associative-arrays.adoc[Associative arrays].
+
+== Validating names
+
+When a variable name comes from input, check that it's a valid identifier
+before using it indirectly:
+
+[source,bash]
+----
+if [[ ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+  echo "Invalid variable name: $name" >&2
+  exit 1
+fi
+----

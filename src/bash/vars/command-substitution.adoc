@@ -51,3 +51,109 @@ test_fn() {
   # ...
 }
 ----
+
+== `$( )` versus backticks
+
+Prefer `$( )`. Backticks are harder to read, they need escaping to be nested,
+and backslashes inside them are processed in an unexpected way. Inside `$( )`,
+everything is parsed as a normal command.
+
+[source,bash]
+----
+outer=$(echo "inner: $(date +%Y)")    # Nesting is easy.
+outer=`echo "inner: \`date +%Y\`"`    # Backticks need escaping.
+----
+
+== Trailing newlines
+
+Command substitution removes ALL trailing newlines from the output, but keeps
+newlines in the middle:
+
+[source,bash]
+----
+x=$(printf 'a\n\n\n')
+echo "[$x]"   # [a]
+----
+
+That matters when the output is meant to be exact – for example, a directory
+name that ends with a newline. To keep trailing newlines, append a sentinel
+character and strip it afterwards:
+
+[source,bash]
+----
+x=$(printf 'a\n\n'; echo .)
+x=${x%.}
+----
+
+For the same reason, `cd "$PWD"` is safer than `cd "$(pwd)"`.
+
+== Quoting
+
+Quote command substitutions, unless you specifically want the output split into
+words and expanded as globs:
+
+[source,bash]
+----
+files="$(ls)"     # One string, newlines preserved.
+echo $(ls)        # Split into words; newlines become spaces.
+echo "$(ls)"      # Printed as-is.
+----
+
+A quoted substitution always produces exactly one argument, even if the output
+is empty. An unquoted one produces zero arguments if the output is empty:
+
+[source,bash]
+----
+printf '[%s]\n' "$(true)"   # []  – one empty argument.
+set -- $(true); echo $#     # 0   – no arguments.
+----
+
+Quotes inside `$( )` are independent of quotes outside it, so this is fine:
+
+[source,bash]
+----
+echo "Today is $(date +"%A %d %B")"
+----
+
+== Reading files
+
+`$(<file)` reads a file's contents without running `cat`, which makes it
+faster:
+
+[source,bash]
+----
+contents=$(<config.txt)
+----
+
+== Capturing larger blocks
+
+The output of a whole loop, function, or heredoc can be captured:
+
+[source,bash]
+----
+csv=$(for name in "${names[@]}"; do printf '%s,' "$name"; done)
+csv=${csv%,}
+
+body=$(cat <<EOF
+Hello, ${user}.
+EOF
+)
+----
+
+== Things to avoid
+
+[source,bash]
+----
+for file in $(ls *.txt); do ...     # Breaks on spaces. Use: for file in ./*.txt
+rm $(cat list.txt)                  # Breaks on spaces. Use: xargs or mapfile.
+arr=($(some_command))               # Splits on all whitespace. Use mapfile.
+----
+
+Command substitution runs in a subshell, so variables it sets are lost:
+
+[source,bash]
+----
+count=0
+result=$(count=5; echo "done")
+echo "$count"   # 0
+----

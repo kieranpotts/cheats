@@ -23,3 +23,21 @@ until false; do
   # Runs forever, until `break` is called.
 done
 ----
+
+`until` accepts any command as its condition, including arithmetic:
+
+[source,bash]
+----
+until (( count > 5 )); do
+  echo "$count"
+  (( count++ ))
+done
+
+until curl -fs http://localhost:8080/health > /dev/null; do
+  echo "Waiting for the service..."
+  sleep 2
+done
+----
+
+Every `until` loop can be written as a `while` loop with a negated condition –
+`until cmd` is the same as `while ! cmd`. Choose whichever reads more naturally.

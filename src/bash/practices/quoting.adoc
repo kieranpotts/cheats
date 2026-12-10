@@ -66,6 +66,120 @@ if [ "$X" = "$Y" ]; then
 
 Prefer `[[ ... ]]` over `[ ... ]` where available – it doesn't word-split or
 glob its operands even when unquoted, which removes a whole class of quoting
-mistakes (see link:../conditionals/tests.adoc[Tests]). This safety doesn't
-extend to `case`, `for`, or plain command arguments, though, so quoting
-discipline is still needed everywhere else.
+mistakes (see link:../conditionals/tests.adoc[Tests]). The word after `case`,
+and the right-hand side of a variable assignment, aren't split either. This
+safety doesn't extend to `for` lists or plain command arguments, though, so
+quoting discipline is still needed everywhere else.
+
+== Quoting mechanisms
+
+[cols="1,3"]
+|===
+| Mechanism | Behavior
+
+| `\c` | A backslash makes the next character literal.
+| `'...'` | Single quotes make everything literal. Nothing is special, not
+even a backslash.
+| `"..."` | Double quotes make everything literal except `$`, backticks,
+`\`, and (interactively) `!`.
+| `$'...'` | ANSI-C quoting. Like single quotes, but backslash escapes such as
+`\n` and `\t` are interpreted.
+| `$"..."` | Like double quotes, but the string is translated according to the
+current locale, if a translation exists.
+|===
+
+== Backslashes
+
+Outside quotes, a backslash escapes any character, including a space or a
+newline. A backslash at the end of a line is a *line continuation*: the
+backslash and the newline are both removed.
+
+[source,bash]
+----
+echo My\ File.txt         # One argument: "My File.txt".
+
+./configure \
+  --prefix=/usr/local \
+  --enable-shared
+----
+
+Nothing can follow a continuation backslash, not even a space – a trailing
+space breaks the continuation. Lines that end with `|`, `&&`, or `||` continue
+onto the next line without a backslash.
+
+Inside double quotes, a backslash is only special before `$`, a backtick, `"`,
+`\`, or a newline. Elsewhere, it's kept:
+
+[source,bash]
+----
+echo "Cost: \$5"     # Cost: $5
+echo "a\tb"          # a\tb – not a tab.
+echo "\z"            # \z
+----
+
+== Single quotes inside single quotes
+
+A single-quoted string can't contain a single quote, even escaped. End the
+string, add an escaped quote, then start a new string. Or use `$'...'`, or
+double quotes:
+
+[source,bash]
+----
+echo 'can'\''t'    # can't
+echo $'can\'t'     # can't
+echo "can't"       # can't
+----
+
+== ANSI-C quoting
+
+`$'...'` is the easiest way to put control characters and other special
+characters into a string:
+
+[source,bash]
+----
+IFS=$'\n'            # Split on newlines only.
+tab=$'\t'
+esc=$'\e'            # Escape, for terminal color codes.
+quote=$'\042'        # " (octal)
+quote=$'\x22'        # " (hex)
+check=$'✔'      # ✔ (Bash 4.2+)
+----
+
+See link:../printf.adoc[`printf`] for the full list of escape sequences.
+
+== Empty values
+
+An unquoted variable that's empty or unset disappears entirely – it produces
+no argument at all. A quoted one always produces exactly one argument, even if
+it's empty:
+
+[source,bash]
+----
+empty=""
+printf '[%s]' $empty a     # [a]
+printf '[%s]' "$empty" a   # [][a]
+----
+
+That's the root cause of many errors in tests, such as
+`[ $var = "yes" ]` becoming `[ = "yes" ]` when `$var` is empty.
+
+== Nested quotes
+
+Command substitutions start a new quoting context, so quotes inside `$( )`
+don't need escaping, even inside double quotes:
+
+[source,bash]
+----
+echo "Files: $(ls "$dir" | wc -l)"
+----
+
+== Escaping filenames and commands
+
+To safely build a command string that will be evaluated later, use
+`printf '%q'` or `${var@Q}` (Bash 4.4+) to quote values:
+
+[source,bash]
+----
+file="my file's name.txt"
+echo "${file@Q}"         # 'my file'\''s name.txt'
+----

@@ -63,3 +63,21 @@ if [[ "${return_codes[1]}" -ne 0 ]]; then
   do_something_else
 fi
 ----
+
+When a command uses several exit codes to mean different things, save `$?`
+and branch on it with `case`:
+
+[source,bash]
+----
+grep -q "pattern" file.txt
+status=$?
+
+case $status in
+  0) echo "Found" ;;
+  1) echo "Not found" ;;
+  *) echo "grep failed with status $status" >&2; exit "$status" ;;
+esac
+----
+
+See link:../exit-codes.adoc[Exit codes] for the conventional meanings of exit
+codes, and link:./case.adoc[`case`].

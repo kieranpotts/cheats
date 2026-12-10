@@ -11,6 +11,9 @@ is a subset of Bash that is supported by multiple other Unix shells.
 
 * link:./start/installation.adoc[Installation]
 * link:./start/command-types.adoc[Types of commands]
+* link:./start/startup-files.adoc[Startup files]
+* link:./start/interactive-shells.adoc[Interactive shells]
+* link:./start/restricted-shell.adoc[Restricted shell]
 
 == Bash files
 
@@ -25,8 +28,10 @@ is a subset of Bash that is supported by multiple other Unix shells.
 * link:./vars/attributes.adoc[Variable attributes (`declare`/`typeset`)]
 * link:./vars/local.adoc[Local variables]
 * link:./vars/substitution.adoc[Variable substitution (aka. variable expansion)]
+* link:./vars/indirect-references.adoc[Indirect references]
 * link:./vars/tilde-expansion.adoc[Tilde expansion]
 * link:./vars/builtins.adoc[Built-in variables]
+* link:./vars/random.adoc[Random numbers]
 * link:./vars/positional-parameters.adoc[Positional parameters]
 * link:./vars/environment.adoc[Environment variables]
 * link:./vars/return-values.adoc[Return values]
@@ -54,6 +59,7 @@ is a subset of Bash that is supported by multiple other Unix shells.
 * link:./ui/select.adoc[User selections (`select`)]
 * link:./ui/getopts.adoc[Parsing options (`getopts`)]
 * link:./ui/dialogs.adoc[Dialog boxes (`whiptail`)]
+* link:./ui/colors.adoc[Colors and cursor control]
 
 == Conditionals
 
@@ -73,6 +79,9 @@ is a subset of Bash that is supported by multiple other Unix shells.
 
 == Other topics
 
+* link:./expansion-order.adoc[Order of expansions]
+* link:./special-characters.adoc[Special characters]
+* link:./shell-options.adoc[Shell options (`set` and `shopt`)]
 * link:./pipes.adoc[Pipes]
 * link:./arithmetic.adoc[Arithmetic]
 * link:./filesystem.adoc[Filesystem (reading and writing)]
@@ -89,6 +98,9 @@ is a subset of Bash that is supported by multiple other Unix shells.
 * link:./history.adoc[`history`]
 * link:./printf.adoc[`printf`]
 * link:./traps.adoc[Signal handling (`trap`)]
+* link:./prompts.adoc[Prompts]
+* link:./directory-stack.adoc[Directory stack]
+* link:./dev-and-proc.adoc[`/dev` and `/proc`]
 
 == Practices
 
@@ -96,6 +108,9 @@ is a subset of Bash that is supported by multiple other Unix shells.
 * link:./practices/quoting.adoc[Quoting]
 * link:./practices/readability.adoc[Readability]
 * link:./practices/anti-patterns.adoc[Anti-patterns]
+* link:./practices/gotchas.adoc[Gotchas]
+* link:./practices/security.adoc[Security]
+* link:./practices/optimization.adoc[Optimization]
 * link:./practices/debugging.adoc[Debugging]
 
 ''''

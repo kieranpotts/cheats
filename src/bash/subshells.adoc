@@ -38,3 +38,105 @@ echo "${count}" # 0 – the increments happened in a subshell.
 ----
 
 Backgrounding a command with `&` also runs it in a subshell.
+
+Command substitution, `$( )`, also runs in a subshell.
+
+== Identifying subshells
+
+[source,bash]
+----
+echo "$BASH_SUBSHELL $$ $BASHPID"      # 0 1234 1234
+( echo "$BASH_SUBSHELL $$ $BASHPID" )  # 1 1234 1235
+----
+
+* `$BASH_SUBSHELL` is the subshell nesting depth – 0 in the main shell.
+* `$$` is the PID of the main shell, even inside a subshell.
+* `$BASHPID` is the PID of the current (sub)shell process.
+* `$SHLVL` counts nested *shells* (e.g. running `bash` from `bash`), and is NOT
+  incremented in a subshell.
+
+== Exiting a subshell
+
+`exit` inside a subshell exits only the subshell. Its status becomes the status
+of the `( )` command, and the parent shell carries on:
+
+[source,bash]
+----
+( echo "In the subshell"; exit 3 )
+echo "Subshell exited with $?"   # 3
+----
+
+That's a common bug in error handling. Use `{ ...; }` to group commands that
+should exit the script:
+
+[source,bash]
+----
+[[ -r "$file" ]] || ( echo "Can't read $file"; exit 1 )   # WRONG: keeps going.
+[[ -r "$file" ]] || { echo "Can't read $file"; exit 1; }  # Exits the script.
+----
+
+== A dedicated environment
+
+Changes to options, `IFS`, `PATH`, traps, and the working directory in a
+subshell don't leak out, which makes subshells a cheap way to run code with
+temporary settings:
+
+[source,bash]
+----
+(
+  IFS=,
+  set -f
+  for field in $csv_line; do echo "$field"; done
+)
+----
+
+Test whether a variable is set, without affecting the current shell's options:
+
+[source,bash]
+----
+if (set -u; : "$var") 2>/dev/null; then
+  echo "var is set"
+fi
+----
+
+In Bash 4.2+, `[[ -v var ]]` is simpler.
+
+Create a lock file atomically. With `noclobber`, the redirection fails if the
+file already exists:
+
+[source,bash]
+----
+if (set -C; : > /tmp/myscript.lock) 2>/dev/null; then
+  echo "Got the lock"
+else
+  echo "Another instance is running" >&2
+  exit 1
+fi
+----
+
+== Running subshells in parallel
+
+[source,bash]
+----
+( compress_logs ) &
+( backup_database ) &
+wait
+echo "Both tasks finished"
+----
+
+== Getting values out of a subshell
+
+A subshell can't set variables in its parent. Instead, print the value and
+capture it with command substitution, or write it to a temporary file:
+
+[source,bash]
+----
+result=$(cd "$dir" && compute_something)
+
+tmp=$(mktemp)
+( compute_something > "$tmp" )
+result=$(<"$tmp")
+----
+
+Builtins and `{ ...; }` groups don't create subshells. External commands run
+in a child process, but that's not a subshell – it's a different program.

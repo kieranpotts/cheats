@@ -24,3 +24,179 @@ echo "Hi! ${first_name} ${last_name}!"
 ======
 Always validate user input.
 ======
+
+== How input is split
+
+`read` reads one line, splits it into words using `IFS`, and assigns the words
+to the named variables in order:
+
+* If there are fewer words than variables, the leftover variables are set to
+  the empty string.
+* If there are more words than variables, the *last* variable gets the
+  remainder of the line, including its separators.
+* If no variable name is given, the whole line is assigned to the built-in
+  variable `REPLY` (with leading and trailing whitespace intact).
+
+[source,bash]
+----
+read a b <<< "one two three four"
+echo "$a"   # one
+echo "$b"   # two three four
+
+read <<< "  padded  "
+echo "[$REPLY]"   # [  padded  ]
+----
+
+Set `IFS` for the `read` command only, to split on another character – the
+change doesn't persist beyond that command:
+
+[source,bash]
+----
+while IFS=: read -r user _ uid gid gecos home shell; do
+  echo "${user} (uid ${uid}) uses ${shell}"
+done < /etc/passwd
+----
+
+The `_` is a conventional throwaway variable for fields you don't need.
+
+== Options
+
+[cols="1,4"]
+|===
+| Option | Effect
+
+| `-r`
+| Raw mode: backslashes are taken literally. Without `-r`, a backslash escapes
+  the next character, and a trailing backslash continues the line. You SHOULD
+  almost always use `-r`.
+
+| `-p prompt`
+| Print `prompt` (to `stderr`, without a trailing newline) before reading.
+  Only shown when input comes from a terminal.
+
+| `-s`
+| Silent: don't echo input. Useful for passwords.
+
+| `-n count`
+| Return after reading `count` characters, rather than waiting for a newline.
+  Stops early at a delimiter.
+
+| `-N count`
+| Read exactly `count` characters, ignoring delimiters (Bash 4.1+).
+
+| `-d delim`
+| Read until `delim` instead of a newline. `-d ''` reads until a NUL byte.
+
+| `-t timeout`
+| Give up after `timeout` seconds (fractions allowed). Returns a status greater
+  than 128 on timeout.
+
+| `-a array`
+| Assign the words to successive elements of an indexed array.
+
+| `-u fd`
+| Read from file descriptor `fd` instead of `stdin`.
+
+| `-e`
+| Use Readline for input (line editing, history) in an interactive shell.
+
+| `-i text`
+| With `-e`, pre-fill the input buffer with `text` as a default.
+|===
+
+[source,bash]
+----
+read -r -s -p "Password: " password; echo
+read -r -n1 -p "Press any key to continue..." ; echo
+read -r -t 5 -p "Answer within 5 seconds: " answer || echo "Too slow!"
+read -r -e -i "${HOME}/projects" -p "Directory: " dir
+read -r -a words <<< "split this into words"
+echo "${words[2]}"   # into
+----
+
+== Exit status
+
+`read` returns `0` on success, and non-zero at end-of-file, on timeout (greater
+than 128), or on an invalid file descriptor. This is what makes the `while
+read` loop terminate. A final line with no trailing newline still gets assigned
+but makes `read` return non-zero, so guard for it:
+
+[source,bash]
+----
+while IFS= read -r line || [[ -n "$line" ]]; do
+  echo "$line"
+done < "$file"
+----
+
+== Reading from files and pipes
+
+Redirect a file into `read` to read its first line. Redirect into a code block
+to read several lines:
+
+[source,bash]
+----
+read -r first_line < /etc/hostname
+
+{
+  read -r line1
+  read -r line2
+} < "$file"
+----
+
+To read null-delimited data, such as the output of `find -print0`, use `-d ''`:
+
+[source,bash]
+----
+while IFS= read -r -d '' path; do
+  echo "Found: $path"
+done < <(find . -type f -print0)
+----
+
+[IMPORTANT]
+======
+Piping into `read` doesn't set variables in the current shell, because each
+part of a pipeline runs in a subshell:
+
+[source,bash]
+----
+echo "one two" | read a b
+echo "$a"   # (empty)
+----
+
+Use a here string (`read a b <<< "one two"`), process substitution
+(`read a b < <(cmd)`), or `shopt -s lastpipe` instead. See
+link:../pipes.adoc[Pipes].
+======
+
+== Timed input
+
+`read -t` is the simplest way to put a time limit on input. Alternatively, set
+`TMOUT`, which applies a default timeout to every `read`:
+
+[source,bash]
+----
+TMOUT=3
+read -r -p "Quickly, your favorite song? " song
+echo "${song:-(no answer)}"
+----
+
+== Reading single keypresses
+
+Combine `-s` and `-n` to react to a single keypress. The arrow keys send
+three-character escape sequences:
+
+[source,bash]
+----
+read -r -s -n3 -p "Hit an arrow key: " key; echo
+
+case "$key" in
+  $'\e[A') echo "Up" ;;
+  $'\e[B') echo "Down" ;;
+  $'\e[C') echo "Right" ;;
+  $'\e[D') echo "Left" ;;
+  *)       echo "Some other key" ;;
+esac
+----
+
+`read -n` can't detect the Enter key on its own, because the newline is the
+delimiter – it returns an empty string.

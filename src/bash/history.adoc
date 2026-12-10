@@ -17,5 +17,84 @@ history 10
 history -c
 ----
 
-See also `!!` (repeat last command) and `!<n>` (repeat command number `n` from
-the history list).
+.Example: delete history entry 123
+----
+history -d 123
+----
+
+.Example: write the current session's history to the history file now
+----
+history -a
+----
+
+== History expansion
+
+History expansion lets you reuse earlier commands and their arguments. It's
+done before the command line is split into words, and is enabled only in
+interactive shells – it's disabled in scripts.
+
+[cols="1,3"]
+|===
+| Expression | Meaning
+
+| `!!` | The previous command. `sudo !!` re-runs it with `sudo`.
+| `!n` | Command number `n` in the history list.
+| `!-n` | The command `n` commands ago.
+| `!string` | The most recent command that starts with `string`.
+| `!?string?` | The most recent command that contains `string`.
+| `!$` | The last argument of the previous command. Same as `$_` in most
+cases.
+| `!^` | The first argument of the previous command.
+| `!*` | All the arguments of the previous command.
+| `!:n` | Argument `n` of the previous command (`!:0` is the command name).
+| `^old^new` | Re-run the previous command, replacing the first `old` with
+`new`.
+| `!!:s/old/new/` | The same, written as a modifier.
+| `!!:gs/old/new/` | Replace every `old`, not just the first.
+| `!string:p` | Print the expanded command without running it.
+|===
+
+[source,bash]
+----
+mkdir -p /tmp/project/src
+cd !$             # cd /tmp/project/src
+
+ssh web1.example.com
+^web1^web2        # ssh web2.example.com
+----
+
+`!` inside double quotes is still subject to history expansion in an
+interactive shell, so `echo "Hello!"` can fail with "event not found". Use
+single quotes, or turn history expansion off with `set +H`.
+
+== History variables and options
+
+[cols="1,3"]
+|===
+| Variable | Meaning
+
+| `HISTFILE` | The history file. Defaults to `~/.bash_history`.
+| `HISTSIZE` | The number of commands kept in memory.
+| `HISTFILESIZE` | The number of lines kept in the history file.
+| `HISTCONTROL` | `ignorespace` (skip commands that start with a space),
+`ignoredups` (skip consecutive duplicates), `ignoreboth`, or `erasedups`.
+| `HISTIGNORE` | Colon-separated patterns of commands not to save, e.g.
+`ls:bg:fg:history`.
+| `HISTTIMEFORMAT` | A `strftime` format. If set, timestamps are saved and
+shown by `history`.
+|===
+
+By default, a shell overwrites the history file when it exits, so concurrent
+sessions lose each other's history. Append instead:
+
+[source,bash]
+----
+shopt -s histappend
+PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+----
+
+With `HISTCONTROL=ignorespace`, start a command with a space to keep it – and
+any secret it contains – out of the history.
+
+Ctrl+R searches the history interactively. `fc` opens the previous command in
+`$EDITOR`, and runs it when you save and quit.

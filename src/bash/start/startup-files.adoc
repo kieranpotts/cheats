@@ -1,0 +1,105 @@
+= Bash: Startup files
+
+When Bash starts, it reads and runs commands from a set of startup files. Which
+files it reads depends on whether the shell is a *login* shell, whether it's
+*interactive*, and how it was invoked.
+
+* A *login shell* is the first shell started when you log in – on a text
+  console, over SSH, or with `bash --login` (`bash -l`). `shopt -q login_shell`
+  tests for it.
+* An *interactive shell* reads commands from a terminal. See
+  link:./interactive-shells.adoc[Interactive shells].
+
+== Which files are read
+
+[cols="2,3"]
+|===
+| Shell | Files read
+
+| Interactive login shell (or any shell started with `--login`)
+| `/etc/profile`, then the FIRST of `~/.bash_profile`, `~/.bash_login`, and
+`~/.profile` that exists and is readable. When the shell exits,
+`~/.bash_logout`.
+
+| Interactive non-login shell, such as a new terminal window
+| `~/.bashrc`. Some distributions, such as Debian and Ubuntu, also read
+`/etc/bash.bashrc` first.
+
+| Non-interactive shell, such as a script
+| The file named in `$BASH_ENV`, if it's set. No other files.
+
+| Invoked as `sh`, login
+| `/etc/profile`, then `~/.profile`.
+
+| Invoked as `sh`, interactive
+| The file named in `$ENV`, if it's set.
+
+| Invoked as `sh`, non-interactive
+| Nothing.
+
+| Started by `sshd` to run a remote command (`ssh host cmd`)
+| `~/.bashrc`, even though the shell is non-interactive.
+
+| Effective user ID differs from the real user ID (setuid), without `-p`
+| Nothing. `BASH_ENV`, `ENV`, `SHELLOPTS`, and exported functions are
+ignored too.
+|===
+
+Bash in POSIX mode (`bash --posix`), when interactive, reads the file named in
+`$ENV` instead of `~/.bashrc`.
+
+== Controlling startup
+
+[source,bash]
+----
+bash --login         # Behave as a login shell.
+bash --noprofile     # Don't read /etc/profile or the personal profile files.
+bash --norc          # Don't read ~/.bashrc.
+bash --rcfile FILE   # Read FILE instead of ~/.bashrc.
+env -i bash --noprofile --norc   # A clean shell, for testing.
+----
+
+== Conventions
+
+Most people want the same setup in login and non-login shells. The usual
+arrangement is:
+
+* Put environment variables (`PATH`, `EDITOR`, `LANG`) in `~/.bash_profile`
+  (or `~/.profile`, which other shells read too). They're inherited by every
+  child process, so they only need to be set once, at login.
+* Put aliases, functions, prompt settings, and shell options in `~/.bashrc`,
+  because they aren't inherited and must be set in every interactive shell.
+* Source `~/.bashrc` from `~/.bash_profile`:
+
+[source,bash]
+----
+# ~/.bash_profile
+[[ -f ~/.bashrc ]] && . ~/.bashrc
+----
+
+Because `~/.bashrc` can be read by non-interactive shells (for example, over
+SSH), guard interactive-only settings at the top of it:
+
+[source,bash]
+----
+# ~/.bashrc
+[[ $- == *i* ]] || return
+----
+
+System-wide settings live in `/etc/profile`, which on most distributions also
+sources every `*.sh` file in `/etc/profile.d/`. Add files there, rather than
+editing `/etc/profile` itself.
+
+Changes to startup files don't affect shells that are already running. Reload
+them with `source ~/.bashrc`, or start a new shell.
+
+== Scripts
+
+Scripts are non-interactive, so they don't read `~/.bashrc` – aliases,
+functions, and shell options defined there aren't available. They only
+inherit *exported* variables from the shell that started them.
+
+Don't rely on `BASH_ENV` to configure scripts. It's easy to forget, and
+anything that sets it can inject code into every Bash script you run.
+
+See also link:../files/sourcing.adoc[Sourcing].

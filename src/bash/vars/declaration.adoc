@@ -28,3 +28,74 @@ is commonly used for `local` variables.
 local hello
 hello="world"
 ----
+
+== Naming rules
+
+Variable names may contain letters, digits, and underscores, and MUST NOT start
+with a digit. They are case-sensitive.
+
+[source,bash]
+----
+_count=1      # OK.
+count_2=2     # OK.
+2count=3      # Error – starts with a digit.
+my-var=4      # Error – hyphens aren't allowed.
+----
+
+By convention, environment variables and constants are written in
+`UPPER_CASE`, and other variables in `lower_case`. Avoid giving your own
+variables upper-case names that might clash with the shell's built-in variables
+(`PATH`, `HOME`, `IFS`, `RANDOM`, `SECONDS`, …).
+
+`set` with no arguments lists every variable (and function) defined in the
+current shell. `declare -p` does the same, with attributes.
+
+== Multiple assignments
+
+Several variables can be assigned in one statement:
+
+[source,bash]
+----
+a=1 b=2 c="three"
+----
+
+If the assignments precede a command on the same line, though, they don't set
+shell variables – they set environment variables for that command only:
+
+[source,bash]
+----
+LANG=C sort file.txt   # LANG is set for sort, not for the shell.
+----
+
+== Unset versus empty
+
+A variable can be *unset* (never assigned, or removed with `unset`), or *set but
+empty* (assigned the empty string). They behave the same in most expansions,
+but can be told apart:
+
+[source,bash]
+----
+empty=""
+unset missing
+
+[[ -v empty ]]   && echo "empty is set"       # Printed.
+[[ -v missing ]] || echo "missing is unset"   # Printed.
+
+echo "${empty-default}"    # (empty)  – only substitutes if unset.
+echo "${missing-default}"  # default
+echo "${empty:-default}"   # default  – substitutes if unset OR empty.
+----
+
+`unset` removes a variable entirely. `var=` sets it to the empty string.
+Read-only variables can't be unset.
+
+An unset or empty variable used in an arithmetic context evaluates to `0`:
+
+[source,bash]
+----
+unset n
+echo $(( n + 1 ))   # 1
+----
+
+Under `set -u`, referencing an unset variable is an error, but referencing an
+empty one is not.

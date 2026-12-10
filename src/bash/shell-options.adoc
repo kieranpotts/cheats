@@ -1,0 +1,158 @@
+= Bash: Shell options
+
+Bash has two sets of options. `set` controls options that mostly come from the
+POSIX standard, and `shopt` controls Bash-specific options.
+
+[source,bash]
+----
+set -o               # List set options and their state.
+set -o errexit       # Enable an option by name.
+set -e               # The same, by its short flag.
+set +e               # Disable it (note the +).
+set +o errexit       # The same, by name.
+set +o               # Print commands that would recreate the current settings.
+
+shopt                # List shopt options.
+shopt -s globstar    # Enable a shopt option.
+shopt -u globstar    # Disable it.
+shopt -q globstar    # Test it, without output.
+----
+
+Options can also be given when starting Bash – `bash -x script.sh`, or
+`bash -o pipefail script.sh` – or on the shebang line (see
+link:./files/executables.adoc[Executables]).
+
+`$-` holds the short flags of the enabled `set` options, and `$SHELLOPTS`
+holds the long names.
+
+== `set` options
+
+[cols="1,1,3"]
+|===
+| Flag | Name | Effect
+
+| `-a` | `allexport` | Export every variable that's assigned.
+| `-b` | `notify` | Report finished background jobs immediately, rather than
+at the next prompt.
+| `-B` | `braceexpand` | Perform brace expansion. On by default.
+| `-C` | `noclobber` | Don't let `>` overwrite existing files. Use `>\|` to
+override.
+| `-e` | `errexit` | Exit when a command fails. See below.
+| `-E` | `errtrace` | Functions, command substitutions, and subshells inherit
+the `ERR` trap.
+| `-f` | `noglob` | Disable pathname expansion (globbing).
+| `-h` | `hashall` | Remember command locations. On by default.
+| `-H` | `histexpand` | Enable `!` history expansion. On by default in
+interactive shells.
+| `-m` | `monitor` | Enable job control. On by default in interactive shells.
+| `-n` | `noexec` | Read commands without running them. A syntax check.
+| `-p` | `privileged` | Don't read `BASH_ENV` or `ENV`, or import functions
+from the environment. Set automatically when the effective and real user IDs
+differ.
+| `-r` | | Restricted mode. See link:./start/restricted-shell.adoc[Restricted
+shell].
+| `-T` | `functrace` | Functions, command substitutions, and subshells inherit
+the `DEBUG` and `RETURN` traps.
+| `-u` | `nounset` | Treat expanding an unset variable as an error.
+| `-v` | `verbose` | Print each line as it's read.
+| `-x` | `xtrace` | Print each command, after expansion, before it runs.
+| | `ignoreeof` | Don't exit an interactive shell on Ctrl+D.
+| | `pipefail` | A pipeline's status is that of the last command to fail.
+| | `posix` | POSIX mode. See
+link:./practices/choosing-a-shell.adoc[Choosing your shell].
+| | `vi`, `emacs` | Readline key bindings for interactive shells.
+|===
+
+`set --` ends option processing; anything after it becomes the positional
+parameters. `set -` turns off `-x` and `-v`, and also ends option processing.
+
+== `set -e` and its exceptions
+
+`set -e` (`errexit`) makes a script exit when a command fails. But a failing
+command does NOT trigger an exit when it's:
+
+* Part of the condition of an `if`, `elif`, `while`, or `until`.
+* Any command in a `&&` or `||` list, except the last.
+* Any command in a pipeline except the last (unless `pipefail` is set).
+* Negated with `!`.
+* Inside a function, subshell, or command substitution that's itself in one
+  of the contexts above – `errexit` is ignored for the whole thing.
+
+Other surprises:
+
+* `local var=$(cmd)` and `export var=$(cmd)` hide `cmd`'s failure.
+* `(( count++ ))` fails when `count` is 0.
+* Command substitutions don't inherit `-e` unless `shopt -s inherit_errexit`
+  is set (Bash 4.4+).
+
+`set -e` is a useful safety net, but it isn't a substitute for checking the
+status of commands that are expected to fail. See
+link:./exit-codes.adoc[Exit codes].
+
+A common "strict mode" header:
+
+[source,bash]
+----
+set -euo pipefail
+----
+
+== Common `shopt` options
+
+[cols="1,3"]
+|===
+| Option | Effect
+
+| `autocd` | Typing a directory name on its own changes to it.
+| `cdspell` | Correct minor spelling mistakes in `cd` arguments (interactive).
+| `checkjobs` | Warn about running and stopped jobs when exiting.
+| `checkwinsize` | Update `LINES` and `COLUMNS` after each command.
+| `dotglob` | Globs match file names that start with `.`.
+| `expand_aliases` | Expand aliases. On by default in interactive shells only.
+| `extglob` | Enable extended globs such as `+(...)` and `!(...)`. See
+link:./patterns/extended-globs.adoc[Extended globs].
+| `failglob` | A glob that matches nothing is an error.
+| `globasciiranges` | Ranges like `[a-z]` use ASCII order, not locale
+collation. On by default since Bash 5.0.
+| `globstar` | `**` matches files and directories recursively.
+| `histappend` | Append to the history file, rather than overwriting it.
+| `huponexit` | Send `SIGHUP` to jobs when an interactive login shell exits.
+| `inherit_errexit` | Command substitutions inherit `set -e`.
+| `lastpipe` | Run the last command of a pipeline in the current shell, when
+job control is off.
+| `login_shell` | Read-only. Set if the shell is a login shell.
+| `nocaseglob` | Globs match case-insensitively.
+| `nocasematch` | `case`, `[[ == ]]`, and `[[ =~ ]]` match case-insensitively.
+| `nullglob` | A glob that matches nothing expands to nothing.
+| `xpg_echo` | `echo` interprets backslash escapes by default.
+|===
+
+== Changing options temporarily
+
+Options changed in a subshell don't affect the parent:
+
+[source,bash]
+----
+( set -f; for word in $line; do echo "$word"; done )
+----
+
+In a function, `local -` (Bash 4.4+) restores the `set` options when the
+function returns:
+
+[source,bash]
+----
+quiet_section() {
+  local -
+  set +x
+  # ...
+}
+----
+
+For `shopt` options, save and restore the state explicitly:
+
+[source,bash]
+----
+restore=$(shopt -p nullglob)   # e.g. "shopt -u nullglob"
+shopt -s nullglob
+files=(./*.log)
+eval "$restore"
+----

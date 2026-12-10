@@ -54,3 +54,127 @@ failure originated:
 ----
 trap 'echo "Error near ${BASH_SOURCE}:${LINENO}"' ERR
 ----
+
+== Debugging options
+
+[cols="1,1,3"]
+|===
+| Option | Long form | Effect
+
+| `set -n` | `set -o noexec` | Read commands, but don't run them. A syntax
+check. Equivalent to `bash -n script`.
+| `set -v` | `set -o verbose` | Print each line as it's read, before
+expansion.
+| `set -x` | `set -o xtrace` | Print each command after expansion, before
+running it.
+| `set -u` | `set -o nounset` | Treat unset variables as an error.
+| `set -e` | `set -o errexit` | Exit when a command fails.
+| | `set -o pipefail` | Return the status of the last failing command in a
+pipeline.
+| `set -E` | `set -o errtrace` | Make the `ERR` trap fire inside functions.
+| `set -T` | `set -o functrace` | Make `DEBUG` and `RETURN` traps fire inside
+functions.
+|===
+
+Options can also be passed when invoking Bash – `bash -nv script.sh` prints
+every line of the script while checking its syntax, without running it.
+
+`set -u` catches *unset* variables only. A variable that's set to an empty
+string doesn't trigger it.
+
+== A richer `PS4`
+
+`PS4` is expanded before each trace line, so it can include the function name
+too:
+
+[source,bash]
+----
+export PS4='+ ${BASH_SOURCE##*/}:${LINENO}:${FUNCNAME[0]:-main}(): '
+----
+
+Redirect trace output to a separate file with `BASH_XTRACEFD`:
+
+[source,bash]
+----
+exec 9> trace.log
+BASH_XTRACEFD=9
+set -x
+----
+
+== Debug output and assertions
+
+Write debug messages to `stderr`, and only when debugging is enabled:
+
+[source,bash]
+----
+debug() {
+  [[ -n "${DEBUG:-}" ]] && echo "DEBUG: $*" >&2
+  return 0
+}
+
+debug "Processing ${file}"
+----
+
+Run with `DEBUG=1 ./script.sh` to see the output.
+
+An `assert` function stops the script with a useful message when an assumption
+doesn't hold:
+
+[source,bash]
+----
+assert() {
+  if ! eval "$1"; then
+    echo "Assertion failed: \"$1\" (${BASH_SOURCE[1]}:${BASH_LINENO[0]})" >&2
+    exit 99
+  fi
+}
+
+assert '(( count > 0 ))'
+----
+
+== `caller`
+
+`caller` prints the line number and file name of the current function's
+caller. `caller N` goes N frames up the stack, and also prints the function
+name. Use it to print a stack trace:
+
+[source,bash]
+----
+stacktrace() {
+  local i=0
+  while caller "$i"; do
+    (( i++ ))
+  done >&2
+}
+----
+
+== Inspecting a pipeline
+
+Use `tee` to see the data flowing between stages of a pipeline without
+changing the result:
+
+[source,bash]
+----
+grep "ERROR" app.log | tee /dev/stderr | sort | uniq -c
+----
+
+== Reading error messages
+
+Bash reports a syntax error on the line where it *noticed* the problem, which
+may be well after the actual mistake. A missing `done`, `fi`, or closing quote
+is often reported at the end of the file:
+
+----
+script.sh: line 52: syntax error: unexpected end of file
+----
+
+Missing spaces in tests produce "command not found" errors. If `a=37`, then
+`[$a -gt 5 ]` tries to run a command named `[37`:
+
+----
+script.sh: line 3: [37: command not found
+----
+
+Trace the value of a variable as it changes with a `DEBUG` trap, and dump the
+state of key variables when the script exits with an `EXIT` trap. See
+link:../traps.adoc[Signal handling (`trap`)].

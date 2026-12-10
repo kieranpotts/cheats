@@ -1,0 +1,103 @@
+= Bash: `/dev` and `/proc`
+
+Some special files are useful in scripts. Some are provided by the kernel, and
+a few are simulated by Bash itself.
+
+== `/dev/null`
+
+`/dev/null` discards anything written to it. Reading from it returns end of
+file immediately.
+
+[source,bash]
+----
+command > /dev/null          # Discard stdout.
+command 2> /dev/null         # Discard stderr.
+command &> /dev/null         # Discard both.
+command < /dev/null          # Give a command empty input.
+
+if grep -q "pattern" file 2>/dev/null; then ...   # Only the status matters.
+----
+
+To empty a file, redirect nothing into it (`: > file`), rather than
+`cat /dev/null > file`.
+
+== `/dev/zero`, `/dev/urandom`
+
+`/dev/zero` produces an endless stream of zero bytes. `/dev/urandom` produces
+an endless stream of random bytes.
+
+[source,bash]
+----
+dd if=/dev/zero of=disk.img bs=1M count=100       # A 100 MiB file of zeros.
+head -c 32 /dev/urandom | base64                  # Random data.
+----
+
+== `/dev/stdin`, `/dev/stdout`, `/dev/stderr`, `/dev/fd`
+
+These refer to the current process's open file descriptors. They're useful for
+programs that need a file name, but should read from a pipe or write to the
+terminal:
+
+[source,bash]
+----
+some_command | diff /dev/stdin expected.txt
+echo "Error" > /dev/stderr
+----
+
+`/dev/fd/N` refers to file descriptor `N`. Process substitution expands to a
+`/dev/fd/N` path. If the operating system doesn't provide these files, Bash
+simulates them in redirections.
+
+== `/dev/tcp` and `/dev/udp`
+
+In redirections, Bash simulates `/dev/tcp/HOST/PORT` and `/dev/udp/HOST/PORT`,
+opening a network connection. They don't exist on disk, and only work in Bash,
+when it was built with network redirections enabled (most Linux builds are).
+
+Send an HTTP request and read the response:
+
+[source,bash]
+----
+exec 3<> /dev/tcp/example.com/80
+printf 'GET / HTTP/1.0\r\nHost: example.com\r\n\r\n' >&3
+cat <&3
+exec 3<&-
+----
+
+Test whether a port is open:
+
+[source,bash]
+----
+if timeout 2 bash -c '> /dev/tcp/db.internal/5432' 2>/dev/null; then
+  echo "Port 5432 is open"
+fi
+----
+
+This is useful in minimal containers that don't have `curl`, `nc`, or `telnet`.
+For anything more, use a real client.
+
+== `/proc`
+
+On Linux, `/proc` exposes information about processes and the kernel as files.
+
+[source,bash]
+----
+cat /proc/$$/cmdline | tr '\0' ' '   # The command line of the current shell.
+readlink /proc/$$/exe                # The path of the running binary.
+cat /proc/$$/status                  # Process state, memory, UIDs, and more.
+ls -l /proc/$$/fd                    # The process's open file descriptors.
+cat /proc/$$/environ | tr '\0' '\n'  # The process's initial environment.
+
+cat /proc/loadavg                    # The load averages.
+cat /proc/meminfo                    # Memory usage.
+cat /proc/cpuinfo                    # CPU details.
+cat /proc/version                    # Kernel version.
+----
+
+`/proc/self` refers to the process that's reading it.
+
+To check whether a process is still running, `kill -0 "$pid"` is more portable
+than testing for `/proc/$pid`. See link:./process-management.adoc[Process
+management].
+
+`/proc` isn't available on macOS or the BSDs.

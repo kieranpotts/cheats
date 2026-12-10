@@ -42,3 +42,37 @@ fi
 Storing the pattern in a variable first (rather than inlining it) also avoids
 subtle quoting bugs, since backslashes and brackets behave differently once
 they've passed through variable assignment.
+
+Patterns containing spaces, `<`, `>`, `(`, `)`, `|`, or `;` MUST be stored in a
+variable (or have those characters escaped), because they're special to the
+shell's parser:
+
+[source,bash]
+----
+re='^(GET|POST) /api/([a-z]+)'
+if [[ "$request" =~ $re ]]; then
+  echo "Method: ${BASH_REMATCH[1]}, resource: ${BASH_REMATCH[2]}"
+fi
+----
+
+Quote only the parts of a pattern you want to match literally:
+
+[source,bash]
+----
+[[ "$file" =~ "."(jpg|png)$ ]]   # The quoted "." is a literal dot.
+----
+
+The exit status of `[[ ... =~ ... ]]` is 0 for a match, 1 for no match, and 2
+if the regex is invalid.
+
+Other notes:
+
+* The match isn't anchored. Use `^` and `$` to match the whole string.
+* Shorthand classes such as `\d` and `\w` aren't part of POSIX ERE. Use
+  `[0-9]` or `[[:digit:]]`, and `[[:alnum:]_]`.
+* `BASH_REMATCH` is overwritten by every successful match. Copy the values
+  you need straight away.
+* Regex matching can be slow on large inputs in UTF-8 locales. `LC_ALL=C`
+  often speeds it up considerably.
+* `shopt -s nocasematch` makes matches case-insensitive (it also affects `==`
+  in `[[ ]]` and `case`).

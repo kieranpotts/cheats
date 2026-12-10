@@ -42,3 +42,60 @@ mkcd() {
   mkdir -p "$1" && cd "$1"
 }
 ----
+
+== When aliases are expanded
+
+Aliases are expanded when a command is *read*, not when it's executed. That
+has some surprising consequences:
+
+* An alias defined on the same line as its use doesn't take effect on that
+  line.
+* An alias defined inside a compound command – a function, loop, or `if`
+  block – doesn't take effect anywhere in that compound command, because the
+  whole command is read before any of it runs.
+* An alias used inside a function body is expanded when the function is
+  *defined*. Changing the alias later doesn't affect the function.
+
+[source,bash]
+----
+alias greet='echo hello'; greet   # greet: command not found
+greet                             # hello
+----
+
+== Aliases in scripts
+
+Non-interactive shells don't expand aliases unless `expand_aliases` is set.
+Even then, the alias must be defined on an earlier line than the one that
+uses it:
+
+[source,bash]
+----
+#!/usr/bin/env bash
+shopt -s expand_aliases
+alias ll='ls -l'
+ll
+----
+
+== Quoting in alias definitions
+
+Variables and command substitutions in a double-quoted alias are expanded when
+the alias is *defined*. Use single quotes to defer expansion until the alias is
+used:
+
+[source,bash]
+----
+alias where="echo $PWD"   # Always prints the directory it was defined in.
+alias where='echo $PWD'   # Prints the current directory.
+----
+
+== Other rules
+
+* Aliases aren't expanded recursively. The first word of the replacement text
+  is checked for aliases, but a word identical to the alias being expanded
+  isn't expanded again. That's why `alias ls='ls --color=auto'` works.
+* If an alias value ends with a space, the *next* word on the command line is
+  also checked for alias expansion. `alias sudo='sudo '` makes your aliases
+  work after `sudo`.
+* Bypass an alias by quoting or escaping any part of the command name, or with
+  `command`: `\ls`, `'ls'`, or `command ls`.
+* `unalias -a` removes all aliases.

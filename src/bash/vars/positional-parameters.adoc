@@ -52,3 +52,134 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 ----
+
+== Accessing parameters
+
+[source,bash]
+----
+echo "$1"         # First parameter.
+echo "${10}"      # Tenth parameter – braces are REQUIRED above 9.
+echo "$10"        # WRONG: this is "${1}0".
+echo "${!#}"      # Last parameter (indirect expansion of $#).
+echo "${@: -1}"   # Last parameter (slice; note the space before -1).
+echo "${@:2}"     # All parameters from the second onwards.
+echo "${@:2:3}"   # Three parameters, starting from the second.
+echo "${@:0}"     # $0 followed by all parameters.
+echo "${#}"       # Number of parameters.
+----
+
+== `$0`
+
+`$0` holds the name the script was invoked with, which may include a path.
+Use `${0##*/}` to get just the file name – handy for usage messages. Because
+`$0` reflects how the script was called, a single script can behave
+differently when invoked through symbolic links with different names (as
+`busybox` does):
+
+[source,bash]
+----
+case "${0##*/}" in
+  compress)   gzip "$@" ;;
+  decompress) gunzip "$@" ;;
+esac
+----
+
+When a file is sourced, `$0` is the name of the *calling* script or shell. Use
+`${BASH_SOURCE[0]}` to get the path of the current file, whether it was
+executed or sourced (see link:../files/sourcing.adoc[Sourcing]).
+
+== `for` without a list
+
+A `for` loop with no `in` list iterates over the positional parameters. These
+two loops are equivalent:
+
+[source,bash]
+----
+for arg in "$@"; do echo "$arg"; done
+
+for arg; do echo "$arg"; done
+----
+
+== `$*` versus `$@` in detail
+
+`$@` and `$*` only differ when quoted:
+
+* `"$@"` expands to `"$1" "$2" "$3" …` – one word per parameter, preserved
+  exactly.
+* `"$*"` expands to `"$1c$2c$3…"` – a single word, where `c` is the first
+  character of `IFS` (a space by default). If `IFS` is set but empty, the
+  parameters are joined with no separator. If `IFS` is unset, they're joined
+  with spaces.
+* Unquoted, both `$@` and `$*` are subject to word splitting and filename
+  expansion, which breaks parameters that contain spaces or glob characters.
+
+[source,bash]
+----
+set -- "first one" "second" "third"
+
+printf '[%s]\n' "$@"   # [first one] [second] [third]
+printf '[%s]\n' "$*"   # [first one second third]
+printf '[%s]\n' $@     # [first] [one] [second] [third]
+
+IFS=,
+echo "$*"              # first one,second,third
+----
+
+The `"$*"` behavior is a quick way to join values with a delimiter:
+
+[source,bash]
+----
+join_by() {
+  local IFS="$1"
+  shift
+  echo "$*"
+}
+
+join_by , a b c   # a,b,c
+----
+
+`cat "$@"` is a common idiom for a script that reads from the files named as
+arguments, or from `stdin` if there are none.
+
+== Setting the positional parameters
+
+`set --` replaces the positional parameters with its arguments. With no
+arguments, it clears them. The `--` guards against the first value being
+mistaken for an option if it starts with a dash:
+
+[source,bash]
+----
+set -- one two three
+echo "$# $2"   # 3 two
+
+line="alice 42 admin"
+set -- $line           # Deliberately unquoted, to split into words.
+name=$1 age=$2 role=$3
+
+set --                 # Clear all positional parameters.
+echo $#                # 0
+----
+
+This is useful for parsing command output into fields:
+
+[source,bash]
+----
+set -- $(uname -a)
+echo "Kernel: $1, host: $2, release: $3"
+----
+
+== `shift` edge cases
+
+`shift n` discards the first `n` parameters (default `1`). If `n` is greater
+than `$#`, nothing is shifted and `shift` returns `1` – which can cause an
+infinite loop if you don't check it:
+
+[source,bash]
+----
+while (( $# )); do
+  case "$1" in
+    -o) output=$2; shift 2 || break ;;   # Guard against a missing value.
+    *)  shift ;;
+  esac
+done
+----

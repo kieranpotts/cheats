@@ -48,4 +48,60 @@ Changes a child process makes to an inherited variable (exported or not) never
 propagate back up to the parent shell. This is why
 link:../files/sourcing.adoc[sourcing] a script, rather than executing it, is
 required when you need its variable assignments to persist in your current
-shell.
+shell. A script can't export variables to its parent. To pass values back, a
+script must print them for the caller to capture, or write them to a file for
+the caller to source.
+
+== Setting variables for one command
+
+Assignments immediately before a command put those variables in the command's
+environment only. They don't change the current shell:
+
+[source,bash]
+----
+LC_ALL=C sort file.txt
+TZ=UTC date
+DEBUG=1 ./my-script.sh
+----
+
+== Other operations
+
+[source,bash]
+----
+export -n VAR          # Stop exporting VAR, but keep it as a shell variable.
+unset VAR              # Remove VAR entirely.
+env -i bash --norc     # Start a shell with an empty environment.
+env -u VAR command     # Run command without VAR in its environment.
+export -f my_function  # Export a function to child Bash processes.
+declare -x VAR=value   # The same as export VAR=value.
+----
+
+`set -a` (`set -o allexport`) exports every variable assigned from that point
+on. It's handy for loading a file of `KEY=value` lines:
+
+[source,bash]
+----
+set -a
+source .env
+set +a
+----
+
+== Limitations
+
+* Arrays can't be exported. `export arr` marks it, but child processes don't
+  receive it. Pass the elements as arguments, or join them into a string.
+* `export var=(a b)` doesn't create an exported array.
+* The total size of the environment and command-line arguments is limited by
+  the kernel (see `getconf ARG_MAX`). Very large exported values can make
+  commands fail with "Argument list too long".
+* Many common variables – `USER`, `HOME`, `SHELL`, `TERM`, `LOGNAME`,
+  `EDITOR` – are set by the login process or the user's configuration, not by
+  Bash. Don't assume they're set in every context, such as under `cron` or in
+  containers.
+* `$SHELL` is the user's login shell, not the shell that's running the script.
+  Use `$BASH_VERSION` to check whether the script is running in Bash.
+
+Child processes inherit the environment, so an untrusted environment can
+change a script's behavior – for example, through `PATH`, `IFS`, `BASH_ENV`,
+or `LD_PRELOAD`. Scripts that run with elevated privileges SHOULD set `PATH`
+explicitly. See link:../practices/security.adoc[Security].

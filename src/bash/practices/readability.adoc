@@ -20,5 +20,22 @@ author can follow.
   that's one giant top-level sequence of commands is harder to test and reuse
   piece by piece than one built from small functions.
 
+* Use UPPERCASE names for constants and exported environment variables, and
+  lowercase names for local and script variables, so they don't clash with
+  Bash's own variables (`PATH`, `HOME`, `RANDOM`, ...).
+* Replace magic numbers with named, read-only constants, including exit
+  codes: `readonly E_BAD_ARGS=65` (see link:../exit-codes.adoc[Exit codes]).
+* Test commands directly, with `if cmd; then`, rather than running `cmd` and
+  then testing `$?` on the next line.
+* Put a short header comment at the top of the script saying what it does and
+  how to call it, and above each non-trivial function saying what it expects
+  and returns.
+* Put the main logic in a `main` function, called on the last line with
+  `main "$@"`. Everything the script does can then be read top-down, and
+  all functions are defined before they're used.
+* Follow common conventions for flags: `-h`/`--help` for usage, `-v` for
+  verbose, `-q` for quiet, `-V`/`--version` for the version.
+* Run ShellCheck. It catches a large class of quoting and portability bugs.
+
 None of this is enforced by the language – Bash will happily run unreadable
 code – so it only holds if it's applied consistently by convention.

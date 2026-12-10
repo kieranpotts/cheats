@@ -48,3 +48,45 @@ unset colors           # Remove the whole array.
 
 Unlike indexed arrays, associative arrays have no concept of order – don't rely
 on the iteration order of `${!colors[@]}`.
+
+Keys can contain spaces and any other characters, but the empty string can't be
+used as a key (`bad array subscript`).
+
+Test whether a key exists with `-v`. This distinguishes a key whose value is
+empty from a missing key, which `-z "${colors[$key]}"` can't do:
+
+[source,bash]
+----
+key="light blue"
+if [[ -v colors[$key] ]]; then
+  echo "${key} is defined"
+fi
+----
+
+Associative arrays are a natural fit for lookup tables, sets (use the keys and
+ignore the values), and counting:
+
+[source,bash]
+----
+declare -A count
+while read -r word; do
+  (( count[$word]++ ))
+done < words.txt
+
+for word in "${!count[@]}"; do
+  echo "${word}: ${count[$word]}"
+done | sort -t: -k2 -rn
+----
+
+Forgetting `declare -A` is a common bug. Without it, the array is indexed, and
+each string key is evaluated as an arithmetic expression – usually 0 – so every
+assignment overwrites element 0.
+
+[source,bash]
+----
+colors[red]="#ff0000"     # Without declare -A: same as colors[0]=...
+colors[green]="#00ff00"   # Overwrites colors[0].
+----
+
+Large associative arrays are slower than indexed arrays, but lookups are still
+far faster than searching an indexed array in a loop.

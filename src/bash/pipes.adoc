@@ -16,6 +16,94 @@ the right-hand side of a pipe don't persist once it finishes – see
 link:./subshells.adoc[Subshells] for the usual workaround using process
 substitution instead of a pipe.
 
+There are two other ways to keep variables set on the right of a pipe.
+`shopt -s lastpipe` (Bash 4.2+) runs the last command of a pipeline in the
+current shell. It only works when job control is off, which is the default in
+scripts. Or wrap the loop, and the code that uses its results, in a single
+`{ ...; }` group, so they share a subshell:
+
+[source,bash]
+----
+shopt -s lastpipe
+count=0
+grep "error" app.log | while read -r line; do
+  (( count++ ))
+done
+echo "$count"   # Works with lastpipe.
+
+grep "error" app.log | {
+  count=0
+  while read -r line; do (( count++ )); done
+  echo "$count"   # Works: same subshell as the loop.
+}
+----
+
+The same applies to `read`: `echo "a b" | read x y` sets `x` and `y` in a
+subshell that immediately exits. Use a herestring instead:
+`read x y <<< "a b"`.
+
+== Exit status of pipelines
+
+The exit status of a pipeline is the status of its *last* command. Failures in
+earlier commands are ignored:
+
+[source,bash]
+----
+false | true
+echo $?   # 0
+----
+
+With `set -o pipefail`, the status is that of the last (rightmost) command that
+failed, or 0 if they all succeeded. It's commonly enabled at the top of
+scripts.
+
+`PIPESTATUS` is an array holding the exit status of every command in the most
+recent foreground pipeline. It's overwritten by the very next command, so copy
+it straight away:
+
+[source,bash]
+----
+curl -fsS "$url" | tar xz
+statuses=("${PIPESTATUS[@]}")
+echo "curl: ${statuses[0]}, tar: ${statuses[1]}"
+----
+
+`!` before a pipeline negates its exit status: `! grep -q x file`.
+
+`time` before a pipeline times the whole pipeline.
+
+== `SIGPIPE`
+
+When a command on the right of a pipe exits early – such as `head` – the
+command on the left gets a `SIGPIPE` the next time it writes, and is killed
+with status 141 (128 + 13). This is normal and harmless, but it shows up as a
+failure under `pipefail`:
+
+[source,bash]
+----
+set -o pipefail
+yes | head -1
+echo "${PIPESTATUS[@]}"   # 141 0
+----
+
+== Buffering
+
+Many programs buffer their output when it's going to a pipe rather than a
+terminal, so output from a long-running command arrives in bursts. Use the
+program's line-buffering option where it has one, or `stdbuf -oL`:
+
+[source,bash]
+----
+tail -f app.log | grep --line-buffered "ERROR" | while read -r line; do
+  notify "$line"
+done
+----
+
+== Piping `stderr`
+
+`|&` pipes both `stdout` and `stderr` – it's shorthand for `2>&1 |`. See
+link:./redirection.adoc[Redirection] for piping `stderr` alone.
+
 == Named pipes (FIFOs)
 
 An anonymous pipe (`|`) only connects two commands within a single command

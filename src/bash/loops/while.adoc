@@ -47,3 +47,90 @@ done < "$filename"
 Setting `IFS=` and using `read -r` preserves leading/trailing whitespace and
 backslashes in each line. See link:../ui/read.adoc[Reading user input] for more
 on `read`.
+
+== Conditions
+
+The condition can be any command – not only a test. The loop continues for as
+long as the command returns a zero exit status:
+
+[source,bash]
+----
+while ping -c1 -W1 example.com > /dev/null; do
+  sleep 5
+done
+echo "Host is down!"
+
+while ! [[ -f /tmp/ready ]]; do
+  sleep 1
+done
+----
+
+The condition can be a list of several commands. All of them run on each
+iteration, but only the exit status of the *last* one decides whether the loop
+continues:
+
+[source,bash]
+----
+while echo "Checking..."; [[ $count -lt 3 ]]; do
+  (( count++ ))
+done
+----
+
+== Redirecting loop input
+
+Redirect a file into the whole loop by putting the redirection after `done`.
+The loop runs in the current shell, so variables set inside it are still
+visible afterwards:
+
+[source,bash]
+----
+count=0
+while IFS= read -r line; do
+  (( count++ ))
+done < "$file"
+echo "$count lines"
+----
+
+[IMPORTANT]
+======
+Piping into a `while` loop runs the loop in a subshell, so any variables it
+sets are lost when the loop ends:
+
+[source,bash]
+----
+count=0
+cat "$file" | while IFS= read -r line; do
+  (( count++ ))
+done
+echo "$count"   # 0!
+----
+
+To loop over a command's output and keep the variables, use process
+substitution instead:
+
+[source,bash]
+----
+while IFS= read -r line; do
+  (( count++ ))
+done < <(some_command)
+----
+
+Alternatively, enable `shopt -s lastpipe` (Bash 4.2+, in scripts), which runs
+the last part of a pipeline in the current shell. Or wrap the loop *and* the
+code that uses its variables in one `{ …; }` block on the right of the pipe.
+======
+
+Reading from a different file descriptor lets the loop body still read from
+the terminal (or `stdin`):
+
+[source,bash]
+----
+while IFS= read -r -u 3 file; do
+  read -r -p "Delete ${file}? " answer   # Reads from the terminal.
+  [[ "$answer" == y ]] && rm -- "$file"
+done 3< files-to-review.txt
+----
+
+Commands in the loop body that read `stdin` – such as `ssh` or `ffmpeg` – will
+otherwise consume the rest of the loop's input. Redirect their input from
+`/dev/null` (or use `ssh -n`) to prevent this.

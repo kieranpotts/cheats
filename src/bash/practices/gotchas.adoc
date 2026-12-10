@@ -1,0 +1,127 @@
+= Bash: Gotchas
+
+Common mistakes that produce errors – or worse, silently wrong results. See
+also link:./anti-patterns.adoc[Anti-patterns] and link:./quoting.adoc[Quoting].
+
+== Assignment
+
+[source,bash]
+----
+var = 23      # WRONG: runs a command named "var" with arguments "=" and "23".
+var= 23       # WRONG: runs "23" with var set to "" in its environment.
+var=23        # Right: no spaces around "=".
+
+$var=23       # WRONG: expands $var first. Don't use $ when assigning.
+let c = $a - $b   # WRONG: let sees "c", "=", ... as separate expressions.
+let "c = a - b"   # Right. Or: (( c = a - b )).
+----
+
+Variable names can contain only letters, digits, and underscores, and can't
+start with a digit. `my-var=1` and `2fast=1` are run as commands. A variable and
+a function can share a name, which is legal but confusing.
+
+== Tests
+
+[source,bash]
+----
+[ $a -le 5]        # WRONG: "]" must be a separate argument: [ $a -le 5 ].
+[$a -le 5 ]        # WRONG: runs a command named "[5" (or similar).
+[ "$a"="$b" ]      # WRONG: always true – one non-empty argument.
+[ "$n" < 5 ]       # WRONG: redirects input from a file named "5".
+[ "$n" \< 5 ]      # String comparison: "10" < "5" is true!
+[ "$n" -lt 5 ]     # Right, for numbers.
+----
+
+`=` compares strings and `-eq` compares integers, so they disagree about values
+like `"010"` and `"10"`, or `" 10"` and `"10"`. `-eq` fails with an error on
+non-integers, such as `"10.0"`.
+
+See link:../conditionals/tests.adoc[Tests].
+
+== Arithmetic
+
+* Leading zeros make a number octal: `$(( 08 + 1 ))` is an error, and
+  `$(( 010 ))` is 8. Use `10#$n`. See link:../arithmetic.adoc[Arithmetic].
+* Bash has no floating-point arithmetic. `$(( 7 / 2 ))` is 3.
+* `(( expr ))` returns status 1 when `expr` is 0, which can stop a script
+  running with `set -e`: `count=0; (( count++ ))`.
+* Non-numeric strings evaluate to 0: `let "a = hello"` sets `a` to 0.
+
+== Syntax
+
+[source,bash]
+----
+{ echo a; echo b }   # WRONG: the last command needs a ";" or newline before }.
+{ echo a; echo b; }  # Right.
+
+if [ -f x ] then     # WRONG: "then" needs a ";" or newline before it.
+if [ -f x ]; then    # Right.
+
+f() {}               # WRONG: a function body can't be empty.
+f() { :; }           # Right.
+----
+
+A file with Windows (CRLF) line endings fails with errors such as
+`$'\r': command not found`. Convert it with `dos2unix`.
+
+Bash reads a script as it runs it. Editing a script while it's running can
+make the running copy execute garbage. Wrap the body in a function called on
+the last line (`main "$@"`) to force Bash to read it all first.
+
+== Subshells
+
+Variables set in a subshell are lost when it exits. Subshells are created by
+`( )`, pipes, command substitution, and `&`:
+
+[source,bash]
+----
+echo "a b c" | read x y z   # x, y, z are empty afterwards.
+read x y z <<< "a b c"      # Right.
+
+cat file | while read -r line; do (( n++ )); done
+echo "$n"                   # Empty: the loop ran in a subshell.
+----
+
+See link:../pipes.adoc[Pipes] for the workarounds.
+
+A script runs in a child process, so it can't change the calling shell's
+variables or working directory. Source it instead. See
+link:../files/sourcing.adoc[Sourcing].
+
+`exit` inside `( )` only exits the subshell.
+
+== Functions
+
+* `return` can only return an integer status (0–255). Return data by printing
+  it, and capture it with `$( )`.
+* Everything a function prints to `stdout` is captured by `$( )` – including
+  stray `echo` statements meant as debug output. Send diagnostics to `stderr`.
+* Variables are global unless declared `local`.
+* `local var=$(cmd)` hides the exit status of `cmd`. Declare and assign on
+  separate lines.
+
+== Shell and environment
+
+* `#!/bin/sh` may not be Bash. On Debian and Ubuntu, it's `dash`, and
+  Bash-only syntax fails.
+* `$SHELL` is the user's login shell, not the current shell. Check
+  `$BASH_VERSION` instead.
+* Scripts don't read `~/.bashrc`, so aliases and functions defined there
+  aren't available.
+* `cron` runs commands with a minimal `PATH` and no terminal.
+* The setuid bit is ignored on scripts on Linux.
+* Many programs buffer output when writing to a pipe, so `tail -f log | grep
+  x | ...` appears to hang. Use `grep --line-buffered`, or `stdbuf -oL`.
+* `echo "$var"` misbehaves if `$var` is `-n` or `-e`. Use `printf '%s\n'`.
+
+== Version checks
+
+Compare version numbers numerically, with `BASH_VERSINFO`, not as strings:
+
+[source,bash]
+----
+if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 3) )); then
+  echo "Bash 4.3 or later is required" >&2
+  exit 1
+fi
+----

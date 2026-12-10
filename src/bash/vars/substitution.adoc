@@ -108,3 +108,204 @@ variable being missing, without a separate `if`/`exit` block:
 ----
 : "${API_KEY:?API_KEY must be set}"
 ----
+
+== Without the colon
+
+Each of the four operators also has a form without the colon. Without the
+colon, the operator only tests whether the variable is *unset*. With the colon,
+it tests whether the variable is unset *or empty*:
+
+[source,bash]
+----
+unset unset_var
+empty=""
+
+${unset_var-default}    # "default"
+${unset_var:-default}   # "default"
+${empty-default}        # "" – empty is set, so no default.
+${empty:-default}       # "default"
+
+${empty+set}            # "set" – empty is set.
+${empty:+set}           # "" – empty is empty.
+----
+
+This distinguishes a missing argument from an empty one:
+
+[source,bash]
+----
+greet() {
+  local name=${1-World}   # Defaults only if no argument was given.
+  echo "Hello, ${name}!"
+}
+
+greet           # Hello, World!
+greet ""        # Hello, !
+----
+
+== Default values and guards
+
+The default value can be any expansion, including a command substitution. It's
+only evaluated if it's needed:
+
+[source,bash]
+----
+user=${USER:-$(whoami)}
+----
+
+Combine `:=` or `:?` with the `:` null command to assign defaults, or to check
+required variables, without doing anything else:
+
+[source,bash]
+----
+: "${COLUMNS:=80}"            # Assign a default value.
+: "${1?Usage: ${0##*/} FILE}" # Exit with a usage message if $1 is missing.
+: "${HOME?}" "${USER?}"       # Check several variables at once.
+----
+
+`${var:?}` (with no message) prints a generic "parameter null or not set"
+message. In an interactive shell, the shell doesn't exit; in a script, it does.
+
+`${var:-}` is useful under `set -u`, where referencing an unset variable is an
+error:
+
+[source,bash]
+----
+set -u
+if [[ -z "${DEBUG:-}" ]]; then
+  echo "Debug mode is off"
+fi
+----
+
+== Substrings
+
+`${var:offset}` and `${var:offset:length}` extract a substring. Offsets start
+at 0, and both values can be arithmetic expressions or variables.
+
+A negative offset counts back from the end of the value. There MUST be a space
+before the minus sign, or the offset must be wrapped in parentheses, otherwise
+it's parsed as the `:-` default-value operator:
+
+[source,bash]
+----
+s="Hello, World"
+
+${s:7}       # "World"
+${s:7:3}     # "Wor"
+${s: -5}     # "World"
+${s:(-5):3}  # "Wor"
+${s:-5}      # "Hello, World" – this is ${s:-default}!
+${s:3:-6}    # "lo, " – a negative length counts back from the end.
+----
+
+Substrings of the positional parameters slice the list of arguments instead:
+`${@:2}` is every argument from the second onward. See
+link:./positional-parameters.adoc[Positional parameters].
+
+== Removing and replacing patterns
+
+The patterns in `#`, `##`, `%`, `%%`, `/`, and `//` are glob patterns, not
+regular expressions. If the replacement is omitted, the match is deleted:
+
+[source,bash]
+----
+s="one two two three"
+
+${s/two}      # "one  two three" – first match deleted.
+${s//two}     # "one   three" – all matches deleted.
+${s// /_}     # "one_two_two_three"
+----
+
+Expansions never modify the variable itself. Reassign it to keep the result:
+`s=${s// /_}`.
+
+A pattern stored in a variable is treated as a glob if it's unquoted, and as a
+literal string if it's quoted:
+
+[source,bash]
+----
+pat="*."
+file="archive.tar.gz"
+${file#$pat}     # "tar.gz" – glob.
+${file#"$pat"}   # "archive.tar.gz" – literal "*." doesn't match.
+----
+
+When applied to `$@`, `$*`, or an array with `[@]` or `[*]`, the operation is
+applied to each element in turn:
+
+[source,bash]
+----
+set -- file1.txt file2.txt
+echo "${@%.txt}"   # file1 file2
+----
+
+== Common idioms
+
+[source,bash]
+----
+path="/home/user/archive.tar.gz"
+
+${path##*/}    # "archive.tar.gz" – basename.
+${path%/*}     # "/home/user" – dirname.
+${path##*.}    # "gz" – last extension.
+${path#*.}     # "tar.gz" – all extensions.
+${path%.*}     # "/home/user/archive.tar" – strip the last extension.
+${path%%.*}    # "/home/user/archive" – strip all extensions.
+${PWD##*/}     # The name of the current directory.
+${0##*/}       # The script's name, without its path.
+----
+
+Rename files by changing their extension:
+
+[source,bash]
+----
+for file in ./*.TXT; do
+  mv -- "$file" "${file%.TXT}.txt"
+done
+----
+
+Strip leading zeros with an extended glob:
+
+[source,bash]
+----
+shopt -s extglob
+n="000120"
+echo "${n##+(0)}"   # 120
+----
+
+Trim leading and trailing whitespace:
+
+[source,bash]
+----
+shopt -s extglob
+s="   padded   "
+s=${s##+([[:space:]])}
+s=${s%%+([[:space:]])}
+----
+
+== Length
+
+`${#var}` is the number of characters in a value. `${#@}` and `${#*}` are the
+number of positional parameters (the same as `$#`). For arrays, `${#arr[@]}`
+is the number of elements, but `${#arr}` is the length of element 0.
+
+== Variable names by prefix
+
+`${!prefix*}` and `${!prefix@}` expand to the names of all variables that start
+with `prefix`:
+
+[source,bash]
+----
+BUILD_OS=linux BUILD_ARCH=amd64
+echo "${!BUILD_@}"   # BUILD_ARCH BUILD_OS
+
+for name in "${!BUILD_@}"; do
+  echo "$name=${!name}"
+done
+----
+
+See link:./indirect-references.adoc[Indirect references].
+
+== Case conversion with attributes
+
+The `-l` and `-u` attributes convert a variable's value to lowercase or
+uppercase on every assignment. See link:./attributes.adoc[Variable attributes].

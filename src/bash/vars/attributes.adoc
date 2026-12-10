@@ -94,3 +94,48 @@ so it can be re-used as input to the shell:
 declare -i count=5
 declare -p count # declare -i count="5"
 ----
+
+== Other attributes
+
+[source,bash]
+----
+declare -c name          # Capitalize the first letter on assignment (Bash 4+).
+declare -t my_func       # Trace: the function inherits DEBUG and RETURN traps.
+declare -f               # List all function definitions.
+declare -f my_func       # Print one function's definition.
+declare -F               # List function names only.
+declare -x -f my_func    # Export a function (same as `export -f my_func`).
+----
+
+== Removing attributes
+
+Use `+` instead of `-` to remove an attribute (except read-only, which can't
+be removed):
+
+[source,bash]
+----
+declare -i n=5
+declare +i n
+n="2 + 2"
+echo "$n"   # 2 + 2 – no longer evaluated as arithmetic.
+
+declare +x API_KEY   # Stop exporting, but keep the variable.
+----
+
+== `declare` inside functions
+
+`declare` (without `-g`) inside a function creates a local variable, exactly
+like `local` does.
+
+== Listing variables by attribute
+
+With an attribute but no name, `declare` lists every variable that has that
+attribute:
+
+[source,bash]
+----
+declare -r    # All read-only variables.
+declare -x    # All exported variables (same as `export -p`).
+declare -i    # All integer variables.
+declare -a    # All indexed arrays.
+----

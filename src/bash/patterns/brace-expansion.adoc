@@ -46,6 +46,50 @@ used to build lists of arguments or filenames that don't exist yet.
 touch backup-{2024,2025,2026}.tar.gz
 ----
 
+More forms:
+
+[source,bash]
+----
+echo {z..x}             # z y x
+echo {3..-2}            # 3 2 1 0 -1 -2
+echo {10..1..3}         # 10 7 4 1
+echo {000..3}           # 000 001 002 003 – padding follows the widest value.
+echo {{a..c},{1..3}}    # a b c 1 2 3 – nested.
+echo {a..c}{1..2}       # a1 a2 b1 b2 c1 c2 – concatenated.
+echo /usr/{,local/}bin  # /usr/bin /usr/local/bin – an empty element.
+cp config.yml{,.bak}    # cp config.yml config.yml.bak
+mv file.{txt,md}        # mv file.txt file.md
+----
+
+Rules:
+
+* A brace expression needs at least one unquoted comma, or a valid range.
+  `{a}` and `{}` are left as they are.
+* There MUST be no unquoted spaces inside the braces. `{a, b}` isn't expanded.
+  Quote or escape spaces in elements: `{"a b",c}`.
+* `${` isn't treated as brace expansion.
+* Brace expansion is a Bash feature. It doesn't work in `sh`.
+
+[IMPORTANT]
+======
+Brace expansion happens BEFORE variable expansion, so variables can't be used
+in ranges:
+
+[source,bash]
+----
+start=1 end=5
+echo {$start..$end}   # {1..5} – not expanded.
+----
+
+Use a C-style `for` loop, or `seq`, instead:
+
+[source,bash]
+----
+for (( i = start; i <= end; i++ )); do echo "$i"; done
+seq "$start" "$end"
+----
+======
+
 Don't confuse `{1..9}` (brace expansion) with `[1-9]` (a glob/regex character
 class) – they look similar but are unrelated features evaluated at different
 times.

@@ -72,3 +72,202 @@ echo "${arr[1]:-gap}" # "gap" – index 1 is unset.
 Because `${#arr[@]}` counts elements rather than reporting the highest index,
 never assume indices run from `0` to `` ${#arr[@]}-1 `` once an array might be
 sparse – iterate over `"${!arr[@]}"` instead.
+
+Assign to explicit indices to create a sparse array directly:
+
+[source,bash]
+----
+arr=([3]="x" [7]="y")
+echo "${!arr[@]}"   # 3 7
+----
+
+== Declaring and initializing
+
+[source,bash]
+----
+declare -a arr          # Declare an empty indexed array (optional).
+arr=()                  # Empty array: ${#arr[@]} is 0.
+arr=("")                # One empty element: ${#arr[@]} is 1.
+arr[5]="value"          # Assign a single element; creates the array if needed.
+
+# A literal can span several lines, with or without backslashes.
+arr=(
+  "first item"
+  "second item"
+)
+
+# Brace expansion generates elements.
+chars=({a..z} {A..Z} {0..9})
+grid=({a..c}{1..2})     # a1 a2 b1 b2 c1 c2
+----
+
+An ordinary variable behaves like an array with one element, at index 0, so
+`$arr` (with no index) is the same as `${arr[0]}`:
+
+[source,bash]
+----
+s="hello"
+echo "${s[0]}"     # hello
+echo "${#s[@]}"    # 1
+----
+
+`declare -r` and other attributes apply to the whole array, not individual
+elements.
+
+== Accessing elements
+
+[source,bash]
+----
+arr=(one two three)
+
+${arr[1]}        # "two"
+${arr[-1]}       # "three" – negative indices count back from the end.
+${arr[@]:1}      # "two three" – all elements from index 1.
+${arr[@]:1:1}    # "two" – one element from index 1.
+${#arr[@]}       # 3 – the number of elements.
+${#arr[1]}       # 3 – the length of element 1.
+----
+
+The index is evaluated as an arithmetic expression, so variables don't need a
+`$`:
+
+[source,bash]
+----
+i=1
+echo "${arr[i+1]}"   # three
+----
+
+[IMPORTANT]
+======
+Without `[@]`, an array name refers to element 0 only. These are common
+mistakes:
+
+[source,bash]
+----
+${#arr}     # 3 – the length of "one", NOT the number of elements.
+${arr:1}    # "ne" – a substring of element 0.
+$arr[1]     # "one[1]" – $arr expanded, then "[1]" appended. Use ${arr[1]}.
+----
+======
+
+== `[@]` versus `[*]`
+
+`"${arr[@]}"` expands to one word per element. `"${arr[*]}"` expands to a
+single word, with the elements joined by the first character of `IFS`. Without
+quotes, both are subject to word splitting.
+
+[source,bash]
+----
+arr=(a "b c" d)
+printf '[%s]' "${arr[@]}"   # [a][b c][d]
+printf '[%s]' "${arr[*]}"   # [a b c d]
+( IFS=,; echo "${arr[*]}" ) # a,b c,d
+----
+
+Empty elements vanish when the expansion is unquoted:
+
+[source,bash]
+----
+arr=(a "" c)
+printf '[%s]' ${arr[@]}     # [a][c]
+printf '[%s]' "${arr[@]}"   # [a][][c]
+----
+
+== Modifying arrays
+
+[source,bash]
+----
+arr+=("four" "five")            # Append (push) elements.
+unset 'arr[-1]'                 # Remove the last element (pop).
+unset 'arr[1]'                  # Remove element 1 (leaves a hole).
+unset arr                       # Remove the whole array.
+arr=("${arr[@]}")               # Re-index, closing any holes.
+----
+
+Quote the argument to `unset`. Unquoted, `arr[1]` is a glob pattern that
+matches a file named `arr1` if there is one.
+
+== Operations on every element
+
+Parameter expansion operators apply to each element in turn:
+
+[source,bash]
+----
+arr=(one two three)
+
+"${arr[@]#t}"       # one wo hree   – remove a prefix.
+"${arr[@]%e}"       # on two thre   – remove a suffix.
+"${arr[@]/o/0}"     # 0ne tw0 three – replace the first match in each.
+"${arr[@]/#/x-}"    # x-one x-two x-three – add a prefix to each.
+"${arr[@]/%/.txt}"  # one.txt two.txt three.txt
+"${arr[@]^^}"       # ONE TWO THREE
+----
+
+== Copying arrays
+
+[source,bash]
+----
+copy=("${arr[@]}")   # Element-by-element copy.
+str=${arr[@]}        # NOT a copy: a single string, "one two three".
+----
+
+Copying a sparse array this way re-indexes it from 0, losing the original
+indices. To keep them, copy element by element over `"${!arr[@]}"`.
+
+== Reading into arrays
+
+[source,bash]
+----
+read -r -a words <<< "the quick brown fox"   # Split one line on IFS.
+mapfile -t lines < file.txt                  # One element per line.
+mapfile -t lines < <(some_command)
+----
+
+`read -a` reads only a single line. `mapfile` (also called `readarray`) reads
+the whole input.
+
+[IMPORTANT]
+======
+Don't populate arrays with an unquoted command substitution, such as
+`arr=($(cat file))` or `files=($(ls))`. The output is split on all whitespace
+– not just newlines – and each word is subject to globbing. Use `mapfile` for
+lines, and globs for file names.
+======
+
+To include matches for a glob that may match nothing, enable `nullglob` first,
+otherwise the array will contain the literal pattern:
+
+[source,bash]
+----
+shopt -s nullglob
+files=(./*.log)
+echo "${#files[@]} log files"
+----
+
+== Other techniques
+
+Pick a random element:
+
+[source,bash]
+----
+echo "${arr[RANDOM % ${#arr[@]}]}"
+----
+
+Bash has no multidimensional arrays. Simulate a two-dimensional array with an
+associative array and composite keys, or with an indexed array and computed
+indices:
+
+[source,bash]
+----
+declare -A grid
+grid[2,3]="x"
+echo "${grid[2,3]}"
+
+cols=10
+cells[row * cols + col]="x"
+----
+
+Arrays can't be exported to child processes. See
+link:./environment.adoc[Environment variables]. To pass an array to a function,
+pass its elements (`"${arr[@]}"`), or pass its name and use a nameref. See
+link:../fns/parameters.adoc[Function parameters].

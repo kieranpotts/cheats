@@ -33,3 +33,41 @@ for outer in a b c; do
   done
 done
 ----
+
+`continue n` skips the rest of the current iteration and continues with the
+next iteration of the `n`th enclosing loop:
+
+[source,bash]
+----
+for outer in I II III; do
+  for inner in 1 2 3 4 5; do
+    if [[ "$outer" == "II" && $inner -eq 3 ]]; then
+      continue 2   # Skip the rest of group II.
+    fi
+    echo -n "$outer.$inner "
+  done
+  echo
+done
+----
+
+`break` and `continue` are builtins, not keywords. `break n` or `continue n`
+with an `n` greater than the number of enclosing loops acts on the outermost
+loop.
+
+A common pattern uses `continue 2` in a job-queue loop that keeps restarting
+the scan until no work is left:
+
+[source,bash]
+----
+while true; do
+  for job in queue/*.job; do
+    [[ -e "$job" ]] || continue
+    [[ -e "$job.done" || -e "$job.lock" ]] && continue
+    touch "$job.lock"
+    process "$job" && touch "$job.done"
+    rm -f "$job.lock"
+    continue 2   # Restart the scan from the beginning.
+  done
+  break          # No jobs left.
+done
+----

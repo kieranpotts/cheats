@@ -37,3 +37,84 @@ type ls
 commands]) let you bypass a function or alias and force resolution to a
 specific one of these, when you need the real thing rather than whatever has
 shadowed it.
+
+[source,bash]
+----
+type -a echo        # Every match, in lookup order.
+# echo is a shell builtin
+# echo is /usr/bin/echo
+
+type -t ls          # One word: alias, keyword, function, builtin, or file.
+command ls          # Skip aliases and functions.
+builtin cd /tmp     # Run the builtin, even if a function named cd exists.
+command -v git      # Print how a name resolves; status 1 if not found.
+----
+
+`command -v` is the portable way to check whether a command exists:
+
+[source,bash]
+----
+if ! command -v jq > /dev/null; then
+  echo "jq is required" >&2
+  exit 1
+fi
+----
+
+A name containing a slash, such as `./script` or `/usr/bin/ls`, skips the
+lookup and runs that file directly.
+
+== The hash table
+
+Bash remembers where it found each external command in a hash table, so it
+doesn't search `PATH` every time. If a program moves, or a new one is installed
+earlier in `PATH`, the shell may keep running the old location:
+
+[source,bash]
+----
+hash           # Show remembered locations and hit counts.
+hash -r        # Forget all remembered locations.
+hash -d git    # Forget one.
+----
+
+== Not found and not executable
+
+[source,bash]
+----
+nosuch_command   # bash: nosuch_command: command not found – status 127.
+./notes.txt      # bash: ./notes.txt: Permission denied – status 126.
+----
+
+When a command isn't found, Bash calls the `command_not_found_handle` function
+if one is defined. See link:../fns/declaration.adoc[Declaring functions].
+
+== How commands run
+
+To run an external command, Bash forks a copy of itself, and the child process
+replaces itself with the program (`exec`). Builtins, functions, and keywords
+run inside the current shell, with no new process – which is why `cd`, `read`,
+and `export` have to be builtins: an external program can't change the
+shell's state.
+
+Builtins are also much faster than external programs in loops.
+
+== Special builtins
+
+POSIX defines a set of *special builtins*: `break`, `:`, `.`, `continue`,
+`eval`, `exec`, `exit`, `export`, `readonly`, `return`, `set`, `shift`, `times`,
+`trap`, and `unset`. In POSIX mode, they differ from other builtins:
+
+* They're found before functions with the same name.
+* If a special builtin fails, a non-interactive shell exits.
+* Variable assignments before a special builtin stay in effect after it
+  finishes.
+
+== Enabling and disabling builtins
+
+[source,bash]
+----
+enable -a        # List all builtins, showing which are enabled.
+enable -n echo   # Disable the echo builtin, so /usr/bin/echo is used.
+enable echo      # Re-enable it.
+help             # List builtins with a short synopsis.
+help read        # Help for one builtin.
+----

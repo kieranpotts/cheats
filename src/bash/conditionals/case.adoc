@@ -1,6 +1,178 @@
 = Bash conditionals: `case`
 
-// TODO
+The `case` construct is Bash's equivalent of `switch` in C-like languages. It
+compares a word against a series of glob patterns, and runs the commands
+associated with the first pattern that matches.
+
+[source,bash]
+----
+case "$variable" in
+  pattern1)
+    commands
+    ;;
+  pattern2 | pattern3)
+    commands
+    ;;
+  *)
+    default_commands
+    ;;
+esac
+----
+
+* Each pattern ends with a right parenthesis `)`. An optional matching left
+  parenthesis may precede the pattern: `(pattern1)`.
+* Each clause ends with a double semicolon `;;`.
+* Several patterns can share a clause, separated by `|`.
+* `*)` matches anything, so it is used as the default clause. It SHOULD be
+  last.
+* The whole construct ends with `esac` (`case` backwards).
+* If no pattern matches, nothing runs, and the exit status is `0`.
+
+Quoting the word being tested is optional, because no word splitting or
+filename expansion is performed on it. It's still good practice.
+
+== Patterns
+
+Patterns are glob patterns, not regular expressions. The usual glob syntax is
+supported – `*`, `?`, `[...]`, POSIX character classes – plus extended globs if
+`shopt -s extglob` is on.
+
+[source,bash]
+----
+read -r -n1 -p "Hit a key: " key; echo
+
+case "$key" in
+  [[:lower:]]) echo "Lowercase letter" ;;
+  [[:upper:]]) echo "Uppercase letter" ;;
+  [0-9])       echo "Digit" ;;
+  *)           echo "Punctuation, whitespace, or other" ;;
+esac
+----
+
+POSIX classes such as `[[:lower:]]` are more portable than ranges such as
+`[a-z]`, whose meaning depends on the locale's collation order.
+
+Quoting part of a pattern makes it literal. A quoted variable is matched as an
+exact string; an unquoted variable is treated as a pattern:
+
+[source,bash]
+----
+pattern='*.txt'
+
+case "notes.txt" in
+  "$pattern") echo "literal match" ;;   # Doesn't match.
+  $pattern)   echo "glob match" ;;      # Matches.
+esac
+----
+
+== Common idioms
+
+Validating input – whole-string checks are done by matching any *bad*
+character:
+
+[source,bash]
+----
+is_integer() {
+  case "$1" in
+    "" | *[!0-9]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+is_alpha() {
+  case "$1" in
+    "" | *[!a-zA-Z]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+----
+
+Case-insensitive yes/no prompt:
+
+[source,bash]
+----
+read -r -p "Continue? [y/N] " answer
+case "$answer" in
+  [Yy] | [Yy][Ee][Ss]) echo "Continuing" ;;
+  *) echo "Aborting"; exit 1 ;;
+esac
+----
+
+Branching on command output:
+
+[source,bash]
+----
+case "$(uname -s)" in
+  Linux)  os=linux ;;
+  Darwin) os=macos ;;
+  MINGW* | MSYS* | CYGWIN*) os=windows ;;
+  *)      os=unknown ;;
+esac
+----
+
+Simple argument parsing, often combined with `shift` in a `while` loop (see
+also link:../ui/getopts.adoc[`getopts`]):
+
+[source,bash]
+----
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -d | --debug) debug=1 ;;
+    -c | --conf)  conf_file="$2"; shift ;;
+    --)           shift; break ;;
+    -*)           echo "Unknown option: $1" >&2; exit 64 ;;
+    *)            break ;;
+  esac
+  shift
+done
+----
+
+Guarding against a filename argument that starts with a dash, so that later
+commands don't mistake it for an option:
+
+[source,bash]
+----
+case "$1" in
+  "") echo "Usage: ${0##*/} <filename>" >&2; exit 64 ;;
+  -*) filename="./$1" ;;
+  *)  filename="$1" ;;
+esac
+----
+
+== Fall-through terminators
+
+Bash 4 added two alternatives to `;;`:
+
+* `;&` – fall through: run the commands of the *next* clause unconditionally,
+  without testing its pattern.
+* `;;&` – continue testing: carry on testing the remaining patterns, and run
+  the commands of any others that match.
+
+[source,bash]
+----
+describe_char() {
+  case "$1" in
+    [[:print:]]) echo "$1 is printable" ;;&
+    [[:alnum:]]) echo "$1 is alphanumeric" ;;&
+    [[:alpha:]]) echo "$1 is alphabetic" ;;&
+    [[:lower:]]) echo "$1 is lowercase" ;;&
+    [[:digit:]]) echo "$1 is a digit" ;&
+    no-such-pattern) echo "(this runs after any digit)" ;;
+  esac
+}
+
+describe_char m
+# m is printable
+# m is alphanumeric
+# m is alphabetic
+# m is lowercase
+
+describe_char 3
+# 3 is printable
+# 3 is alphanumeric
+# 3 is a digit
+# (this runs after any digit)
+----
 
 == Select options
 
@@ -19,3 +191,5 @@ select option in "Option 1" "Option 2" "Quit"; do
   esac
 done
 ----
+
+See link:../ui/select.adoc[User selections (`select`)].

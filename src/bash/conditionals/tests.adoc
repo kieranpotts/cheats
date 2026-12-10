@@ -83,3 +83,109 @@ It is RECOMMENDED to always use the double bracket syntax `[[ ... ]]` when
 combining conditional expressions with `&&` or `||`. It's better for backwards
 compatibility with older implementations of Bash, in which using single bracket
 syntax with `&&` or `||` could cause syntax issues.
+
+== `test`, `[`, `[[`, and `((`
+
+All four forms are commands that set an exit status. The `if` statement doesn't
+care which one you use – it runs a command and checks the result.
+
+[cols="1,1,3"]
+|===
+| Form | Type | Notes
+
+| `test expr` | Builtin | POSIX. Identical to `[ expr ]`.
+| `[ expr ]` | Builtin | POSIX. The final `]` is a required argument.
+There is also an external `/usr/bin/[`.
+| `[[ expr ]]` | Keyword | Bash. No word splitting or pathname expansion
+inside. Supports `&&`, `\|\|`, `( )`, `<`, `>`, pattern matching with `==`,
+and regex matching with `=~`.
+| `(( expr ))` | Keyword | Bash. Arithmetic evaluation. Exit status 0 if the
+result is non-zero, 1 if the result is zero.
+|===
+
+[source,bash]
+----
+type test [ [[ ((
+# test is a shell builtin
+# [ is a shell builtin
+# [[ is a shell keyword
+# (( is a shell keyword
+----
+
+These are all equivalent:
+
+[source,bash]
+----
+test "$n" -gt 5
+[ "$n" -gt 5 ]
+[[ $n -gt 5 ]]
+(( n > 5 ))
+----
+
+Because `[[` is a keyword, Bash parses its contents specially. That's why
+`&&`, `<`, and unquoted variables work inside it, but not inside `[`.
+
+== How `[ ... ]` interprets its arguments
+
+`[ ... ]` decides what to do from the *number* of arguments it receives, after
+all expansions:
+
+* *Zero arguments* – false.
+* *One argument* – true if the argument is a non-empty string.
+* *Two or more arguments* – parsed as an expression with operators.
+
+[source,bash]
+----
+[ ]           # False.
+[ "" ]        # False.
+[ 0 ]         # True! "0" is a non-empty string.
+[ 1 ]         # True.
+[ false ]     # True! "false" is a non-empty string.
+[ -n ]        # True! A single non-empty argument.
+----
+
+That leads to several classic bugs:
+
+[source,bash]
+----
+# Missing spaces around "=" make a single argument, so this is ALWAYS true.
+[ "$a"="$b" ]
+
+# An empty, unquoted variable vanishes, leaving "[ -n ]", which is true.
+[ -n $unset_var ]
+
+# An empty, unquoted variable leaves a syntax error: "[ = foo ]".
+[ $unset_var = foo ]   # bash: [: =: unary operator expected
+----
+
+The fix in each case is to quote variables and to put spaces around operators.
+In very old shells, the "x" idiom was also used to guard against variables that
+start with `-` or are empty, but it's not needed in Bash:
+
+[source,bash]
+----
+[ "x$var" = "xvalue" ]   # Legacy idiom.
+[ "$var" = "value" ]     # Fine in Bash and modern POSIX shells.
+----
+
+== Testing commands directly
+
+`if` tests the exit status of any command, so there's no need to wrap a command
+in `[ ... ]` or to test `$?`:
+
+[source,bash]
+----
+if grep -q "^${user}:" /etc/passwd; then
+  echo "User exists"
+fi
+
+# Unnecessary.
+grep -q "^${user}:" /etc/passwd
+if [ $? -eq 0 ]; then
+  echo "User exists"
+fi
+----
+
+Wrapping a command in brackets is a common mistake. `[ grep -q foo file ]`
+doesn't run `grep` at all – it passes the word "grep" to `test`, which
+reports a syntax error.

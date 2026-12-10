@@ -25,8 +25,40 @@ Set `PS3` to customize the selection prompt (it defaults to `#? `).
 PS3="Please choose an option: "
 ----
 
-A `select` loop only terminates via `break` or an interrupt – it does not stop
-on its own. Nest it inside `while true; do ... done` to build a menu that
+A `select` loop only terminates via `break`, an interrupt, or end of input
+(Ctrl+D, or the end of a redirected file) – it does not stop on its own. Nest it inside `while true; do ... done` to build a menu that
 redisplays after each choice, using `break 2` (see
 link:../loops/nesting.adoc[Nested loops]) to exit both loops together when the
 user picks "Quit".
+
+== How `select` works
+
+* The menu and the `PS3` prompt are written to `stderr`, so they're still
+  shown when the script's `stdout` is redirected.
+* The user types the *number* of an option. The variable (`option` above) is
+  set to the matching item, and `REPLY` is set to exactly what the user typed.
+* If the input isn't a valid number, the variable is set to an empty string,
+  but `REPLY` still holds the input. Check `REPLY` to accept typed commands as
+  well as numbers.
+* An empty line redisplays the menu.
+* At end of input, the exit status is 1 and the loop ends.
+* If `in` and the list are omitted, `select` uses the positional parameters,
+  like `for`.
+* The menu is laid out in columns to fit the terminal width (`COLUMNS`).
+
+[source,bash]
+----
+PS3="Pick a file (or q to quit): "
+select file in ./*.log; do
+  if [[ "$REPLY" == q ]]; then
+    break
+  elif [[ -n "$file" ]]; then
+    less -- "$file"
+  else
+    echo "Invalid choice: $REPLY" >&2
+  fi
+done
+----
+
+To use `select` inside a function whose caller has its own `PS3`, set it with
+`local PS3=...`.

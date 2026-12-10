@@ -40,3 +40,55 @@ some_command | tee >(gzip > output.log.gz) > output.log
 
 Process substitution requires Bash (or another shell with the same extension)
 – it's not POSIX and won't work in `sh` or `dash`.
+
+There MUST be no space between `<` or `>` and the opening parenthesis.
+`< <(cmd)` is a normal input redirection (`<`), followed by a space, followed
+by a process substitution (`<(cmd)`).
+
+You can see the file name that Bash substitutes:
+
+[source,bash]
+----
+echo <(true)   # /dev/fd/63
+----
+
+On systems without `/dev/fd`, Bash uses named pipes instead.
+
+== Examples
+
+Compare the output of two commands, without temporary files:
+
+[source,bash]
+----
+diff <(ls dir1) <(ls dir2)
+comm -12 <(sort list1.txt) <(sort list2.txt)   # Lines common to both.
+----
+
+Commands that take several input files can be given several substitutions:
+
+[source,bash]
+----
+sort -m <(sort a.txt) <(sort b.txt) <(sort c.txt)
+paste <(cut -f1 data.tsv) <(cut -f3 data.tsv)
+----
+
+Read a command's output into variables or an array in the current shell:
+
+[source,bash]
+----
+read -r cpu_count < <(nproc)
+mapfile -t users < <(cut -d: -f1 /etc/passwd)
+----
+
+Write to a command as if it were a file – for example, compress an archive as
+it's created, or checksum data as it's copied:
+
+[source,bash]
+----
+tar cf >(gzip > backup.tar.gz) ./data
+curl -fsS "$url" | tee >(sha256sum > download.sha256) > download.bin
+----
+
+Commands in `>( )` run asynchronously, so the outer command may finish before
+they do. Add a short `wait` (Bash 5.1+ can `wait $!` for the last process
+substitution) if the next command depends on their output.

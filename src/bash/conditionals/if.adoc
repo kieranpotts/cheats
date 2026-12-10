@@ -75,3 +75,61 @@ fi
 However, nesting reduces readability and understandability. It increases the
 risk of errors, and it makes debugging harder. Work to refactor complex
 conditional logic.
+
+== Conditions are commands
+
+The brackets are not part of the `if` syntax. `if` runs any command (or list of
+commands) and branches on its exit status – zero is true, non-zero is false.
+`[` and `[[` are just commands that happen to be designed for testing. See
+link:./tests.adoc[Tests].
+
+[source,bash]
+----
+if grep -q "^${user}:" /etc/passwd; then
+  echo "${user} has an account"
+fi
+
+if cd "$dir" 2>/dev/null; then
+  echo "Now in $dir"
+else
+  echo "Can't change to $dir" >&2
+fi
+
+if ! mkdir -- "$dir"; then
+  echo "Failed to create $dir" >&2
+  exit 1
+fi
+----
+
+When the condition is a list of commands, only the exit status of the last one
+counts.
+
+If `then` is on the same line as `if`, it MUST be separated from the condition
+by a semicolon (or a newline). The whole statement can be written on one line:
+
+[source,bash]
+----
+if [[ -f "$file" ]]; then echo "Found"; else echo "Missing"; fi
+----
+
+== Exit status of `if`
+
+The exit status of an `if` statement is the status of the last command
+executed in the branch that ran. If no branch ran – the condition was false
+and there is no `else` – the status is 0.
+
+[source,bash]
+----
+if false; then :; fi
+echo $?   # 0
+----
+
+The output and input of the whole statement can be redirected after `fi`:
+
+[source,bash]
+----
+if [[ -r "$file" ]]; then
+  read -r first_line
+  echo "First line: $first_line"
+fi < "$file"
+----

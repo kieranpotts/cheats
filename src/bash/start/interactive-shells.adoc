@@ -1,0 +1,92 @@
+= Bash: Interactive shells
+
+An *interactive* shell reads commands from a user at a terminal. A
+*non-interactive* shell reads commands from a script file, a pipe, or the
+`-c` option.
+
+[source,bash]
+----
+bash               # Interactive.
+bash script.sh     # Non-interactive.
+bash -c 'echo hi'  # Non-interactive.
+bash -i script.sh  # Forced to be interactive.
+----
+
+== Detecting an interactive shell
+
+The `$-` special parameter contains `i` when the shell is interactive:
+
+[source,bash]
+----
+if [[ $- == *i* ]]; then
+  echo "Interactive"
+fi
+----
+
+`PS1` is only set in interactive shells, so `[[ -v PS1 ]]` (or
+`[ -n "$PS1" ]`) is another common test. It's less reliable, because `PS1` can
+be inherited or set by hand.
+
+A related but different question is whether the script's input or output is a
+terminal. That's what matters when deciding whether to prompt the user or
+print colors:
+
+[source,bash]
+----
+[[ -t 0 ]] && echo "stdin is a terminal"
+[[ -t 1 ]] && echo "stdout is a terminal"
+----
+
+`-t` is false when input is piped or redirected, and for commands run by
+`cron`.
+
+== Differences in interactive shells
+
+By default, an interactive shell:
+
+* Reads `~/.bashrc` (or login files). See link:./startup-files.adoc[Startup
+  files].
+* Displays prompts (`PS1`, `PS2`). See link:../prompts.adoc[Prompts].
+* Uses Readline for line editing, and keeps a command history.
+* Performs history expansion (`!!`, `!$`) – including inside double quotes.
+* Expands aliases.
+* Enables job control (`fg`, `bg`, Ctrl+Z).
+* Ignores `SIGTERM` (so `kill $$` doesn't kill it) and `SIGQUIT`, and catches
+  `SIGINT`, so Ctrl+C interrupts the current command, not the shell.
+* Doesn't exit on most errors, such as a failed `${var:?}` expansion, a
+  syntax error, or a failed special builtin.
+* Exits after `TMOUT` seconds of inactivity, if `TMOUT` is set.
+* Can be configured to ignore Ctrl+D (`IGNOREEOF`, or `set -o ignoreeof`).
+* Checks for mail (`MAIL`, `MAILCHECK`).
+* Warns about stopped jobs when you try to exit.
+
+A non-interactive shell does none of these. Write scripts so that they don't
+depend on aliases, history expansion, or interactive startup files.
+
+== Keyboard shortcuts
+
+These work in an interactive shell (with Readline's default Emacs-style
+bindings), and in most terminal programs:
+
+[cols="1,3"]
+|===
+| Keys | Action
+
+| Ctrl+A, Ctrl+E | Move to the start or end of the line.
+| Alt+B, Alt+F | Move back or forward one word.
+| Ctrl+U, Ctrl+K | Cut from the cursor to the start or end of the line.
+| Ctrl+W | Cut the word before the cursor.
+| Ctrl+Y | Paste the last cut text.
+| Ctrl+R | Search the history backward, incrementally.
+| Ctrl+L | Clear the screen.
+| Ctrl+C | Send `SIGINT` to the foreground job.
+| Ctrl+Z | Suspend the foreground job (`SIGTSTP`).
+| Ctrl+D | End of input. Exits the shell on an empty line.
+| Ctrl+S, Ctrl+Q | Pause and resume terminal output (flow control).
+| Ctrl+V | Insert the next character literally, such as a tab.
+| Tab | Complete a command, file name, or variable name.
+| Alt+. | Insert the last argument of the previous command.
+|===
+
+`set -o vi` switches to Vi-style key bindings. `bind -P` lists the current
+bindings.

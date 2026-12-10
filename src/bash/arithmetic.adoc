@@ -17,14 +17,10 @@ using the following syntax:
 $ echo $((1+1))
 ----
 
-Or:
-
-[source,bash]
-----
-$ echo $[1+1]
-----
-
 This syntax is called *arithmetic expansion*.
+
+The older `$[ ... ]` syntax (`echo $[1+1]`) still works, but it's deprecated
+and undocumented. Don't use it in new scripts.
 
 To increment integer values in Bash, you can use any of the following syntaxes:
 
@@ -60,7 +56,26 @@ floating-point maths, shell out to `bc`:
 [source,bash]
 ----
 echo "scale=2; 7/2" | bc # 3.50
+echo "3/4" | bc -l       # .75000000000000000000
 ----
+
+Division truncates toward zero, so `$((-7/2))` is `-3`, and the remainder takes
+the sign of the dividend: `$((-7%2))` is `-1`.
+
+Using a floating-point number in an arithmetic expression is a syntax error:
+`$((1.5 + 1))` fails.
+
+Integers are signed 64-bit values. Overflow wraps around silently, without an
+error:
+
+[source,bash]
+----
+echo $(( 9223372036854775807 + 1 ))  # -9223372036854775808
+echo $(( 2**63 ))                    # -9223372036854775808
+----
+
+Division by zero is an error. In a script, an arithmetic error aborts the
+script.
 
 == Compound assignment
 
@@ -131,4 +146,169 @@ notation (bases 2 to 64):
 echo $((2#1010))  # 10, binary
 echo $((16#ff))   # 255, hexadecimal
 echo $((8#17))    # 15, octal
+echo $((36#z))    # 35
 ----
+
+For bases above 10, the digits are `0-9`, then `a-z`, then `A-Z`, then `@` and
+`_`. For bases up to 36, letters are case-insensitive.
+
+A leading `0` means octal, and a leading `0x` means hexadecimal, as in C:
+
+[source,bash]
+----
+echo $((010))    # 8
+echo $((0x1f))   # 31
+----
+
+[IMPORTANT]
+======
+Leading zeros are a common source of bugs. Values such as `08` and `09` are
+invalid octal numbers, and other zero-padded values are silently misread:
+
+[source,bash]
+----
+month=$(date +%m)        # e.g. "08"
+echo $(( month + 1 ))    # Error: value too great for base (error token is "08")
+echo $(( 10#$month + 1 ))  # 9
+----
+
+Use the `10#` prefix to force base 10 whenever a value might be zero-padded –
+dates, times, and IDs read from files.
+======
+
+== Operator precedence
+
+From highest to lowest. Operators on the same line have equal precedence.
+
+[cols="2,3"]
+|===
+| Operators | Meaning
+
+| `id++` `id--` | Post-increment, post-decrement
+| `++id` `--id` | Pre-increment, pre-decrement
+| `-` `+` | Unary minus, unary plus
+| `!` `~` | Logical NOT, bitwise NOT
+| `**` | Exponentiation
+| `*` `/` `%` | Multiplication, division, remainder
+| `+` `-` | Addition, subtraction
+| `<<` `>>` | Bitwise shifts
+| `<=` `>=` `<` `>` | Comparison
+| `==` `!=` | Equality, inequality
+| `&` | Bitwise AND
+| `^` | Bitwise XOR
+| `\|` | Bitwise OR
+| `&&` | Logical AND
+| `\|\|` | Logical OR
+| `expr ? expr : expr` | Ternary
+| `=` `*=` `/=` `%=` `+=` `-=` `<<=` `>>=` `&=` `^=` `\|=` | Assignment
+| `expr1 , expr2` | Comma
+|===
+
+[source,bash]
+----
+echo $(( 1 + 2 * 3 ** 2 ))  # 19
+echo $(( (1 + 2) * 3 ))     # 9
+----
+
+Use parentheses whenever precedence isn't obvious.
+
+== Variables in arithmetic
+
+Inside `(( ... ))` and `$(( ... ))`, variables can be referenced by name,
+without `$`. A variable whose value is itself an expression is evaluated
+recursively. Unset, empty, and non-numeric variables evaluate to 0:
+
+[source,bash]
+----
+a=5 b=a
+echo $(( b + 1 ))   # 6 – b refers to a.
+echo $(( unset_var + 1 ))  # 1
+----
+
+[IMPORTANT]
+======
+Don't put `$` on the left-hand side of an assignment. `(( $n += 1 ))` expands
+`$n` first, so with `n=5` it becomes `(( 5 += 1 ))`, which is an error. Write
+`(( n += 1 ))`.
+======
+
+Array elements can be used too, and the subscript is itself an arithmetic
+expression: `(( total += prices[i + 1] ))`.
+
+== Exit status of `((` and `let`
+
+`(( ... ))` and `let` return exit status 0 if the expression's value is
+non-zero, and 1 if the value is zero. This makes them convenient as
+conditions, but it can bite with `set -e`, because an expression that
+evaluates to zero is treated as a failure:
+
+[source,bash]
+----
+count=0
+(( count++ ))   # The value is 0 (post-increment), so the exit status is 1!
+let "a = 0"     # Exit status 1.
+----
+
+See link:./exit-codes.adoc[Exit codes].
+
+To evaluate an expression purely for its side effects, without using `((`, use
+the `:` null command with arithmetic expansion:
+
+[source,bash]
+----
+: $(( n = n + 1 ))
+----
+
+== `let`
+
+`let` evaluates each of its arguments as an arithmetic expression. Quote each
+argument if it contains spaces or characters that are special to the shell:
+
+[source,bash]
+----
+let a=5+3 b=a*2
+let "c = a << 2"
+let "t = a < 7 ? 7 : 11"
+----
+
+`(( ... ))` is equivalent to `let "..."` and is generally preferred.
+
+`let "a = hello"` sets `a` to 0 – `hello` is treated as the name of an unset
+variable.
+
+== `+=` with strings and integers
+
+`+=` means different things in different contexts. In a plain assignment, it
+appends a string. In arithmetic, or on a variable declared with `-i`, it adds:
+
+[source,bash]
+----
+x=5
+x+=3          # x is "53" – string concatenation.
+(( x += 3 ))  # x is 56 – arithmetic.
+
+declare -i y=5
+y+=3          # y is 8.
+
+PATH+=":/opt/bin"
+----
+
+== Integer variables
+
+A variable declared with `declare -i` is evaluated arithmetically on every
+assignment, so `$(( ))` isn't needed:
+
+[source,bash]
+----
+declare -i n
+n=6/3      # 2
+n=n+1      # 3
+n="hello"  # 0
+----
+
+== `expr`
+
+`expr` is an external program from the early days of Unix, before shells had
+built-in arithmetic. It's slow (it forks a process for every calculation) and
+awkward (operators must be separate, escaped arguments: `expr 3 \* 4`).
+Prefer `$(( ... ))` in Bash.

@@ -29,6 +29,21 @@ EOF
 # Prints literally: Hello, ${name}!
 ----
 
+Quoting any part of the terminator disables expansion: `<<'EOF'`, `<<"EOF"`,
+and `<<\EOF` are all equivalent. Without quoting, `$`, backticks, and `\` are
+special in the body, so escape them with `\` to output them literally:
+
+[source,bash]
+----
+cat <<EOF
+The cost is \$5, and the path is ${HOME}.
+EOF
+----
+
+The closing terminator MUST be on a line of its own, starting in column 1, with
+no trailing whitespace. Otherwise Bash doesn't recognize it, and the heredoc
+runs to the end of the file.
+
 Prefixing the terminator with `-` (`<<-`) allows the body and terminator to be
 indented with tabs, which are then stripped. This is useful for keeping a
 heredoc readable inside an indented `if` block or function.
@@ -41,6 +56,80 @@ if true; then
 	EOF
 fi
 ----
+
+`<<-` strips leading tab characters only – not spaces. If your editor converts
+tabs to spaces, the closing terminator won't be recognized.
+
+Everything in the body is data, including lines that look like comments.
+
+== Heredoc examples
+
+Capture a heredoc in a variable:
+
+[source,bash]
+----
+message=$(cat <<EOF
+Dear ${name},
+Your order has shipped.
+EOF
+)
+----
+
+Generate a script or config file, keeping its own variables unexpanded with a
+quoted terminator:
+
+[source,bash]
+----
+cat > deploy.sh <<'EOF'
+#!/usr/bin/env bash
+echo "Deploying to ${TARGET}"
+EOF
+chmod +x deploy.sh
+----
+
+Feed input to an interactive program, or to a function that calls `read`:
+
+[source,bash]
+----
+ftp -n example.com <<EOF
+user anonymous guest
+get file.txt
+quit
+EOF
+----
+
+Print a usage message:
+
+[source,bash]
+----
+usage() {
+  cat <<EOF
+Usage: ${0##*/} [-v] [-o FILE] INPUT
+
+Options:
+  -v       Verbose output.
+  -o FILE  Write output to FILE.
+EOF
+}
+----
+
+Comment out a block of code with the `:` null command and a heredoc. Quote the
+terminator, otherwise command substitutions and `${var?}` expansions in the
+block are still evaluated:
+
+[source,bash]
+----
+: <<'COMMENT'
+echo "This code doesn't run."
+deploy_to_production
+COMMENT
+----
+
+Bash implements heredocs with temporary files (or pipes, for small heredocs in
+newer versions). Avoid `!` as a terminator, because it can trigger history
+expansion in interactive shells.
+
+== Herestrings
 
 A *herestring* (`<<<`) is a one-line shortcut for feeding a single string to a
 command's `stdin`, without needing a separate `echo` and pipe.
@@ -60,3 +149,27 @@ rather than accept a value as an argument.
 ----
 read -r name <<< "$1"
 ----
+
+More herestring idioms:
+
+[source,bash]
+----
+# Search a variable without a pipe (and a subshell).
+if grep -q "error" <<< "$output"; then
+  echo "Found an error"
+fi
+
+# Split a string into an array.
+read -r -a words <<< "the quick brown fox"
+
+# Split a string on a custom delimiter.
+IFS=: read -r key value <<< "name:Alice"
+
+# Prepend a line to a file.
+cat - body.txt <<< "Title" > page.txt
+----
+
+A herestring always appends a trailing newline to the string.
+
+Unlike `echo "$var" | read x`, `read x <<< "$var"` runs `read` in the current
+shell, so the variable is still set afterwards.

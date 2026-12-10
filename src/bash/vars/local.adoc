@@ -24,3 +24,77 @@ pattern.
 local hello
 hello="world"
 ----
+
+`local` can only be used inside a function. Outside one, it's an error.
+`declare` (and `typeset`) also create local variables when used inside a
+function, unless `-g` is given.
+
+== Variables are global by default
+
+Unlike most languages, a variable assigned inside a function – without `local`
+– is global. It is created in (or overwrites) the global scope as soon as the
+function runs:
+
+[source,bash]
+----
+f() {
+  result=42   # Global!
+}
+
+echo "${result:-unset}"   # unset – f hasn't run yet.
+f
+echo "${result}"          # 42
+----
+
+It's good practice to declare every variable a function uses with `local`,
+unless you deliberately mean to set a global.
+
+== Dynamic scoping
+
+Bash uses dynamic, not lexical, scoping. A local variable is visible to the
+function that declared it *and to any functions it calls*, which can in turn
+modify it:
+
+[source,bash]
+----
+outer() {
+  local x="outer's x"
+  inner
+  echo "$x"   # changed by inner
+}
+
+inner() {
+  echo "$x"   # outer's x
+  x="changed by inner"
+}
+
+outer
+----
+
+== Recursion
+
+Local variables make recursion possible, because each call gets its own copy:
+
+[source,bash]
+----
+factorial() {
+  local n=$1
+  if (( n <= 1 )); then
+    echo 1
+  else
+    echo $(( n * $(factorial $(( n - 1 ))) ))
+  fi
+}
+
+factorial 5   # 120
+----
+
+Recursion in Bash is slow, and deep recursion can exhaust the stack and crash
+the shell with a segmentation fault. Prefer a loop where possible.
+
+== Masking exit statuses
+
+`local var=$(cmd)` sets `$?` to the status of `local` itself (always `0`), not
+the status of `cmd`. Declare the variable first, and assign it separately, if
+you need to check the command's status (see link:./return-values.adoc[Return
+values]).

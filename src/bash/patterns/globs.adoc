@@ -87,6 +87,76 @@ for file in **/*.log; do
 done
 ----
 
+== Matching rules
+
+* A leading `.` in a file name MUST be matched explicitly, unless `dotglob` is
+  set. `*`, `?`, and bracket expressions like `[.]` never match it. `.*`
+  matches dotfiles.
+* A `/` MUST always be matched explicitly. `*` never matches across directory
+  boundaries (`**` with `globstar` does).
+* Results are sorted alphabetically, according to the current locale.
+* Inside brackets, `!` and `^` both negate the set. A `-` or `]` is matched
+  literally if it's the first character in the set (after any `!`), and `-` is
+  also literal if it's the last: `[]a-]`, `[!-]`.
+
+== Character classes
+
+POSIX character classes can be used inside bracket expressions:
+
+[source,bash]
+----
+[[:alpha:]]  # Letters.
+[[:digit:]]  # Digits, 0-9.
+[[:alnum:]]  # Letters and digits.
+[[:upper:]]  # Uppercase letters.
+[[:lower:]]  # Lowercase letters.
+[[:space:]]  # Whitespace, including tabs and newlines.
+[[:punct:]]  # Punctuation.
+[[:xdigit:]] # Hexadecimal digits.
+
+ls [[:upper:]]*        # Files starting with an uppercase letter.
+ls *[![:alnum:]]*      # Files with a non-alphanumeric character in the name.
+----
+
+Prefer character classes to ranges such as `[a-z]`. In many locales, ranges
+follow the locale's collation order, so `[a-z]` can also match uppercase
+letters (`aBbC...`). Set `LC_ALL=C` (or `LC_COLLATE=C`) for plain ASCII
+ranges, or enable `shopt -s globasciiranges` (the default from Bash 5.0).
+
+== `GLOBIGNORE`
+
+`GLOBIGNORE` is a colon-separated list of patterns. Files matching them are
+removed from glob results:
+
+[source,bash]
+----
+GLOBIGNORE="*.bak:*.tmp"
+echo *   # Everything except backups and temp files.
+----
+
+Setting `GLOBIGNORE` to a non-empty value also turns on `dotglob` behavior
+(`.` and `..` are always excluded). Unset it to restore normal behavior.
+
+== Safety
+
+Prefix globs with `./` when passing them to commands. A file named `-rf` or
+`-n` would otherwise be interpreted as an option:
+
+[source,bash]
+----
+rm ./*        # Safe: "./-rf" is not an option.
+rm -- *       # Also safe: "--" ends option processing.
+echo ./*
+----
+
+Disable globbing entirely with `set -f` (`set -o noglob`), and re-enable it
+with `set +f`. This is useful when splitting an unquoted variable that may
+contain `*` or `?`.
+
+A glob in a variable assignment isn't expanded – `files=*.txt` assigns the
+literal string `*.txt`. It's expanded later, wherever `$files` is used unquoted.
+Use an array instead: `files=(*.txt)`.
+
 IMPORTANT: `shopt` options that change parsing (like `extglob`, see
 link:./extended-globs.adoc[Extended globs]) must be set in a separate command
 BEFORE the line that uses the new syntax – Bash parses a whole line before

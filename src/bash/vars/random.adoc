@@ -1,0 +1,83 @@
+= Bash: Random numbers
+
+Each time `$RANDOM` is read, it expands to a pseudo-random integer between 0
+and 32767.
+
+[source,bash]
+----
+echo "$RANDOM"
+----
+
+== Ranges
+
+Use the remainder operator to scale `$RANDOM` to a range:
+
+[source,bash]
+----
+echo $(( RANDOM % 6 + 1 ))             # 1 to 6 (a die roll).
+min=10 max=20
+echo $(( RANDOM % (max - min + 1) + min ))   # 10 to 20 inclusive.
+----
+
+For ranges wider than 32768, combine two values, or use `SRANDOM`:
+
+[source,bash]
+----
+echo $(( RANDOM << 15 | RANDOM ))      # 0 to 1073741823.
+----
+
+The remainder method is slightly biased towards smaller numbers unless the
+range divides 32768 evenly. It's fine for games and jitter, but not for
+statistics.
+
+Pick a random element of an array:
+
+[source,bash]
+----
+colors=(red green blue)
+echo "${colors[RANDOM % ${#colors[@]}]}"
+----
+
+Shuffle lines with the external `shuf` command: `shuf file.txt`, or
+`shuf -n 1 file.txt` for one random line.
+
+== Seeding
+
+Assigning to `RANDOM` seeds the generator. The same seed always produces the
+same sequence, which is useful for reproducible tests:
+
+[source,bash]
+----
+RANDOM=42
+echo "$RANDOM $RANDOM"   # The same two numbers every time.
+----
+
+Bash seeds the generator automatically at startup, so you don't need to seed
+it yourself. Don't seed it with `$$` or the time if the values must be hard to
+guess.
+
+== `SRANDOM`
+
+`$SRANDOM` (Bash 5.1+) is a 32-bit random number from the system's random
+source, such as `getrandom()` or `/dev/urandom`. It can't be seeded, and isn't
+predictable:
+
+[source,bash]
+----
+echo "$SRANDOM"   # 0 to 4294967295.
+----
+
+== Security
+
+`$RANDOM` is NOT suitable for passwords, tokens, keys, or anything else that
+must be unpredictable. Use the kernel's random source instead:
+
+[source,bash]
+----
+head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'   # 32 hex characters.
+openssl rand -hex 16
+tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 20         # Random password.
+----
+
+Use `mktemp` to create temporary files, rather than building names from
+`$RANDOM` or `$$`.

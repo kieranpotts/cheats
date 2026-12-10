@@ -1,9 +1,19 @@
 = Bash: Sourcing
 
 The process of importing other Bash files is known as sourcing. It is done using
-the `source` keyword followed by a path to the file to import. The path may be
-absolute, or relative to the current running script (which is not necessarily
-the current file).
+the `source` builtin followed by a path to the file to import. The path may be
+absolute, or relative.
+
+A relative path is resolved against the current working directory – NOT the
+directory of the script that's doing the sourcing. If the name contains no
+slash, Bash first searches `PATH` for it, then the current directory. To source
+a file that sits next to the current script, build the path from
+`BASH_SOURCE`:
+
+[source,bash]
+----
+source "$(dirname -- "${BASH_SOURCE[0]}")/lib/functions.sh"
+----
 
 [source,bash]
 ----
@@ -57,9 +67,11 @@ within a child script, as doing so may break the relative paths for subsequent
 imports in the parent script. Also, authors need to be careful about overwriting
 global variables and functions that are needed by another part of a script.
 
-If a source file does not exist, the sourcing operation will fail, stopping
-execution of the rest of the script. Therefore, it is best practice to first
-check if a file exists before importing it. In the following implementation, the
+If a source file does not exist, Bash prints an error and `source` returns a
+non-zero status. By default the script carries on regardless, without the
+definitions it needed (in POSIX mode, or with `set -e`, the script exits).
+Therefore, it is best practice to first check if a file exists before importing
+it, or to exit explicitly if it fails: `source lib.sh || exit 1`. In the following implementation, the
 file `secondary.sh` is sourced only if it exists, else an error message is
 recorded in a variable.
 
@@ -72,8 +84,8 @@ Bash supports the passing of variables to sourced files. Example:
 
 [source,bash]
 ----
-$hello="helloworld"
-. install.sh $hello
+hello="helloworld"
+. install.sh "$hello"
 ----
 
 In `install.sh`:
@@ -87,3 +99,41 @@ echo $1
 The ability to source a script with arguments is a Bashism. In other shells such
 as Dash, positional parameters like `$1` parameters will not be defined in this
 case.
+
+The arguments replace the positional parameters only while the file is being
+sourced. Afterwards, the caller's own positional parameters are restored. If no
+arguments are given, the sourced file sees the caller's positional parameters.
+
+== Returning from a sourced file
+
+`return` stops executing a sourced file early, and its argument becomes the
+exit status of the `source` command. Don't use `exit` in a sourced file – it
+exits the shell that sourced it, which closes your terminal if you sourced the
+file interactively.
+
+[source,bash]
+----
+# In lib.sh: don't load twice.
+[[ -n "${LIB_LOADED:-}" ]] && return 0
+LIB_LOADED=1
+----
+
+A file can detect whether it's being sourced or executed by comparing
+`BASH_SOURCE` with `$0`:
+
+[source,bash]
+----
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"   # Executed directly.
+fi
+----
+
+== Library files
+
+A library file – one that's only ever sourced – doesn't need execute
+permission, only read permission. Its shebang line, if any, is ignored (it's
+just a comment), so it's conventional to omit it and keep the `.sh` extension.
+
+A library file SHOULD contain only definitions – functions, constants, and
+default values – and no code that does anything when the file is loaded. That
+makes it safe to source from anywhere.

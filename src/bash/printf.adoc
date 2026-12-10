@@ -78,3 +78,109 @@ assignments, or logging a reconstructible command line):
 file="my report (final).txt"
 printf "cat %q\n" "${file}" # cat my\ report\ \(final\).txt
 ----
+
+== More `printf` techniques
+
+`printf -v` can also write into an array element:
+
+[source,bash]
+----
+printf -v "parts[2]" "%03d" 7   # parts[2]="007"
+----
+
+Unicode characters can be written with `\u` (4 hex digits) or `\U` (8 hex
+digits), in Bash 4.2+:
+
+[source,bash]
+----
+printf '✔ Done\n'   # ✔ Done
+----
+
+Don't put variables in the format string. A value containing `%` or `\` will
+be misinterpreted. Pass values as arguments instead:
+
+[source,bash]
+----
+printf "$message\n"      # Wrong: breaks if $message contains "%".
+printf '%s\n' "$message" # Right.
+----
+
+An `error` helper that formats its message, and prints it to `stderr`:
+
+[source,bash]
+----
+error() {
+  local fmt=$1; shift
+  printf "Error: ${fmt}\n" "$@" >&2
+}
+
+error "File %s not found (code %d)" "$file" 2
+----
+
+Print a line of repeated characters:
+
+[source,bash]
+----
+printf '%.0s-' {1..40}; echo
+----
+
+A simple progress indicator uses `\r` to return to the start of the line:
+
+[source,bash]
+----
+for i in {1..100}; do
+  printf '\rProgress: %3d%%' "$i"
+  sleep 0.05
+done
+printf '\n'
+----
+
+== `echo`
+
+`echo` prints its arguments separated by spaces, followed by a newline. Bash's
+builtin `echo` accepts these options:
+
+[source,bash]
+----
+echo -n "No newline"   # Suppress the trailing newline.
+echo -e "a\tb"         # Interpret backslash escapes.
+echo -E "a\tb"         # Don't interpret escapes (the default).
+----
+
+Escape sequences recognized by `echo -e` (and by `printf`, and `$'...'`
+quoting):
+
+[cols="1,3"]
+|===
+| Escape | Meaning
+
+| `\a` | Alert (bell).
+| `\b` | Backspace.
+| `\c` | Suppress further output, including the trailing newline (`echo -e`
+only).
+| `\e`, `\E` | Escape character. Used for terminal colors.
+| `\f` | Form feed.
+| `\n` | Newline.
+| `\r` | Carriage return.
+| `\t` | Horizontal tab.
+| `\v` | Vertical tab.
+| `\\` | A literal backslash.
+| `\0nnn` | The character with octal value `nnn` (`echo -e`). `printf` and
+`$'...'` use `\nnn`.
+| `\xHH` | The character with hex value `HH`.
+| `\uHHHH`, `\UHHHHHHHH` | A Unicode character (Bash 4.2+).
+|===
+
+Pitfalls of `echo`:
+
+* `echo` always returns exit status 0 (unless writing fails).
+* If the first argument looks like an option, `echo` treats it as one. With
+  `var="-n"`, `echo "$var"` prints nothing. `printf '%s\n' "$var"` is safe.
+* Whether `echo` interprets escapes by default varies between shells, and
+  with Bash's `xpg_echo` option. Use `printf` when the output must be
+  predictable.
+* Unquoted, `echo $(cmd)` joins the lines of output with spaces. Quote it to
+  keep the line breaks: `echo "$(cmd)"`.
+
+`echo` is both a builtin and an external program (`/usr/bin/echo`). `type -a
+echo` shows both. The builtin is used unless you give a path.

@@ -1,0 +1,95 @@
+= Bash: Optimization
+
+Most scripts are fast enough. When one isn't, the cause is almost always
+starting too many processes – usually inside a loop. Starting a process is
+thousands of times slower than running a builtin.
+
+== Measure first
+
+[source,bash]
+----
+time ./script.sh                  # Wall-clock, user, and system time.
+time { for i in {1..1000}; do ...; done }   # Time a block.
+times                             # CPU time used by the shell and children.
+----
+
+`set -x` with a `PS4` that includes a timestamp shows where the time goes:
+
+[source,bash]
+----
+PS4='+ $EPOCHREALTIME ${LINENO}: '
+set -x
+----
+
+== Prefer builtins to external commands
+
+[cols="1,1"]
+|===
+| Slow (starts a process) | Fast (builtin)
+
+| `expr $a + 1` | `$(( a + 1 ))`
+| `$(basename "$path")` | `${path##*/}`
+| `$(dirname "$path")` | `${path%/*}`
+| `$(echo "$s" \| tr a-z A-Z)` | `${s^^}`
+| `$(echo "$s" \| sed 's/a/b/g')` | `${s//a/b}`
+| `$(echo "$s" \| cut -c1-3)` | `${s:0:3}`
+| `$(cat file)` | `$(<file)`
+| `echo "$s" \| grep -q x` | `[[ $s == *x* ]]`
+| `$(date +%s)` | `$EPOCHSECONDS` (Bash 5.0+)
+| `$(seq 1 10)` | `{1..10}`
+| `printf` in a loop, captured with `$( )` | `printf -v var ...`
+|===
+
+== Don't run commands once per line
+
+A `while read` loop that starts several processes on each line is slow on
+large files. Let one tool process the whole file instead:
+
+[source,bash]
+----
+# Slow: starts cut and tr for every line.
+while IFS= read -r line; do
+  name=$(echo "$line" | cut -d, -f1 | tr a-z A-Z)
+  echo "$name"
+done < data.csv
+
+# Better: pure Bash.
+while IFS=, read -r name _; do
+  echo "${name^^}"
+done < data.csv
+
+# Best for big files: one process.
+awk -F, '{ print toupper($1) }' data.csv
+----
+
+Move work that doesn't change out of loops, and read files once with
+`mapfile` rather than repeatedly.
+
+== Avoid unnecessary processes
+
+* Don't `cat` a single file into a pipe: `grep x file`, not
+  `cat file | grep x`.
+* Each `$( )` creates a subshell. Avoid them in hot loops – use `printf -v`,
+  or functions that set a variable (for example, `REPLY`).
+* Group several redirections to the same file into one block, rather than
+  opening the file for every line:
+
+[source,bash]
+----
+{
+  echo "header"
+  for item in "${items[@]}"; do echo "$item"; done
+} > out.txt
+----
+
+== Other tips
+
+* Set `LC_ALL=C` for byte-wise string operations and sorting, when you don't
+  need locale-aware behavior. It can speed up `sort`, `grep`, and regex
+  matching considerably.
+* A `case` statement is faster and clearer than a long `if`/`elif` chain of
+  string comparisons.
+* Associative arrays give fast lookups. Don't search an indexed array in a
+  loop to find an item.
+* If a script is still too slow after this, it's probably outgrown Bash.
+  Consider `awk`, or a general-purpose language.
