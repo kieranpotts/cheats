@@ -1,0 +1,47 @@
+= Tags
+
+Tags mark specific points in history as important, typically releases (eg.
+`v1.0`). Unlike a branch, a tag does not move.
+
+== Listing tags
+
+[source,sh]
+----
+git tag                     # All tags, in alphabetical order
+git tag -l "v1.8.5*"        # Tags matching a pattern
+git ls-remote --tags origin # Tags on a remote
+----
+
+== Creating tags
+
+[source,sh]
+----
+git tag <tag>                           # Lightweight tag at HEAD
+git tag <tag> <commit>                  # ...at another commit
+git tag -a <tag> -m "<message>"         # Annotated tag, with tagger, date, and message
+git tag -a <tag> <commit> -m "<message>"
+----
+
+A lightweight tag is just a name for a commit. An annotated tag is a full
+object with its own author, date, and message, and can be signed (`-s`). Prefer
+annotated tags for releases.
+
+== Pushing tags
+
+`git push` does not push tags by default.
+
+[source,sh]
+----
+git push origin <tag>       # One tag
+git push origin --tags      # All tags that the remote does not have
+----
+
+== Showing a tag
+
+[source,sh]
+----
+git show <tag>              # The tag message (if annotated) and the commit
+git show <tag>^{}           # The commit the tag points to, without the tag object
+----
+
+For more on revision syntax such as `^{}`, see link:./revisions.adoc[Revisions].

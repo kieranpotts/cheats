@@ -43,10 +43,55 @@ make prefix=/usr/local all
 sudo make prefix=/usr/local install
 ```
 
+Git's build dependencies are curl, zlib, OpenSSL, expat, and libiconv. On
+RPM-based distributions, install them with:
+
+```
+sudo yum install curl-devel expat-devel gettext-devel openssl-devel zlib-devel
+```
+
+Once Git is installed, you can track its source with Git itself, to build later
+versions:
+
+```
+git clone https://git.kernel.org/pub/scm/git/git.git
+```
+
+== macOS
+
+Install Git with Homebrew or MacPorts.
+
+```
+brew install git
+sudo port install git
+```
+
+== Windows
+
+Install https://gitforwindows.org/[Git for Windows]. It includes Git Bash, a
+Unix-style shell with an SSH client, and Git GUI.
+
+Prefer Git Bash, where commands work as they do on Linux and macOS. In the
+native Windows command prompt (`cmd.exe`):
+
+* Use double quotes, not single quotes, around arguments that contain spaces.
+* Quote any argument that ends with `^`, eg. `"HEAD^"`, because `^` is the line
+  continuation character in `cmd.exe`.
+
 == Verify the installation
 
 Check that Git is installed and print its version number.
 
 ```
 git --version
+which git
+```
+
+== Getting help
+
+```
+git help <command>       # Full manual page, eg. `git help diff`
+git <command> --help     # Same
+git <command> -h         # Short summary of the most-used options
+git help revisions       # Concept guides, too: revisions, glossary, everyday
 ```

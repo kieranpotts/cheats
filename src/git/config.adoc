@@ -1,0 +1,230 @@
+= Configuration
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Configuration scopes
+
+Git reads its configuration from several sources. Where the same key is set in
+more than one source, the value from the source lower in this table wins.
+
+[cols="1,1,3",options="header"]
+|===
+| Scope | Flag | Location
+
+| System
+| `--system`
+| `$(prefix)/etc/gitconfig`, eg. `/etc/gitconfig`. On Windows,
+  `<git-install-dir>\etc\gitconfig`.
+
+| Global
+| `--global`
+| `~/.gitconfig`, or `$XDG_CONFIG_HOME/git/config` (usually
+  `~/.config/git/config`). On Windows, `%USERPROFILE%\.gitconfig`.
+
+| Local
+| `--local`
+| `.git/config` in the current repository. This is the default scope for
+  writes made inside a repository.
+
+| File
+| `-f <file>`
+| Any file in Git config format, eg. `git config -f .gitmodules ...`.
+
+| Command
+| `-c <name>=<value>`
+| A single invocation of `git` only.
+|===
+
+== Reading and editing configuration
+
+[source,sh]
+----
+git config --list                     # All resolved settings
+git config --list --show-origin       # Show which file each setting came from
+git config --global --list            # Settings from one scope only
+git config --get user.email           # Read a single key
+
+git config <key> <value>              # Set a key in the local scope
+git config --global <key> <value>     # Set a key in the global scope
+git config --global --unset <key>     # Remove a key
+git config --global --remove-section <section>  # Remove a whole section
+
+git config --global -e                # Open the global config in an editor
+----
+
+`git config --list` shows only the final, resolved value for each key. Add
+`--show-origin` to debug which file a surprising value comes from.
+
+== One-off configuration
+
+Pass `-c` before the subcommand to override a setting for a single command,
+without changing any config file.
+
+[source,sh]
+----
+git -c core.autocrlf=false fetch
+git -c user.email=<email> commit -m "<message>"
+----
+
+== Identity
+
+Set your name and email address before you make your first commit. They are
+recorded in every commit you author. They have nothing to do with
+authentication to a remote server.
+
+[source,sh]
+----
+git config --global user.name "<name>"
+git config --global user.email <email>
+----
+
+Quote values that contain spaces. To set a different identity for one
+repository, run the same commands inside that repository without `--global`.
+The local setting takes precedence.
+
+To force yourself to set an identity explicitly in every repository, remove the
+global identity and turn off auto-detection:
+
+[source,sh]
+----
+git config --global --unset user.name
+git config --global --unset user.email
+git config --global user.useConfigOnly true
+----
+
+Git then refuses to commit in any repository that has no local `user.name` and
+`user.email`, instead of falling back to a guessed identity.
+
+== Conditional includes
+
+Since Git 2.13, `includeIf` loads extra configuration only for repositories
+under a given directory. This is the cleanest way to keep separate work and
+personal identities.
+
+[source,ini]
+----
+# ~/.gitconfig
+[includeIf "gitdir:~/work/"]
+  path = ~/.gitconfig-work
+[includeIf "gitdir:~/opensource/"]
+  path = ~/.gitconfig-opensource
+----
+
+[source,ini]
+----
+# ~/.gitconfig-work
+[user]
+  name = <name>
+  email = <work-email>
+----
+
+* The `gitdir:` prefix is required. Use `gitdir/i:` for a case-insensitive
+  match, which is useful on Windows (eg. `gitdir/i:D:/work/`).
+* End the pattern with a `/` to match every repository below that directory.
+* If more than one `includeIf` matches, the last one wins.
+* Relative `path` values are resolved relative to the including file.
+
+== Editor
+
+Git opens an editor for commit messages, interactive rebases, and similar. It
+picks the first of these that is set: `GIT_EDITOR`, `core.editor`, `VISUAL`,
+`EDITOR`, then a compiled-in default (usually `vi`).
+
+[source,sh]
+----
+git config --global core.editor nano   # Persistent setting
+GIT_EDITOR=nano git commit             # One command only
+export GIT_EDITOR=nano                 # Current shell session only
+export EDITOR=nano                     # All terminal programs, not just Git
+----
+
+[TIP]
+======
+GUI editors usually need a flag that makes them block until the file is
+closed, eg. `git config --global core.editor "code --wait"`. Without it, Git
+sees an empty message and prints "Aborting commit due to empty commit message."
+======
+
+== Autocorrect
+
+[source,sh]
+----
+git config --global help.autocorrect 17
+----
+
+With a positive number, Git runs its best guess for a mistyped command (eg.
+`git stats` for `git status`) after that many tenths of a second, so `17`
+waits 1.7 seconds. Other values: `0` (the default, only suggest), `immediate`,
+`prompt` (ask first), and `never`. Commands that are too far from any real
+command are still rejected.
+
+== Line endings
+
+Windows uses CRLF line endings, while Linux and macOS use LF. The
+`core.autocrlf` setting converts line endings between the working tree and the
+repository.
+
+[source,sh]
+----
+git config --global core.autocrlf true    # Windows: CRLF on checkout, LF on commit
+git config --global core.autocrlf input   # Linux/macOS: LF on commit, no conversion on checkout
+git config --global core.autocrlf false   # No conversion
+----
+
+Prefer a committed `.gitattributes` file over per-user `core.autocrlf`
+settings, so every contributor gets the same behavior. See
+link:./attributes.adoc[Attributes].
+
+== Proxy
+
+[source,sh]
+----
+git config --global http.proxy http://<proxy-host>:<port>
+git config --global --unset http.proxy
+----
+
+== URL rewriting
+
+`url.<base>.insteadOf` rewrites remote URLs on the fly. For example, to use SSH
+for every GitHub URL, including ones in submodules and scripts:
+
+[source,sh]
+----
+git config --global url."git@github.com:".insteadOf "https://github.com/"
+----
+
+To see the URL Git actually uses for a remote after rewriting:
+
+[source,sh]
+----
+git ls-remote --get-url <remote>
+----
+
+== Branch name in the shell prompt
+
+Git ships a prompt helper, `git-prompt.sh`, that defines `__git_ps1`. On
+Debian-based systems it is installed at `/usr/lib/git-core/git-sh-prompt`.
+
+[source,bash]
+----
+# ~/.bashrc
+source /usr/lib/git-core/git-sh-prompt
+export PS1='\u@\h \w$(__git_ps1 " (%s)") \$ '
+----
+
+A minimal alternative with no dependencies:
+
+[source,bash]
+----
+git_branch() {
+  local branch
+  branch=$(git branch --show-current 2>/dev/null) && [ -n "$branch" ] \
+    && printf ' (%s)' "$branch"
+}
+export PS1='\u@\h \[\e[32m\]\w\[\e[33m\]$(git_branch)\[\e[0m\] \$ '
+----
+
+Use single quotes around `PS1` so the function runs every time the prompt is
+drawn, not once when `.bashrc` is read.

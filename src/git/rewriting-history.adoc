@@ -1,0 +1,74 @@
+= Rewriting history
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+[WARNING]
+======
+These tools rewrite every affected commit, so every hash changes from the first
+rewritten commit onwards. Everyone who has cloned the repository must re-clone
+or hard-reset. Back up the repository first.
+======
+
+For rewriting recent commits on your own branch, an interactive rebase is
+usually enough. See link:./rebase.adoc[Rebase]. The tools below rewrite a whole
+repository.
+
+== Choosing a tool
+
+* https://github.com/newren/git-filter-repo[git filter-repo] is the tool the
+  Git project recommends. It is fast and much safer than `git filter-branch`.
+* https://rtyley.github.io/bfg-repo-cleaner/[BFG Repo-Cleaner] is a simple,
+  fast tool for removing secrets and large files.
+* `git filter-branch` is built in, but slow and full of pitfalls. Git itself
+  now warns against using it. The recipes below still work.
+
+== Removing secrets
+
+BFG replaces every listed string with `+***REMOVED***+` in all files, in every
+commit:
+
+[source,sh]
+----
+bfg --replace-text passwords.txt <repo>.git
+----
+
+If the secrets were ever pushed, rotate them anyway. Removing them from history
+does not undo the exposure.
+
+== Changing the author of commits
+
+[source,sh]
+----
+# filter.sh
+if [ "$GIT_AUTHOR_NAME" = "<old-name>" ]; then
+  export GIT_AUTHOR_NAME="<new-name>"
+  export GIT_AUTHOR_EMAIL="<new-email>"
+fi
+----
+
+[source,sh]
+----
+git filter-branch --env-filter ". $PWD/filter.sh"
+----
+
+`--env-filter` sources the snippet for every commit, and the exported variables
+change the rewritten commit. Use an absolute path: `filter-branch` runs the
+filter from a temporary directory. The `GIT_COMMITTER_*` variables work the same
+way.
+
+== Setting the committer to the author
+
+Rewrite a range of commits so that the committer name, email, and date match
+the author's:
+
+[source,sh]
+----
+git filter-branch -f --commit-filter '
+  export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME";
+  export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL";
+  export GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE";
+  git commit-tree "$@"' \
+  -- <commit1>..<commit2>
+----

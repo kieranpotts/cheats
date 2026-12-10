@@ -1,0 +1,43 @@
+= Large File Storage (LFS)
+
+Git LFS stores large files outside the repository. Git commits a small pointer
+file instead, and the content is uploaded to and downloaded from a separate LFS
+store on the host.
+
+== Installing
+
+[source,sh]
+----
+sudo apt install git-lfs      # Debian-based distributions
+brew install git-lfs          # macOS
+
+git lfs install               # Once per user: set up the Git filters
+----
+
+The hosting service must support LFS. Some need it enabled per repository.
+
+== Tracking files
+
+Declare which files go to LFS with patterns, much like `.gitignore`:
+
+[source,sh]
+----
+git lfs track "*.psd"
+git add .gitattributes
+----
+
+`git lfs track` records the pattern in `.gitattributes`. Commit that file, so
+every clone treats the same files as LFS files. Files matching the pattern are
+uploaded to the LFS store when pushed.
+
+== Configuration for all clones
+
+A committed `.lfsconfig` file at the root of the repository sets LFS options
+for every clone, using the same syntax as `.git/config`. For example, to skip
+downloading a huge file by default:
+
+[source,ini]
+----
+[lfs]
+    fetchexclude = ReallyBigFile.wav
+----

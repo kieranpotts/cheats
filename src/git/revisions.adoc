@@ -1,0 +1,138 @@
+= Revisions
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+Most Git commands that take a commit accept any of the following revision
+expressions. See `git help revisions` for the full syntax.
+
+== Object names
+
+[source,sh]
+----
+git show dae86e1950b1277e545cee180551750029cfe735   # Full hash
+git show dae86e19                                    # Any unique prefix
+----
+
+== Symbolic ref names
+
+[source,sh]
+----
+git log main            # A branch
+git show v1.0           # A tag
+git show origin         # The default branch of the remote "origin", ie. origin/HEAD
+git show origin/main    # A remote-tracking branch
+git show HEAD           # The current commit
+git show                # Most commands default to HEAD
+----
+
+If a branch and a tag share a name (best avoided), qualify the name:
+
+[source,sh]
+----
+git show heads/fix      # Or refs/heads/fix: the branch
+git show tags/fix       # Or refs/tags/fix: the tag
+----
+
+== Ancestry: parents and generations
+
+[source,sh]
+----
+git show HEAD^          # First parent of HEAD
+git show HEAD^2         # Second parent (of a merge commit)
+git show HEAD~          # Same as HEAD^ and HEAD~1
+git show HEAD~3         # Third generation back, first parents only: same as HEAD^^^
+git show HEAD~3^2~1     # The syntax composes
+git show @~3            # @ alone is a shortcut for HEAD
+----
+
+`^<n>` selects the `<n>`th parent. `~<n>` walks back `<n>` generations,
+following first parents only.
+
+To name a commit relative to the nearest ref:
+
+[source,sh]
+----
+git name-rev <commit>                                   # eg. "<commit> tags/v0.99~940"
+git log --pretty=oneline | git name-rev --stdin --name-only
+----
+
+== Reflog entries
+
+[source,sh]
+----
+git show @{1}                  # The previous position of the current branch
+git show main@{1}              # The previous position of main
+git show HEAD@{1}              # The previous position of HEAD
+git show main@{yesterday}      # Where main was yesterday
+git show HEAD@{5.minutes.ago}  # Or 'HEAD@{5 minutes ago}', quoted
+git reflog HEAD@{now}          # Reflog with timestamps instead of indexes
+----
+
+These use your local reflog, so they describe the history of your clone, not
+of the remote. See link:./undo.adoc#the-reflog[The reflog].
+
+== The upstream branch
+
+[source,sh]
+----
+git log @{upstream}..           # Commits on this branch not yet pushed
+git log --oneline @{u}..        # Same, short form
+git log --oneline ..@{u}        # Commits upstream not yet merged here
+git log --oneline --left-right @{u}...   # Both, marked < and >
+git show main@{upstream}        # The upstream of main
+----
+
+== Ranges
+
+[source,sh]
+----
+git log <a>..<b>        # Commits reachable from <b> but not from <a>
+git log <a>...<b>       # Commits reachable from either, but not both
+git log <b> ^<a>        # Same as <a>..<b>
+git log foo bar ^baz    # Commits in foo or bar, but not in baz
+git log <a>..           # <a>..HEAD
+----
+
+`git rev-list` is the plumbing behind these. It prints commit hashes, which is
+useful in scripts:
+
+[source,sh]
+----
+git rev-list --oneline main ^origin/main   # Commits on main not yet on origin/main
+git rev-list --count HEAD                  # Number of commits
+----
+
+== Dereferencing tags and objects
+
+[source,sh]
+----
+git show v1.0^{}            # Peel a tag to the object it points at
+git show v1.0^{commit}      # Peel until a commit is found
+git show HEAD^{tree}        # The tree of HEAD
+git checkout HEAD^0         # ^0 is short for ^{commit}; same as `git checkout --detach`
+----
+
+`<rev>^{<type>}` dereferences `<rev>` recursively until it finds an object of
+type `tag`, `commit`, `tree`, or `blob`. `<rev>^{}` dereferences tags until it
+finds a non-tag object.
+
+== Searching by commit message
+
+[source,sh]
+----
+git show HEAD^{/fix nasty bug}    # Youngest commit reachable from HEAD whose message matches
+git show ':/fix nasty bug'        # Youngest matching commit reachable from any ref
+git show ':/^Merge'               # The pattern is a regex
+git show ':/!-foo'                # Negative match: messages that do not match foo
+----
+
+== Paths inside revisions
+
+[source,sh]
+----
+git show HEAD~3:src/app.js        # A file as it was 3 commits ago
+git show HEAD~3:                  # The root tree
+git show :src/app.js              # The staged version of a file
+----

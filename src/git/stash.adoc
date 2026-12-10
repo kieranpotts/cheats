@@ -1,0 +1,114 @@
+= Stash
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Stashing changes
+
+`git stash` saves your uncommitted changes, both staged and unstaged, onto a
+stack, and returns the working tree to a clean `HEAD`. Use it to switch
+context, eg. to fix an urgent bug, without committing half-finished work.
+
+[source,sh]
+----
+git stash                          # Stash changes to tracked files
+git stash push -m "<message>"      # With a description
+git stash -u                       # Include untracked files (`--include-untracked`)
+git stash -a                       # Include untracked and ignored files (`--all`)
+git stash -k                       # Keep the staged changes in the index too (`--keep-index`)
+git stash -p                       # Pick which hunks to stash (`--patch`)
+git stash push -m "<message>" -- <path>...   # Stash only some paths
+----
+
+By default, untracked files are not stashed. Either stage them first or use
+`-u`.
+
+[NOTE]
+======
+`git stash save "<message>"` is the deprecated form of `git stash push -m
+"<message>"`. Pathspecs need `push`, available since Git 2.13.
+======
+
+== Listing and showing stashes
+
+[source,sh]
+----
+git stash list                  # Newest first: stash@{0}, stash@{1}, ...
+git stash show                  # Diffstat of the latest stash
+git stash show stash@{<n>}      # ...of a specific stash
+git stash show -p stash@{<n>}   # Full diff
+----
+
+[source,plaintext]
+----
+stash@{0}: WIP on main: 67a4e01 Merge tests into develop
+stash@{1}: WIP on main: 70f0d95 Add user role to localStorage on user login
+----
+
+== Applying stashes
+
+[source,sh]
+----
+git stash pop                   # Apply the latest stash and remove it from the stack
+git stash pop stash@{<n>}
+git stash apply                 # Apply the latest stash and keep it on the stack
+git stash apply stash@{<n>}
+git checkout stash@{0} -- <path>   # Restore only some files from a stash
+----
+
+After a `pop`, the remaining stashes are renumbered, so `+stash@{1}+` becomes
+`+stash@{0}+`. If applying a stash conflicts, it is not dropped, even with
+`pop`.
+
+A stash does not remember which branch it came from. It is applied to whatever
+branch is checked out. That makes it handy for moving uncommitted work to the
+right branch:
+
+[source,sh]
+----
+git stash
+git switch <correct-branch>
+git stash pop
+----
+
+== Removing stashes
+
+[source,sh]
+----
+git stash drop                  # Remove the latest stash
+git stash drop stash@{<n>}
+git stash clear                 # Remove all stashes
+----
+
+== Recovering a dropped stash
+
+`git stash pop` and `git stash drop` print the hash of the commit they drop:
+
+[source,plaintext]
+----
+Dropped refs/stash@{0} (2ca03e22256be97f9e40f08e6d6773c7d41dbfd1)
+----
+
+If it is still on screen, re-apply it with `git stash apply <hash>`. Otherwise,
+search the unreachable commits. Stash commits have messages of the form "WIP on
+<branch>: <hash> <subject>".
+
+[source,sh]
+----
+git fsck --no-reflog | awk '/dangling commit/ {print $3}'
+
+# Browse them in gitk, or in the terminal.
+gitk --all $(git fsck --no-reflog | awk '/dangling commit/ {print $3}')
+git log --graph --oneline --decorate $(git fsck --no-reflog | awk '/dangling commit/ {print $3}')
+
+git stash apply <hash>
+----
+
+== Stashes in scripts
+
+[source,sh]
+----
+git stash create            # Create a stash commit and print its hash, without storing it on the stack
+git stash store <hash>      # Store a commit made by `git stash create` on the stack
+----

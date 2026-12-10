@@ -1,0 +1,31 @@
+= Bundles
+
+A bundle packs Git objects and refs into a single file. Use bundles to move
+history between machines that have no network connection to each other, eg. on
+a USB stick.
+
+== Creating a bundle
+
+[source,sh]
+----
+git bundle create <file>.bundle --all                 # The whole repository
+git bundle create <file>.bundle main                  # One branch, with full history
+git bundle create <file>.bundle <old-tag>..<new-tag>  # Only the commits between two tags
+----
+
+An incremental bundle (with a range) can only be applied to a repository that
+already has the commits at the start of the range.
+
+== Using a bundle
+
+[source,sh]
+----
+git bundle verify <file>.bundle       # Check that it is intact and applicable here
+git bundle list-heads <file>.bundle   # List the refs it contains
+git pull <file>.bundle <ref>          # Merge one of those refs into the current branch
+git fetch <file>.bundle <ref>:<local-branch>   # Or fetch it into a branch
+git clone <file>.bundle <directory>   # Clone from a full bundle
+----
+
+Changes made on the other machine can come back the same way, so two
+repositories stay in sync without Git, SSH, rsync, or HTTP access between them.

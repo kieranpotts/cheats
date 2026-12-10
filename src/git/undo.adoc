@@ -1,0 +1,191 @@
+= Undoing changes
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Discarding changes in the working tree
+
+[source,sh]
+----
+git restore <path>             # Discard unstaged changes to a file or directory
+git restore .                  # ...everywhere under the current directory
+git restore -p <path>          # ...hunk by hunk, with a prompt for each
+
+git checkout -- <path>         # Older equivalents
+git checkout -- .
+git checkout -p -- <path>
+----
+
+[WARNING]
+======
+Discarded uncommitted changes cannot be recovered. For a safer option, stash
+them instead: `git stash` or `git stash -p`. See link:./stash.adoc[Stash].
+======
+
+== Resetting
+
+`git reset` moves the current branch to another commit. The mode decides what
+happens to the index and the working tree.
+
+[source,sh]
+----
+git reset --soft <commit>     # Move the branch. Keep the index and working tree. The undone commits' changes stay staged.
+git reset <commit>            # Default (`--mixed`). Also reset the index. The changes stay in the working tree, unstaged.
+git reset --hard <commit>     # Also reset the working tree. Uncommitted changes are lost.
+
+git reset --soft HEAD~        # Undo the last commit, keep its changes staged
+git reset HEAD~2              # Undo the last 2 commits, keep their changes as unstaged edits
+git reset --hard HEAD~        # Throw away the last commit and all uncommitted changes
+git reset --hard              # Throw away all uncommitted changes
+----
+
+Only reset commits that have not been pushed. For pushed commits, revert them
+instead. Use `git stash` before `git reset --hard` if you are not sure.
+
+== Visiting an old commit
+
+[source,sh]
+----
+git switch --detach <commit>    # Or `git checkout <commit>`
+----
+
+This puts you in "detached `HEAD`" state at that commit. You can look around and
+even commit. To keep those commits, create a branch with `git switch -c
+<branch>` before switching away.
+
+== Reverting commits
+
+`git revert` creates a new commit that undoes an earlier one. It does not
+rewrite history, so it is the safe way to undo commits that have been pushed.
+
+[source,sh]
+----
+git revert HEAD                 # Undo the last commit
+git revert <commit>             # Undo any commit
+git revert <oldest>^..<newest>  # Undo a range of commits, one revert commit each
+git revert -m 1 <merge-commit>  # Undo a merge. See Merging.
+----
+
+Never rewrite history that others have pulled. To undo a merge, see
+link:./merging.adoc[Merging].
+
+== Dropping commits from the middle of history
+
+Use an interactive rebase and delete the lines for the unwanted commits. See
+link:./rebase.adoc[Rebase].
+
+[source,sh]
+----
+git rebase -i <commit-before-the-first-bad-one>
+----
+
+[#the-reflog]
+== The reflog
+
+The reflog records every position that `HEAD` and each branch have pointed to:
+commits, resets, rebases, checkouts, and so on. It is the safety net for almost
+every mistake.
+
+[source,sh]
+----
+git reflog                    # History of HEAD
+git reflog <branch>           # History of a branch
+git log -g --oneline          # Same as `git reflog`, through log (`--walk-reflogs`)
+----
+
+[source,plaintext]
+----
+4a5cbb3 HEAD@{0}: rebase finished: returning to refs/heads/foo
+4a5cbb3 HEAD@{1}: rebase: fixed such and such
+904f7f0 HEAD@{2}: rebase: checkout upstream/main
+3cbe20a HEAD@{3}: commit: fixed such and such
+----
+
+To go back to a previous state:
+
+[source,sh]
+----
+git switch --detach HEAD@{3}  # Look at it first
+git reset --hard HEAD@{3}     # Move the current branch back there
+----
+
+Reflog entries are kept for 90 days by default, or 30 days for commits that are
+no longer reachable from any branch (`gc.reflogExpire`,
+`gc.reflogExpireUnreachable`). Uncommitted changes never enter the reflog.
+
+[TIP]
+======
+`ORIG_HEAD` points to where `HEAD` was before the last reset, merge, or rebase,
+so `git reset --hard ORIG_HEAD` undoes the last of those operations.
+======
+
+== Recovering from a bad rebase
+
+After an interactive rebase that squashed or dropped the wrong commits, look
+for the entry just before the rebase started:
+
+[source,plaintext]
+----
+aaaaaaa HEAD@{0}: rebase -i (finish): returning to refs/heads/main
+bbbbbbb HEAD@{1}: rebase -i (squash): Fix parse error
+ccccccc HEAD@{5}: rebase -i (start): checkout HEAD~20
+ddddddd HEAD@{6}: commit: ...
+----
+
+`+HEAD@{6}+` is the tip of the branch before the rebase. Check it out, then
+create a branch there or reset to it:
+
+[source,sh]
+----
+git switch -c <recovered-branch> HEAD@{6}
+----
+
+== Recovering lost commits and deleted branches
+
+[source,sh]
+----
+git reflog                                  # Find the commit's hash
+git switch -c <branch> <commit>             # Recreate a deleted branch at it
+git reset --hard <commit>                   # Or move the current branch back to it
+----
+
+Unreachable commits survive until garbage collection removes them, so recover
+them promptly.
+
+== Restoring a file
+
+[source,sh]
+----
+git restore --source=<commit> <path>   # Restore a file as it was at <commit>
+git checkout <commit> -- <path>        # Older equivalent, which also stages it
+----
+
+To restore a file that was deleted in a commit, find that commit, then restore
+the file from its parent:
+
+[source,sh]
+----
+git log --diff-filter=D --summary       # Commits that deleted files
+git restore --source=<commit>~1 <path>
+----
+
+== Removing untracked files
+
+`git clean` deletes files that Git does not track. It refuses to run without
+`-f`, `-n`, or `-i`, unless `clean.requireForce` is `false`.
+
+[source,sh]
+----
+git clean -n        # Dry run: list what would be removed (`--dry-run`)
+git clean -f        # Remove untracked files (`--force`)
+git clean -fd       # Also remove untracked directories
+git clean -fX       # Remove only ignored files
+git clean -fx       # Remove untracked and ignored files
+git clean -i        # Interactive: clean, filter by pattern, select by numbers, ask each
+git clean -q -f     # Quiet: only report errors
+git clean -ffd      # Also remove nested Git repositories
+----
+
+Combine `-n` with any of the other options to preview them, eg. `git clean -dn`
+or `git clean -Xn`.

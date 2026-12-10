@@ -1,0 +1,126 @@
+= Staging
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Staging changes
+
+The index, also called the staging area, holds the snapshot that the next
+commit will record.
+
+[source,sh]
+----
+git add <path>...    # Stage specific files or directories
+git add .            # Stage all changes under the current directory, including deletions
+git add -A           # Stage all changes in the whole working tree (`--all`)
+git add -u           # Stage changes to tracked files only (`--update`), no new files
+----
+
+== Staging hunks
+
+Stage parts of a file, one hunk at a time. This is the main tool for splitting
+tangled work into focused commits, and for reviewing what you are about to
+commit.
+
+[source,sh]
+----
+git add -p             # `--patch`
+git add -p <path>
+----
+
+At each hunk, Git asks `Stage this hunk [y,n,q,a,d,/,s,e,?]?`.
+
+[cols="1,4",options="header"]
+|===
+| Key | Action
+
+| `y` | Stage this hunk.
+| `n` | Do not stage this hunk.
+| `q` | Quit. Do not stage this hunk or any remaining hunks.
+| `a` | Stage this hunk and all later hunks in the file.
+| `d` | Do not stage this hunk or any later hunks in the file.
+| `g` | Select a hunk to go to.
+| `/` | Search for a hunk matching a regex.
+| `j` | Leave this hunk undecided, see the next undecided hunk.
+| `J` | Leave this hunk undecided, see the next hunk.
+| `k` | Leave this hunk undecided, see the previous undecided hunk.
+| `K` | Leave this hunk undecided, see the previous hunk.
+| `s` | Split the current hunk into smaller hunks.
+| `e` | Manually edit the current hunk in an editor.
+| `?` | Print help.
+|===
+
+The same interface is available in `git commit -p`, `git stash -p`,
+`git checkout -p`, `git restore -p`, and `git reset -p`.
+
+== Interactive staging
+
+[source,sh]
+----
+git add -i    # `--interactive`
+----
+
+This opens a menu-driven interface. The top half shows each changed path with
+its staged and unstaged line counts. The commands are:
+
+[cols="1,4",options="header"]
+|===
+| Command | Action
+
+| `status` | Show the staged and unstaged changes per path.
+| `update` | Stage whole files.
+| `revert` | Unstage whole files, back to `HEAD`.
+| `add untracked` | Start tracking untracked files.
+| `patch` | Stage hunks, as with `git add -p`.
+| `diff` | Show what will be committed.
+| `quit` | Exit.
+| `help` | Show help.
+|===
+
+== Reviewing staged changes
+
+[source,sh]
+----
+git diff --cached    # Staged changes (`--staged` is a synonym)
+git status -v        # Status plus the staged diff
+git status -vv       # Status plus both staged and unstaged diffs, labeled
+----
+
+== Unstaging
+
+[source,sh]
+----
+git restore --staged <path>    # Unstage, keeping the working tree changes
+git reset <path>               # Older equivalent
+git reset                      # Unstage everything
+----
+
+== Removing files
+
+[source,sh]
+----
+git rm <path>             # Delete the file and stage the deletion
+git rm --cached <path>    # Stop tracking the file, but keep it on disk
+git rm -r --cached <dir>  # Same, for a directory
+----
+
+`git rm --cached` is how to stop tracking a file that should have been ignored.
+Other clones delete their copy of the file when they pull the commit. See
+link:./ignore.adoc[Ignoring files].
+
+== Moving and renaming files
+
+[source,sh]
+----
+git mv <old-path> <new-path>
+git mv -f <old-path> <new-path>    # Overwrite an existing target
+----
+
+On case-insensitive file systems (Windows, macOS), renaming only the case of a
+name can fail with "Invalid argument". Rename via a temporary name:
+
+[source,sh]
+----
+git mv <dir>/oldname <dir>/tmp && git mv <dir>/tmp <dir>/OldName
+----

@@ -1,0 +1,69 @@
+= Attributes
+
+A `.gitattributes` file assigns attributes to paths. Each line is a pattern,
+with the same syntax as `.gitignore`, followed by attributes. Commit it to the
+root of the repository, so every clone behaves the same. For rules that should
+apply to your clone only, use `.git/info/attributes`.
+
+== Line ending normalization
+
+[source,plaintext]
+----
+* text=auto
+----
+
+Files that Git detects as text are stored with LF line endings in the
+repository, and checked out with the platform's native line endings. This is
+the shared, per-repository equivalent of setting `core.autocrlf` to `input` on
+Linux and macOS and `true` on Windows.
+
+To turn normalization off:
+
+[source,plaintext]
+----
+* -text
+----
+
+This is equivalent to `core.autocrlf false`.
+
+After adding or changing these rules in an existing repository, renormalize the
+files already committed:
+
+[source,sh]
+----
+git add --renormalize .
+git commit -m "Normalize line endings"
+----
+
+== Binary files
+
+Git is good at detecting binary files, but you can declare them explicitly:
+
+[source,plaintext]
+----
+*.png binary
+----
+
+`binary` is a built-in macro for `-diff -merge -text`: no line ending
+conversion, no textual diff, and no textual merge.
+
+== Diff drivers and filters
+
+Attributes also attach custom diff drivers and content filters to files:
+
+[source,plaintext]
+----
+*.strings diff=utf16
+file1.c filter=nocommit
+----
+
+See link:./diff.adoc[Diffs] for diff drivers, link:./ignore.adoc[Ignoring
+files] for filters, and link:./lfs.adoc[Large File Storage] for LFS, which is
+implemented as a filter.
+
+== Templates
+
+Ready-made `.gitattributes` files for common languages:
+
+* https://gitattributes.io/
+* https://github.com/gitattributes/gitattributes

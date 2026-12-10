@@ -1,0 +1,110 @@
+= Patches
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Creating patches
+
+`git format-patch` turns commits into email-formatted patch files, one per
+commit, preserving the author, date, and message.
+
+[source,sh]
+----
+git format-patch HEAD~2                 # The last 2 commits
+git format-patch <commit>               # Every commit after <commit>
+git format-patch -o <dir> <commit>      # Write the files to <dir>
+git format-patch --subject-prefix="PATCH <project>" HEAD~4
+git format-patch -v 2 HEAD~4            # Version 2 of a series: "[PATCH v2 1/4]"
+git format-patch --signoff --stat -n <commit>   # Add Signed-off-by, a diffstat, and [PATCH n/m] numbering
+----
+
+[source,plaintext]
+----
+0001-hello_world.patch
+0002-beginning.patch
+----
+
+== Applying patches
+
+[source,sh]
+----
+git apply <file>.patch      # Apply the changes to the working tree, unstaged. No commit.
+git am <file>.patch         # Apply as a commit, with the original author and message
+git am *.patch              # Apply a whole series, in order
+----
+
+`git apply` works with plain diffs, too. `git am` ("apply mailbox") needs
+`format-patch` output or an mbox of emailed patches.
+
+[cols="1,3",options="header"]
+|===
+| `git am` option | Effect
+
+| `-3`, `--3way`
+| If the patch does not apply cleanly, fall back on a three-way merge, when the
+  needed blobs exist locally.
+| `-s`, `--signoff` | Add a Signed-off-by line, with your identity.
+| `--committer-date-is-author-date`
+| Use the email's date as the committer date, too.
+| `--ignore-date` | Use the current time as the author date, too.
+| `-S[<key-id>]` | GPG-sign the commits.
+| `-i`, `--interactive` | Ask before applying each patch.
+| `--continue`, `-r`
+| After resolving a failed patch by hand and staging the result, commit it and
+  continue.
+| `--skip` | Skip the current patch.
+| `--abort` | Restore the original branch and stop.
+|===
+
+Whitespace and path options, such as `--ignore-whitespace`, `-p<n>`,
+`--directory=<dir>`, `--exclude=<path>`, and `--reject`, are passed through to
+`git apply`.
+
+== Sending patches by email
+
+Some projects, such as the Linux kernel, take patches on a mailing list
+instead of pull requests. `git send-email` sends `format-patch` output. On
+Debian-based systems, install it with `sudo apt install git-email`.
+
+[source,ini]
+----
+# ~/.gitconfig
+[sendemail]
+    smtpServer = smtp.gmail.com
+    smtpEncryption = tls
+    smtpServerPort = 587
+    smtpUser = <email>
+    chainReplyTo = false
+----
+
+With Gmail, use an app password, not your account password.
+
+[source,sh]
+----
+git format-patch -o outgoing/ --subject-prefix="PATCH <project>" HEAD~4
+git send-email --annotate --to <list-address> outgoing/*.patch
+
+# A revised series.
+git format-patch -v 2 -o outgoing/ HEAD~4
+git send-email --to <list-address> outgoing/v2-*.patch
+
+# With a cover letter, written in an editor.
+git send-email --compose --to <list-address> outgoing/
+----
+
+`chainReplyTo = false` threads every patch as a reply to the first email (or
+the cover letter), rather than each one to the previous patch.
+
+[cols="1,3",options="header"]
+|===
+| `git send-email` option | Effect
+
+| `--from`, `--to`, `--cc`, `--bcc` | Email headers.
+| `--subject` | Subject of the cover letter.
+| `--in-reply-to` | Thread the series under an existing message ID.
+| `--annotate` | Review and edit each patch in an editor before sending.
+| `--compose` | Write an introductory cover letter in an editor.
+| `--[no-]xmailer` | Add (or omit) the "X-Mailer:" header.
+| `--transfer-encoding` | `quoted-printable`, `8bit`, or `base64`.
+|===

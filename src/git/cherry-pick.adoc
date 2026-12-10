@@ -1,0 +1,90 @@
+= Cherry-pick
+
+`git cherry-pick` takes the change introduced by an existing commit and applies
+it as a new commit on the current branch.
+
+== Copying a commit to another branch
+
+[source,sh]
+----
+git switch main
+git cherry-pick b886a0
+----
+
+[source,plaintext]
+----
+Before:
+dd2e86 - 946992 - 9143a9 - a6fd86 - 5a6057 [main]
+           \
+            76cada - 62ecb3 - b886a0 [feature]
+
+After:
+dd2e86 - 946992 - 9143a9 - a6fd86 - 5a6057 - a66b23 [main]
+           \
+            76cada - 62ecb3 - b886a0 [feature]
+----
+
+The new commit `a66b23` has the same diff and message as `b886a0`, but a
+different parent and hash. Only that one commit's changes are copied. To bring
+over the whole branch, merge or rebase it instead.
+
+== Copying a range of commits
+
+[source,sh]
+----
+git cherry-pick <a>..<b>     # Every commit after <a>, up to and including <b>
+git cherry-pick <a>^..<b>    # <a> too
+----
+
+== Options
+
+[cols="1,3",options="header"]
+|===
+| Option | Effect
+
+| `-e`, `--edit` | Edit the commit message before committing.
+| `-x`
+| Append "(cherry picked from commit <hash>)" to the message. Only added when
+  there are no conflicts.
+| `--ff` | Fast-forward if `HEAD` is the parent of the picked commit.
+| `--continue` | Continue after resolving conflicts.
+| `--skip` | Skip the current commit and continue.
+| `--quit`
+| Forget the operation in progress, keeping the commits picked so far.
+| `--abort` | Cancel the operation and return to the state before it started.
+|===
+
+Use `-x` when cherry-picking between long-lived branches, eg. backporting a fix
+to a release branch, so the origin of the change is traceable.
+
+== Checking if a cherry-pick is needed
+
+Before cherry-picking, check whether the target branch already contains the
+commit:
+
+[source,sh]
+----
+git branch --contains <commit>      # Local branches that contain <commit>
+git branch -r --contains <commit>   # Remote-tracking branches too
+----
+
+`git cherry` lists the commits on one branch that have no equivalent change on
+another. It compares the patches, so it also recognizes commits that were
+cherry-picked or rebased under a different hash.
+
+[source,sh]
+----
+git cherry -v <upstream> [<head> [<limit>]]
+----
+
+[source,plaintext]
+----
+$ git cherry -v main development
++ 492508acab Add the export feature
+- 5ceb5a9077 Fix the login bug
+----
+
+Commits marked `+` are on `development` and have no equivalent on `main`.
+Commits marked `-` already have an equivalent upstream. `<head>` defaults to
+`HEAD`, and `<upstream>` to the upstream branch of `HEAD`. Commits up to and
+including `<limit>` are not reported.

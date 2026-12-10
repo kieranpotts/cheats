@@ -1,0 +1,179 @@
+= Merging
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Merging a branch
+
+[source,sh]
+----
+git merge <branch>      # Merge <branch> into the current branch
+----
+
+When the two branches have not diverged, Git fast-forwards: it moves the
+branch pointer and creates no merge commit. Otherwise it creates a merge commit
+with two parents. When the changes do not overlap, Git merges them
+automatically ("Auto-merging <file>").
+
+[cols="1,3",options="header"]
+|===
+| Option | Effect
+
+| `-m "<message>"` | Message for the merge commit.
+| `--no-ff` | Always create a merge commit, even if a fast-forward is possible.
+| `--ff-only` | Abort unless the merge can be a fast-forward.
+| `--squash`
+| Stage the combined changes as one set, without committing or recording a
+  merge.
+| `--no-commit`
+| Perform the merge but stop before committing, so you can inspect and tweak the
+  result.
+| `--abort` | Abandon a conflicted merge and restore the pre-merge state.
+| `--stat` / `-n` | Show / do not show a diffstat at the end.
+| `-v` | Verbose output.
+|===
+
+== Fast-forward control
+
+[source,sh]
+----
+git merge --no-ff <branch> -m "<message>"   # Keep a merge commit, so the branch stays visible in history
+git merge --ff-only <branch>                # Only update the pointer, or fail
+----
+
+[#squash-merges]
+== Squash merges
+
+Squash a whole branch into a single new commit on the current branch:
+
+[source,sh]
+----
+git merge --squash <branch>
+git commit
+----
+
+No merge is recorded, so Git does not consider `<branch>` merged afterwards.
+The result is the same as resetting softly to the merge base and committing:
+
+[source,sh]
+----
+git switch <branch>
+git reset --soft $(git merge-base main <branch>)
+git commit
+----
+
+== Inspecting a merge before committing
+
+[source,sh]
+----
+git merge --no-commit --no-ff <branch>
+git diff --staged      # Review, and edit files if needed
+git commit             # Or `git merge --abort`
+----
+
+== Aborting a merge
+
+[source,sh]
+----
+git merge --abort
+----
+
+== Resolving conflicts
+
+When both sides changed the same lines, the merge stops. `git status` lists the
+conflicted files under "Unmerged paths" as "both modified". Each conflict is
+marked in the file:
+
+[source,plaintext]
+----
+<<<<<<< HEAD
+<div id="footer">contact : email@somedomain.com</div>
+=======
+<div id="footer">please contact us at email@somedomain.com</div>
+>>>>>>> iss2
+----
+
+The block between `<<<<<<<` and `=======` is the current branch (`HEAD`). The
+block between `=======` and `>>>>>>>` is the incoming branch. Edit the file to
+the desired result, delete all three marker lines, then:
+
+[source,sh]
+----
+git add <file>      # Mark the conflict as resolved
+git commit          # Or `git merge --continue`
+----
+
+To take one side wholesale for a file:
+
+[source,sh]
+----
+git checkout --ours -- <file>      # Keep the current branch's version
+git checkout --theirs -- <file>    # Keep the incoming branch's version
+git add <file>
+----
+
+During a rebase, "ours" and "theirs" are swapped. See
+link:./rebase.adoc#ours-and-theirs[Ours and theirs]. To resolve conflicts in a
+graphical tool, see link:./mergetool.adoc[Merge tools].
+
+== Reusing recorded resolutions
+
+`rerere` ("reuse recorded resolution") makes Git remember how you resolved a
+conflicting hunk, and resolve the same conflict automatically next time. This
+helps when you rebase or re-merge the same branch repeatedly.
+
+[source,sh]
+----
+git config --global rerere.enabled true
+----
+
+== Undoing a merge
+
+=== Not yet pushed
+
+[source,sh]
+----
+git reset --hard ORIG_HEAD    # ORIG_HEAD is set to the pre-merge commit by git merge
+git reset --hard HEAD~        # Same, if the merge is the last commit
+----
+
+`git reset` undoes the merge commit and every commit it brought in. Make sure
+you reset to a commit on your own branch. Resetting to a commit from the other
+branch can destroy work.
+
+=== Already pushed
+
+Revert the merge commit instead of rewriting public history. `-m 1` keeps the
+first parent, the branch you merged into, as the mainline.
+
+[source,sh]
+----
+git revert -m 1 <merge-commit>
+git push
+----
+
+Git still considers the reverted branch merged. After fixing the branch, you
+must revert the revert before merging the branch again, or its earlier commits
+will not come back:
+
+[source,sh]
+----
+git switch main
+git revert <revert-commit>        # Bring the original changes back
+git merge feature/<name>          # Then merge the fixes
+git push
+----
+
+Alternatively, do the same on the feature branch first. This lets you fix any
+conflicts on the branch:
+
+[source,sh]
+----
+git switch feature/<name>
+git merge main
+git revert <revert-commit>        # The branch is now as broken as main was
+# ... commit the fixes ...
+git switch main
+git merge feature/<name>
+----

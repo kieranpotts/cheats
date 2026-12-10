@@ -1,0 +1,104 @@
+= Aliases
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Creating aliases
+
+Define aliases from the command line:
+
+[source,sh]
+----
+git config --global alias.ci commit
+git config --global alias.st status
+git config --global alias.co checkout
+----
+
+Or directly in `~/.gitconfig`:
+
+[source,ini]
+----
+[alias]
+    ci = commit
+    st = status
+    co = checkout
+----
+
+Aliases accept arguments like the commands they wrap, eg. `git ci -m
+"<message>"` or `git co -b <branch>`.
+
+== Listing aliases
+
+[source,sh]
+----
+git config --get-regexp '^alias\.'
+----
+
+An alias that lists aliases, optionally filtered by a search term:
+
+[source,ini]
+----
+[alias]
+    aliases = "!git config --get-regexp '^alias\\.' | cut -c 7- | grep -Ei --color \"$1\" #"
+----
+
+Run `git aliases` to show all aliases, or `git aliases commit` to show only the
+ones that mention "commit".
+
+== Shell aliases
+
+Prefix an alias with `!` to run it as a shell command. This allows non-Git
+commands, pipes, and chains of Git commands.
+
+[source,ini]
+----
+[alias]
+    temp = !git add -A && git commit -m "Temp"
+----
+
+Things to know about `!` aliases:
+
+* Git sets `$1`, `$2`, etc. to the alias arguments, but it also appends the
+  arguments to the end of the command. End the command with `#` to comment the
+  appended copy out, or wrap the command in a shell function.
+* They run from the root of the working tree, not the current directory.
+
+[source,ini]
+----
+[alias]
+    # Append a pattern to the root .gitignore, eg. `git ignore '*.tmp'`.
+    ignore = "!f() { echo \"$1\" >> .gitignore; }; f"
+----
+
+== Useful aliases
+
+[source,ini]
+----
+[alias]
+    # Compact history graph. Pass branch names, or --all.
+    lol = log --decorate --oneline --graph
+
+    # Pull with rebase, stashing local changes around it.
+    up = pull --rebase --autostash
+
+    # Unstage files, eg. `git unstage <file>`.
+    unstage = reset --
+
+    # History graphs with author and date.
+    logp = log --pretty=format:'%h %ad | %s%d [%an]' --graph --date=short
+    lg = log --graph --date-order --first-parent \
+        --pretty=format:'%C(auto)%h%Creset %C(auto)%d%Creset %s %C(green)(%ad) %C(bold cyan)<%an>%Creset'
+    lga = log --graph --date-order --all \
+        --pretty=format:'%C(auto)%h%Creset %C(auto)%d%Creset %s %C(green)(%ad) %C(bold cyan)<%an>%Creset'
+    tree = log --oneline --decorate --source --all --graph \
+        --pretty=format:'%C(blue)%h %C(green)%ar %C(blue)%an%C(yellow)%d %Creset%s'
+
+    # List ignored files.
+    ignored = !git ls-files --others --ignored --exclude-standard --directory
+----
+
+For the format placeholders, see
+link:./history.adoc#formatting-the-log[Formatting the log]. For aliases that
+hide local changes to tracked files, see
+link:./ignore.adoc#ignoring-changes-to-tracked-files[Ignoring changes to tracked files].

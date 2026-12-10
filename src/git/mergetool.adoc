@@ -100,6 +100,16 @@ git config --global diff.tool <tool>
 
 # Skip the "launch the tool?" prompt.
 git config --global mergetool.prompt false
+
+# Do not keep .orig backup files after a merge.
+git config --global mergetool.keepBackup false
+
+# Trust the tool's exit code to tell whether the merge succeeded, rather than
+# asking you. Set per tool.
+git config --global mergetool.<tool>.trustExitCode true
+
+# Use a different tool for `git difftool --gui` (or `-g`).
+git config --global diff.guitool <tool>
 ----
 
 Built-in tools that Git knows how to launch without any extra configuration
@@ -235,6 +245,41 @@ git config --global diff.tool meld
 
 # 3-way merge with the common ancestor visible.
 git config --global mergetool.meld.cmd 'meld --auto-merge $LOCAL $BASE $REMOTE --output=$MERGED'
+----
+
+== Using KDiff3
+
+KDiff3 is a built-in tool, so naming it is enough if it is on your `PATH`. On
+Windows, point Git at the executable.
+
+[source,ini]
+----
+# ~/.gitconfig
+[merge]
+    tool = kdiff3
+[mergetool "kdiff3"]
+    path = C:/Program Files/KDiff3/kdiff3.exe
+    keepBackup = false
+    trustExitCode = false
+[diff]
+    tool = kdiff3
+    guitool = kdiff3
+[difftool "kdiff3"]
+    path = C:/Program Files/KDiff3/kdiff3.exe
+----
+
+== Using Beyond Compare
+
+Beyond Compare is built in as `bc` (`bc3` and `bc4` are aliases).
+
+[source,sh]
+----
+git config --global diff.tool bc
+git config --global merge.tool bc
+
+# On Windows, point Git at the executable.
+git config --global difftool.bc.path "C:/Program Files/Beyond Compare 4/bcomp.exe"
+git config --global mergetool.bc.path "C:/Program Files/Beyond Compare 4/bcomp.exe"
 ----
 
 == Custom tools

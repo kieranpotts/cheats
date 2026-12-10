@@ -1,0 +1,182 @@
+= Migrating to Git
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== From Subversion with git-svn
+
+`git svn` is a bidirectional bridge between Git and Subversion (SVN). It can be
+used for a one-off migration, or to work in Git against an SVN server that you
+cannot replace yet.
+
+=== Cloning
+
+[source,sh]
+----
+# Standard layout: trunk/, branches/, and tags/ at the root.
+git svn clone -s <svn-url> [<directory>]
+
+# Non-standard layout.
+git svn clone <svn-url> [<directory>] -T <trunk-path> -t <tags-path> -b <branches-path>
+git svn clone --trunk=/trunk --branches=/branches --branches=/bugfixes --tags=/tags <svn-url> <directory>
+----
+
+`-s` is short for `--stdlayout`. The clone replays every SVN revision as a Git
+commit, so it can take hours for a large repository. Running it on the SVN
+server itself avoids the network overhead. The result has a local `main`
+branch tracking SVN's trunk.
+
+=== Mapping authors
+
+SVN records only a username per commit, while Git needs a name and an email
+address. Supply a mapping file:
+
+[source,plaintext]
+----
+# authors.txt
+jsmith = John Smith <john.smith@example.com>
+----
+
+[source,sh]
+----
+git svn clone --stdlayout --authors-file=authors.txt <svn-url> <directory>
+----
+
+Atlassian's `svn-migration-scripts.jar` can generate a starting file:
+`java -jar svn-migration-scripts.jar authors <svn-url> authors.txt`. Its
+`verify` command checks for prerequisites, including a case-sensitive file
+system, which the migration needs to avoid corrupting the repository.
+
+=== Converting SVN branches and tags
+
+`git svn clone` imports SVN branches and tags as remote-tracking branches, with
+tags under `origin/tags/`. Turn them into real Git tags and local branches:
+
+[source,sh]
+----
+git for-each-ref refs/remotes/origin/tags | cut -d / -f 5- | grep -v @ |
+  while read -r tagname; do
+    git tag "$tagname" "origin/tags/$tagname"
+    git branch -r -d "origin/tags/$tagname"
+  done
+
+git for-each-ref refs/remotes | cut -d / -f 4- | grep -v @ |
+  while read -r branchname; do
+    git branch "$branchname" "refs/remotes/origin/$branchname"
+    git branch -r -d "origin/$branchname"
+  done
+----
+
+Then add a Git remote and push everything.
+
+=== Working against an SVN server
+
+[source,sh]
+----
+git svn rebase      # Fetch new SVN revisions and rebase local commits onto them (like `git pull --rebase`)
+git svn fetch       # Fetch new SVN revisions without touching local branches
+git svn dcommit     # Push each local commit as an SVN revision
+----
+
+Locally, use Git as normal: branch, stash, rewrite, and squash commits. Keep
+the history linear, though. Do not merge. Integrate local branches with `git
+rebase` instead. SVN cannot represent a merge commit: it arrives as one
+revision containing all the merged changes, so their individual history is
+lost. If `git svn dcommit` fails, run `git svn rebase` first.
+
+=== Empty directories
+
+SVN tracks directories, but Git does not. To delete an SVN directory when you
+delete the last file in it:
+
+[source,sh]
+----
+git svn dcommit --rmdir
+git config --global svn.rmdir true    # Make it the default
+----
+
+`git clean -fd` deletes empty directories that SVN still tracks. Recreate them
+with `git svn mkdirs`:
+
+[source,sh]
+----
+git clean -fd && git svn mkdirs
+----
+
+== From Subversion with other tools
+
+https://github.com/nirvdrum/svn2git[svn2git] wraps `git svn` and converts
+branches and tags for you:
+
+[source,sh]
+----
+svn2git <svn-url>                                        # Standard layout
+svn2git <svn-url> --trunk <dir> --tags <dir> --branches <dir>
+svn2git <svn-url> --trunk <dir> --notags --nobranches   # Trunk only
+svn2git <svn-url> --exclude build --exclude '.*\.zip$'  # Leave out unwanted paths
+----
+
+https://subgit.com/[SubGit] does a one-off import:
+
+[source,sh]
+----
+subgit import --non-interactive --svn-url <svn-url> <project>.git
+----
+
+== From Mercurial
+
+Use https://github.com/frej/fast-export[hg-fast-export]:
+
+[source,sh]
+----
+git clone https://github.com/frej/fast-export.git
+git init <git-repo>
+cd <git-repo>
+../fast-export/hg-fast-export.sh -r /path/to/hg-repo
+git checkout HEAD
+----
+
+GitHub's importer can also import Mercurial repositories.
+
+== From Team Foundation Version Control
+
+https://github.com/git-tfs/git-tfs[git-tfs] is a bridge between Git and TFVC,
+for Windows.
+
+[source,sh]
+----
+choco install git-tfs                     # Install with Chocolatey
+git tfs clone http://<tfs-server>:8080/tfs/DefaultCollection $/<project-path>
+git tfs pull                              # Fetch and merge new changesets
+git tfs rcheckin                          # Check in each local commit as a changeset
+git tfs checkintool                       # Check in all local commits as one changeset, via a dialog
+----
+
+`git tfs rcheckin` fails if check-in notes are required. Add
+`git-tfs-force: rcheckin` to the commit message to bypass them.
+
+Cloning from a Git copy of the repository is much faster than from TFVC. One
+person does the full `git tfs clone` and shares it as a bare repository. Others
+clone that, then connect it to TFVC:
+
+[source,sh]
+----
+git clone <shared-repo> <directory>
+cd <directory>
+git tfs bootstrap
+git tfs pull
+----
+
+After migrating a Visual Studio solution, add a `.gitignore`, and remove the
+TFS source control bindings: delete the `*.vssscc` files, and remove the
+`GlobalSection(TeamFoundationVersionControl)` block from the `.sln` file.
+
+== After the migration
+
+Compress a large imported repository before pushing it. This can take hours.
+
+[source,sh]
+----
+git gc --aggressive
+----

@@ -1,0 +1,59 @@
+= Bisect
+
+`git bisect` finds the commit that introduced a bug, by binary search through
+the history between a known good commit and a known bad one.
+
+== Bisecting by hand
+
+[source,sh]
+----
+git bisect start
+git bisect bad                  # The current commit has the bug
+git bisect good <commit>        # A commit, eg. a release tag, without the bug
+
+git bisect start HEAD <commit>  # The same three steps in one: start <bad> <good>
+----
+
+Git checks out a commit halfway between the two, as a detached `HEAD`. Test
+it, then tell Git the result:
+
+[source,sh]
+----
+git bisect good      # This commit does not have the bug
+git bisect bad       # This commit has the bug
+git bisect skip      # This commit cannot be tested, eg. it does not build
+----
+
+Repeat until Git prints the first bad commit. Then end the session and return
+to where you started:
+
+[source,sh]
+----
+git bisect reset
+----
+
+== Bisecting automatically
+
+If a script can detect the bug, Git can run the whole search unattended:
+
+[source,sh]
+----
+git bisect start HEAD <good-commit>
+git bisect run <script> [<args>...]
+git bisect reset
+----
+
+Git runs the script at each step and reads its exit code:
+
+[cols="1,3",options="header"]
+|===
+| Exit code | Meaning
+
+| `0` | Good.
+| `1`-`127`, except `125` | Bad.
+| `125` | Cannot be tested, so skip this commit.
+| Anything else | Abort the bisect.
+|===
+
+For example, with a test suite that fails on the bug:
+`git bisect run npm test`.

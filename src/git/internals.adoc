@@ -1,0 +1,142 @@
+= Internals
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== The repository
+
+A Git repository is an on-disk data structure that lives in the project's
+`.git/` directory. Every commit you make is stored there. Its core is:
+
+[source,plaintext]
+----
+.git/
+    HEAD        # What is checked out
+    objects/    # The content: commits, trees, blobs, tags
+    refs/       # Names that point at objects: branches, tags, remotes
+----
+
+== Objects
+
+Git is fundamentally a content-addressable key-value store. When you add data,
+Git builds an object and uses the hash of its content as the key. There are
+four types of object:
+
+[cols="1,3",options="header"]
+|===
+| Type | Contains
+
+| Blob | The contents of a file, as raw bytes. No file name or metadata.
+| Tree
+| A directory listing: names, modes, and the hashes of blobs and subtrees.
+| Commit | A tree hash, parent commit hashes, author, committer, and message.
+| Tag | An annotated tag: the target object, tagger, and message.
+|===
+
+[source,sh]
+----
+git cat-file -t <hash>      # The type of an object
+git cat-file -p <hash>      # Pretty-print an object
+git cat-file commit <hash>  # A commit object, raw
+----
+
+A commit:
+
+[source,plaintext]
+----
+$ git cat-file -p 5bac93
+tree 04d1daef...
+parent b7850ef5...
+author Geddy Lee <glee@rush.com> 1469030400 +0100
+committer Neil Peart <npeart@rush.com> 1469030400 +0100
+
+First commit!
+----
+
+Its tree:
+
+[source,plaintext]
+----
+$ git cat-file -p 04d1daef
+100644 blob b91bba1b    .gitignore
+100644 blob cc0956f1    Makefile
+040000 tree 92e1ca7e    src
+----
+
+Conceptually, every commit is a snapshot of the whole project, not a diff. In
+practice, unchanged files and directories share the same blob and tree objects
+between commits, and objects are delta-compressed in pack files.
+
+The parent pointers link commits into a directed acyclic graph (DAG): the
+commit graph.
+
+== Refs
+
+A ref is a name that points to an object. Branches are refs stored as plain
+text files under `.git/refs/heads/`, containing a commit hash. There is no
+separate "branch" object.
+
+[source,plaintext]
+----
+$ cat .git/refs/heads/main
+4bb6f98a223abc9345a0cef9200562333...
+----
+
+Refs may also be stored in the `.git/packed-refs` file, so use Git commands
+rather than reading files in scripts:
+
+[source,sh]
+----
+git rev-parse main               # The hash a ref points to
+git show-ref                     # All refs and their hashes
+git for-each-ref refs/heads/     # Iterate refs, with formatting
+----
+
+== HEAD
+
+`HEAD` is a special ref that points to what is checked out. Normally it is a
+symbolic ref that points to a branch:
+
+[source,plaintext]
+----
+$ cat .git/HEAD
+ref: refs/heads/main
+----
+
+It can also point directly to a commit. That is a "detached `HEAD`", because
+`HEAD` is not attached to any branch, and new commits are not recorded on one.
+
+[source,sh]
+----
+git symbolic-ref HEAD                    # Which branch HEAD points to
+git symbolic-ref HEAD refs/heads/<name>  # Point HEAD at a branch, eg. in a bare repository
+----
+
+== What everyday commands do
+
+* *`git commit`* writes blobs and trees for the staged snapshot, writes a commit
+  object pointing at the root tree and the parent, then moves the current
+  branch ref to the new commit.
+* *`git checkout <commit>`* or *`git switch`* updates the working tree to match
+  the commit's tree, then points `HEAD` at the branch or commit.
+* *`git reset --hard <commit>`* moves the current branch ref to `<commit>` and
+  makes the index and working tree match it.
+* *`git branch <name>`* or *`git switch -c <name>`* writes a new ref that points
+  at the current commit.
+
+== Updating refs directly
+
+`git update-ref` is the safe, plumbing way to change what a ref points to.
+
+[source,sh]
+----
+git update-ref HEAD <new-hash>                          # Move the current branch
+git update-ref refs/heads/main <new-hash> <old-hash>    # Only if main is currently <old-hash>
+git update-ref -d refs/heads/<branch> [<old-hash>]      # Delete a ref
+git update-ref --create-reflog refs/heads/<branch> <new-hash>   # Create a reflog even where one would not normally be kept
+git update-ref --stdin                                  # Batch: update/create/delete/verify commands from stdin (-z for NUL-terminated input)
+----
+
+Passing an old value makes the update atomic: it fails if the ref has changed
+in the meantime. An all-zeros value means "must not exist".

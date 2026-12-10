@@ -1,0 +1,183 @@
+= Commits
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Committing
+
+[source,sh]
+----
+git commit                             # Opens an editor for the message
+git commit -m "<subject>"              # Message from the command line
+git commit -m "<subject>" -m "<body>"  # Each -m becomes a separate paragraph
+----
+
+A quoted `-m` message can also span several lines in the shell. Leave a blank
+line between the subject and the body.
+
+== Committing without staging first
+
+[source,sh]
+----
+git commit -a -m "<message>"    # Stage and commit all changes to tracked files
+git commit -am "<message>"      # Same, flags combined
+git commit <path>... -m "<message>"   # Commit only these paths
+git commit -p                   # Pick hunks to commit, as with `git add -p`
+----
+
+`-a` (`--all`) includes modifications and deletions of tracked files, but not
+new untracked files.
+
+`git commit <path>...` commits the current working tree content of the named
+paths only (`--only` is implied), and leaves anything else that is staged out
+of the commit. Use `--include` (`-i`) to commit the named paths in addition to
+what is already staged. Paths can be files, directories, or glob patterns.
+
+== Amending the last commit
+
+Only amend commits that you have not pushed. Amending replaces the commit with
+a new one, so a pushed branch then needs a force push.
+
+[source,sh]
+----
+git commit --amend                    # Add staged changes and edit the message
+git commit --amend -m "<message>"     # Replace the message
+git commit --amend --no-edit          # Add staged changes, keep the message
+git commit --amend --reset-author     # Reset author to the current user.name/user.email, and the author date to now
+git commit --amend --author "Jane Doe <jane@example.com>"
+git commit --amend --date="Thu Jul 28 11:30 2016 -0400"
+git commit --amend --date=now
+----
+
+Amending updates the committer date but leaves the author date alone, unless
+you pass `--reset-author` or `--date`.
+
+To fix the author of a commit made with the wrong identity:
+
+[source,sh]
+----
+git config user.name "<name>"
+git config user.email <email>
+git commit --amend --reset-author
+----
+
+== Authors and dates
+
+[source,sh]
+----
+git commit -m "<message>" --author "Jane Doe <jane@example.com>"   # Credit someone else
+git commit -m "<message>" --author "John"   # Copy the author of the most recent commit whose author matches "John"
+
+git commit -m "<message>" --date 2016-07-01         # Set the author date
+git commit -m "<message>" --date "3 days ago"
+GIT_COMMITTER_DATE=2016-07-01 git commit -m "<message>" --date 2016-07-01   # Set both dates
+----
+
+`--date` accepts the same flexible formats as GNU `date`, eg. `yesterday` or
+`3 hours ago`. If you give only a date, the current time of day is used.
+
+Every commit has two identities: the author (who wrote the change) and the
+committer (who last applied it). They differ after a cherry-pick, a rebase, or
+an `--author` override. Hosts like GitHub show both.
+
+== Empty commits
+
+[source,sh]
+----
+git commit --allow-empty -m "<message>"
+----
+
+Useful for triggering CI pipelines or hooks without touching a file.
+
+== Signing commits
+
+[source,sh]
+----
+# Find your key ID: the part after the slash on the `sec` line.
+gpg --list-secret-keys --keyid-format LONG
+
+git config --global user.signingkey <key-id>
+
+git commit -S -m "<message>"            # Sign one commit
+git config --global commit.gpgSign true # Sign every commit
+git commit --no-gpg-sign -m "<message>" # Override commit.gpgSign once
+
+git log --show-signature                # Verify signatures
+----
+
+See also link:../gpg/README.adoc[GPG].
+
+== Skipping hooks
+
+[source,sh]
+----
+git commit --no-verify -m "<message>"   # Or -n. Skips the pre-commit and commit-msg hooks.
+----
+
+== Fixup and squash commits
+
+Mark a new commit as a correction to an earlier one, to be folded into it later
+by `git rebase --autosquash`:
+
+[source,sh]
+----
+git commit --fixup <commit>     # Message becomes "fixup! <subject of commit>"
+git commit --squash <commit>    # Message becomes "squash! <subject of commit>"
+git commit --fixup :/<text>     # Target the most recent commit whose message matches <text>
+----
+
+A fixup commit's own message is discarded when it is squashed, while a squash
+commit's message is offered for editing. See
+link:./rebase.adoc#autosquash[Autosquash].
+
+== Squashing recent commits without a rebase
+
+[source,sh]
+----
+git reset --soft HEAD~<n>
+git commit
+----
+
+This replaces the last `<n>` commits with one. Their messages, authors, and
+dates are lost, so copy anything you want to keep from `git log` first. To
+squash a whole branch while merging it, see
+link:./merging.adoc#squash-merges[Squash merges].
+
+== Commit messages
+
+Good commit messages make `git log` useful. Include a reference to the issue or
+ticket, a concise description of what changed, and why.
+
+The seven rules of a great commit message, from Chris Beams:
+
+. Separate the subject from the body with a blank line.
+. Limit the subject line to 50 characters.
+. Capitalize the subject line.
+. Do not end the subject line with a period.
+. Use the imperative mood in the subject line.
+. Wrap the body at 72 characters.
+. Use the body to explain what and why, not how.
+
+A test for the imperative mood: the subject should complete the sentence "If
+applied, this commit will …"
+
+[source,plaintext]
+----
+# Useful
+TASK-123: Implement login through OAuth
+TASK-124: Add auto minification of JS/CSS files
+
+# Not useful
+fix                         # What was fixed?
+just a bit of a change      # What changed?
+TASK-371                    # No description at all
+Implemented IFoo in IBar    # Why was it needed?
+----
+
+== Sensitive data
+
+Never commit passwords, private keys, or other secrets. If a secret has already
+been pushed, treat it as compromised and rotate it. Removing it from history is
+still worthwhile, but it does not undo the exposure. See
+link:./rewriting-history.adoc[Rewriting history].

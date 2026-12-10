@@ -1,0 +1,180 @@
+= Hooks
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Overview
+
+Hooks are scripts that Git runs automatically at certain points. Client-side
+hooks run on operations in your clone, such as committing and checking out.
+Server-side hooks run in the remote repository when it receives a push.
+
+"Pre" hooks can abort the operation by exiting with a non-zero status. "Post"
+hooks run after the fact and cannot change the outcome, so they are mostly used
+for notifications.
+
+== Installing a hook
+
+Hooks live in `.git/hooks/`. A new repository contains `*.sample` examples
+there. To enable a hook, create a file with the hook's exact name and no
+extension, and make it executable:
+
+[source,sh]
+----
+cp .git/hooks/pre-push.sample .git/hooks/pre-push
+chmod +x .git/hooks/pre-push
+----
+
+Hooks are not cloned. Each developer can change or delete their own, so
+client-side hooks help people follow conventions but cannot enforce a policy.
+Anyone can skip the `pre-commit`, `commit-msg`, and `pre-push` hooks with
+`--no-verify`. Enforce policy with server-side hooks or CI instead.
+
+To share hooks via the repository, commit them to a directory and point Git at
+it with `git config core.hooksPath <dir>`.
+
+== Client-side hooks
+
+[cols="1,3",options="header"]
+|===
+| Hook | When it runs, and what it gets
+
+| `pre-commit`
+| Before the commit message is requested. No arguments. Exit non-zero to abort
+  the commit. Typical uses: run linters and tests, check for whitespace errors.
+
+| `prepare-commit-msg`
+| After `pre-commit`, before the editor opens, to prefill the message.
+  Arguments: the message file; the source of the message (`message`,
+  `template`, `merge`, `squash`, or `commit`); and a commit hash for `-c`,
+  `-C`, or `--amend`. Exit non-zero to abort.
+
+| `commit-msg`
+| After the message is entered. Argument: the message file, which the hook can
+  edit in place. Exit non-zero to reject the message.
+
+| `post-commit`
+| After the commit is made. No arguments. Its exit status is ignored.
+
+| `post-checkout`
+| After a successful `git checkout` or `git switch`. Arguments: the previous
+  `HEAD`, the new `HEAD`, and a flag that is `1` for a branch checkout or `0`
+  for a file checkout. Its exit status is ignored. Useful for cleaning up
+  generated files.
+
+| `pre-rebase`
+| Before a rebase starts. Arguments: the upstream the series was forked from,
+  and the branch being rebased (empty when rebasing the current branch). Exit
+  non-zero to abort.
+
+| `pre-push`
+| After the remote has been contacted, before anything is pushed. Arguments:
+  the remote's name and URL. Standard input: one line per ref to push,
+  `<local-ref> <local-sha> <remote-ref> <remote-sha>`. Exit non-zero to abort
+  the push.
+|===
+
+== Server-side hooks
+
+[cols="1,3",options="header"]
+|===
+| Hook | When it runs, and what it gets
+
+| `pre-receive`
+| Once per push, before any refs are updated. Standard input: one line per ref,
+  `<old-sha> <new-sha> <ref-name>`. Exit non-zero to reject the whole push.
+
+| `update`
+| Once per ref, before that ref is updated. Arguments: the ref name, the old
+  hash, and the new hash. Exit non-zero to reject just that ref.
+
+| `post-receive`
+| Once per push, after all refs are updated. Same standard input as
+  `pre-receive`. Used for notifications, deployments, and mirroring.
+|===
+
+== Examples
+
+Verify a Maven build before every commit:
+
+[source,sh]
+----
+#!/bin/sh
+# .git/hooks/pre-commit
+if [ -s pom.xml ]; then
+  echo "Running mvn verify"
+  if ! mvn clean verify; then
+    echo "Maven build failed"
+    exit 1
+  fi
+fi
+----
+
+Require a ticket reference in every commit message:
+
+[source,bash]
+----
+#!/bin/bash
+# .git/hooks/commit-msg
+if ! grep -qE "ticket [0-9]+" "$1"; then
+  echo "Commit message must reference a ticket, eg. 'ticket 123'" >&2
+  exit 1
+fi
+----
+
+Ask for confirmation before pushing `main`:
+
+[source,bash]
+----
+#!/bin/bash
+# .git/hooks/pre-push
+protected_branch=main
+current_branch=$(git branch --show-current)
+
+if [ "$current_branch" = "$protected_branch" ]; then
+  read -p "You're about to push $protected_branch, is that what you intended? [y|n] " -n 1 -r < /dev/tty
+  echo
+  [[ $REPLY =~ ^[Yy]$ ]] || exit 1
+fi
+exit 0
+----
+
+Refuse to push commits whose message starts with "WIP". This is based on the
+`pre-push.sample` that `git init` creates:
+
+[source,sh]
+----
+#!/bin/sh
+# .git/hooks/pre-push
+zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue        # Deleting a branch
+  if [ "$remote_sha" = "$zero" ]; then
+    range="$local_sha"                          # New branch: check all commits
+  else
+    range="$remote_sha..$local_sha"             # Existing branch: check new commits
+  fi
+  if [ -n "$(git rev-list -n 1 --grep '^WIP' "$range")" ]; then
+    echo "Found WIP commit in $local_ref, not pushing" >&2
+    exit 1
+  fi
+done
+exit 0
+----
+
+Forward pushes of branches named after Jira issues (eg. `JIRA-12345`) to
+another repository, from the server:
+
+[source,bash]
+----
+#!/bin/bash
+# hooks/post-receive
+while read -r old_sha new_sha ref; do
+  if [[ $ref =~ ^refs/heads/[A-Z]+-[0-9]+$ ]]; then
+    echo "Forwarding ${ref#refs/heads/} to other repository"
+    git push -q --force other_repos "$ref"
+  fi
+done
+----

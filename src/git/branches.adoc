@@ -1,0 +1,172 @@
+= Branches
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Creating and switching branches
+
+[source,sh]
+----
+git branch <name>                   # Create a branch at HEAD, stay where you are
+git branch <name> <start-point>     # Create a branch somewhere else
+
+git switch <name>                   # Switch to an existing branch
+git switch -c <name>                # Create a branch and switch to it
+git switch -c <name> <start-point>
+
+git checkout <name>                 # Older equivalents of the switch commands
+git checkout -b <name>
+git checkout -b <name> <start-point>
+
+git switch -                        # Switch back to the previous branch
+git checkout -                      # Same
+----
+
+A `<start-point>` is any revision: a branch, a commit hash, a tag, or a
+relative reference.
+
+[source,sh]
+----
+git switch -c <name> other-branch
+git switch -c <name> af295
+git switch -c <name> HEAD~5
+git switch -c <name> v1.0.5
+----
+
+== Branching from a remote branch
+
+[source,sh]
+----
+git switch -c <name> origin/<branch>    # New branch tracking origin/<branch>
+git switch <branch>                     # Shortcut, if exactly one remote has <branch>
+git checkout --track origin/<branch>    # Create <branch> tracking origin/<branch> (`-t`)
+----
+
+== Upstream tracking
+
+[source,sh]
+----
+git branch -u <remote>/<branch>                # Set the upstream of the current branch
+git branch -u <remote>/<branch> <local-branch> # ...of another branch (`--set-upstream-to`)
+git push -u <remote> <branch>                  # Push and set the upstream in one step
+git branch -vv                                 # Show each branch's upstream and ahead/behind counts
+----
+
+== Listing branches
+
+[cols="2,3",options="header"]
+|===
+| Goal | Command
+
+| List local branches | `git branch`
+| ...with the last commit | `git branch -v`
+| ...with the upstream too | `git branch -vv`
+| List remote-tracking branches | `git branch -r` (add `v` for the last commit)
+| List local and remote-tracking branches | `git branch -a` (or `--all`)
+| List branches merged into HEAD | `git branch --merged`
+| List branches not merged into HEAD | `git branch --no-merged`
+| List branches containing a commit | `git branch --contains <commit>`
+| ...including remote-tracking ones | `git branch -a --contains <commit>`
+| List branches matching a pattern | `git branch --list '<pattern>'`
+|===
+
+The current branch is marked with `*`. Without `--list`, `git branch <pattern>`
+would try to create a branch named `<pattern>`.
+
+== Renaming branches
+
+[source,sh]
+----
+git branch -m <new-name>                # Rename the current branch
+git branch -m <old-name> <new-name>     # Rename another branch
+git branch -M <old-name> <new-name>     # Rename even if <new-name> exists
+----
+
+To rename a branch on the remote too, rename it locally, delete the old remote
+branch, then push the new one:
+
+[source,sh]
+----
+git switch <old-name>
+git branch -m <new-name>
+git push origin --delete <old-name>
+git push -u origin <new-name>
+----
+
+== Deleting branches
+
+[source,sh]
+----
+git branch -d <branch>                  # Refuses if <branch> has unmerged commits
+git branch -D <branch>                  # Force (`--delete --force`)
+
+git push origin --delete <branch>       # Delete a branch on the remote
+git push origin :<branch>               # Older equivalent: push "nothing" to it
+
+git branch -dr origin/<branch>          # Delete a stale remote-tracking branch
+git fetch --prune                       # Delete all stale remote-tracking branches (`-p`)
+----
+
+== Cleaning up merged and gone branches
+
+After `git fetch --prune`, branches whose upstream has been deleted show as
+`[origin/<branch>: gone]` in `git branch -vv`. Delete them all:
+
+[source,sh]
+----
+git fetch -p && git branch -vv | awk '/: gone]/{print $1}' | xargs git branch -d
+----
+
+List remote branches that have no changes compared to `main`. This also finds
+branches that were squash-merged or rebase-merged, which `--merged` misses.
+
+[source,sh]
+----
+for branch in $(git branch -r | grep -v -e HEAD -e origin/main); do
+  [ -z "$(git diff main..."$branch")" ] && echo "$branch"
+done
+----
+
+== Orphan branches
+
+An orphan branch starts a new history, unconnected to any other branch. Its
+first commit has no parent.
+
+[source,sh]
+----
+git switch --orphan <branch>       # Starts with an empty working tree
+git checkout --orphan <branch>     # Keeps the current files, staged
+----
+
+== Moving recent commits to a new branch
+
+[source,sh]
+----
+git branch <new-branch>
+git reset --hard HEAD~2      # Go back 2 commits. Uncommitted work is lost.
+git switch <new-branch>
+----
+
+[source,plaintext]
+----
+Initial state           After git branch <new>    After git reset --hard HEAD~2
+                               new                       new
+                                ↓                         ↓
+A-B-C-D-E (HEAD)        A-B-C-D-E (HEAD)          A-B-C-D-E
+        ↑                       ↑                     ↑
+       main                    main                 main (HEAD)
+----
+
+== Pointing a branch at another commit
+
+A branch is just a pointer to a commit, so it can be moved freely.
+
+[source,sh]
+----
+git reset --hard <commit>            # Move the current branch (and the working tree)
+git branch -f <branch> <commit>      # Move another branch
+----
+
+The commits the branch used to point at are no longer on it. Recover them from
+the reflog if needed. See link:./undo.adoc[Undoing changes].

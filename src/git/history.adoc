@@ -1,0 +1,205 @@
+= History
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Viewing the log
+
+[source,sh]
+----
+git log                          # Full log, newest first. Press q to quit.
+git log -<n>                     # Last <n> commits, eg. `git log -3`
+git log --oneline                # One line per commit: short hash and subject
+git log --oneline --graph --decorate --all   # Graph of every branch and tag
+git log --stat                   # Files changed, with insertion/deletion counts
+git log -p                       # Full patch for each commit (`--patch`)
+git log --first-parent           # Follow only the first parent of merges
+git log --source                 # Show the ref each commit was reached from
+git log --show-signature         # Verify GPG signatures
+git log --use-mailmap            # Apply .mailmap to names and emails
+----
+
+Pass branch names to combine their histories, eg.
+`git log --oneline --graph HEAD develop origin/main`.
+
+[#formatting-the-log]
+== Formatting the log
+
+[source,sh]
+----
+git log --graph --pretty=format:'%C(red)%h%Creset -%C(yellow)%d%Creset %s %C(green)(%cr) %C(bold blue)<%an>%Creset'
+git log --pretty=format:'%h %ad | %s%d [%an]' --graph --date=short
+----
+
+[cols="1,3",options="header"]
+|===
+| Placeholder | Expands to
+
+| `%H` / `%h` | Commit hash, full / abbreviated.
+| `%d` | Ref names (branches, tags), like `--decorate`.
+| `%s` | Subject (first line of the message).
+| `%an` / `%ae` | Author name / email.
+| `%cn` / `%ce` | Committer name / email.
+| `%ad` | Author date, formatted per `--date=`.
+| `%ar` / `%cr` | Author / committer date, relative (eg. "3 days ago").
+| `%ai` / `%ci` | Author / committer date, ISO 8601-like.
+| `%C(<color>)` | Switch color, eg. `%C(red)`, `%C(bold cyan)`.
+| `%C(auto)` | Use the default colors for the next placeholder.
+| `%Creset` | Reset the color.
+|===
+
+Run `git help log` and see the "PRETTY FORMATS" section for the full list.
+
+== Filtering the log
+
+[source,sh]
+----
+git log --after "3 days ago"            # Also --since
+git log --after 2016-05-01
+git log --before 2016-06-01             # Also --until
+git log --author=<pattern>
+git log --grep "<pattern>"              # Search commit messages
+git log --all --grep "<pattern>"        # ...on every branch
+git log --grep "<pattern>" --invert-grep   # Commits whose message does not match
+git log -i --grep "<pattern>"           # Case-insensitive (`--regexp-ignore-case`)
+git log --diff-filter=D --summary       # Commits that deleted files
+git log main..feature                   # Commits on feature that are not on main
+----
+
+Date options accept the same flexible formats as GNU `date`. For more range
+syntax, see link:./revisions.adoc[Revisions].
+
+== Searching the content of changes
+
+The "pickaxe" options find the commits that introduced or removed some text.
+
+[source,sh]
+----
+git log -S"<string>"    # Commits that change the number of occurrences of <string>
+git log -G"<regex>"     # Commits whose diff has added or removed lines matching <regex>
+----
+
+`-S` finds where a string was added or deleted. `-G` also finds commits that
+merely edit a line containing the match. Add `-p` to see the matching diffs.
+
+== History of a range of lines
+
+[source,sh]
+----
+git log -L 1,20:index.html    # Commits that touched lines 1-20, with diffs
+----
+
+== Showing an object
+
+[source,sh]
+----
+git show                    # The last commit: message and diff
+git show <commit>           # Any commit, by full or abbreviated hash
+git show @~3                # The fourth-from-last commit
+git show @~3:               # The root tree as it was 3 commits ago
+git show @~3:src/app.js     # A file as it was 3 commits ago
+git show @:a.txt @:b.txt    # Two files, concatenated
+git show <tag>              # The tag message and the object it points to
+----
+
+== Blame
+
+`git blame` annotates each line of a file with the commit that last changed it.
+
+[source,sh]
+----
+git blame <file>
+git blame -e <file>             # Show author emails instead of names
+git blame -w <file>             # Ignore whitespace-only changes
+git blame -M <file>             # Detect lines moved or copied within the file
+git blame -C <file>             # ...and from other files changed in the same commit
+git blame --reverse <rev>.. <file>   # Walk history forward: when was each line last present?
+git blame --show-stats <file>
+git blame --porcelain <file>    # Machine-readable output (`-p`)
+----
+
+Other display options: `-l` (long hashes), `-t` (raw timestamps), `-n` (line
+numbers in the original commit), `-f` (file names in the original commit), and
+`-c` (the `git annotate` output format).
+
+Restrict the output with `-L <start>,<end>`. Each end can be a line number, a
+`/regex/`, or, for `<end>`, a `+<offset>` or `-<offset>`. Several ranges can be
+given, and they may overlap.
+
+[source,sh]
+----
+git blame -L 10,30 <file>
+git blame -L '/void main/,' <file>
+git blame -L 46,/void foo/ <file>
+git blame -L 108,+30 <file>
+git blame -L 215,-15 <file>
+git blame -L 10,30 -L 120,+10 <file>
+----
+
+== Contributor summaries
+
+`git shortlog` groups commits by author.
+
+[source,sh]
+----
+git shortlog                  # Commit subjects, grouped by author
+git shortlog -s               # Commit counts only (`--summary`)
+git shortlog -sn              # Sorted by count, descending (`--numbered`)
+git shortlog -sne             # With email addresses (`--email`)
+git shortlog -sn --all        # Across all branches
+git shortlog --format="%h %s" # Any `git log` format, instead of the subject
+git shortlog -w               # Wrap lines; see `-w[<width>[,<indent1>[,<indent2>]]]`
+----
+
+== Mailmap
+
+The same person often commits under several names or email addresses, which
+splits their entries in `git shortlog` and other statistics. A `.mailmap` file
+at the root of the repository maps them to one canonical identity:
+
+[source,plaintext]
+----
+# Canonical Name <canonical@email> Other Name <other@email>
+Patrick Rothfuss <fussy@kingkiller.com> Rothfuss, Patrick <fussy@kingkiller.com>
+Elizabeth Moon <emoon@marines.mil> E. Moon <emoon@scifi.org>
+----
+
+`git shortlog` and `git blame` apply it automatically. Pass `--use-mailmap` to
+`git log`, or set `log.mailmap true`.
+
+== Graphical history
+
+`gitk` is a history browser that ships with Git. It accepts most `git log`
+options.
+
+[source,sh]
+----
+gitk --all                            # Every ref, not just HEAD
+gitk <path>                           # History of one file
+gitk --ancestry-path <old> <new>      # Commits between two commits
+gitk v2.3..                           # Commits since a tag
+----
+
+`git gui` is the companion tool for crafting commits: staging files, hunks, or
+single lines, and amending the last commit.
+
+== Statistics recipes
+
+[source,sh]
+----
+# Number of commits on the current branch.
+git rev-list --count HEAD
+
+# Commits per day.
+git log --pretty=format:'%ad' --date=short | sort | uniq -c
+
+# Branches, most recently committed first.
+git for-each-ref --sort=-committerdate refs/heads/ \
+  --format='%(committerdate:short) %(committerdate:relative) %(refname:short)'
+
+# Lines of code per author, in text files at HEAD.
+git ls-files | while read -r f; do
+  file "$f" | grep -q text && git blame --line-porcelain -- "$f"
+done | sed -n 's/^author //p' | sort | uniq -c | sort -rn
+----

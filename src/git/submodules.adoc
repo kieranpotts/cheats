@@ -64,6 +64,45 @@ git add <submodule-path>
 git commit -m "Update <submodule-name> submodule"
 ----
 
+To update every submodule from the parent repository instead:
+
+[source,sh]
+----
+# Check out the commits recorded in the parent, eg. after a pull.
+git submodule update --recursive
+
+# Move submodules to the latest commit of their tracked branch on the remote.
+git submodule update --remote --recursive
+git submodule update --remote <submodule-path>   # One submodule only
+
+# Or run a pull inside every submodule.
+git submodule foreach git pull
+git submodule foreach git pull --rebase
+git submodule foreach git pull <remote> <branch>
+----
+
+These commands only change the submodules' working copies. `git status` then
+shows the submodule directories as modified. To record the new commits in the
+parent repository, stage and commit them:
+
+[source,sh]
+----
+git add <submodule-path>
+git commit -m "Update submodules"
+----
+
+== Following a branch
+
+A submodule always records a specific commit, the "gitlink" entry in the
+parent's index. `git submodule update --remote` moves it to the latest commit
+of a branch. Choose which branch when adding the submodule, or later:
+
+[source,sh]
+----
+git submodule add -b <branch> <url> <path>
+git config -f .gitmodules submodule.<name>.branch <branch>
+----
+
 == Removing a submodule
 
 Git has no built-in command to remove a submodule. You need to take several
@@ -84,9 +123,30 @@ rm -rf repos/<repo-name>
 rm -rf .git/modules/repos/<repo-name>
 ----
 
+What each step does:
+
+* `git submodule deinit` removes the submodule's entry from `.git/config` and
+  empties its directory, so `git submodule update`, `sync`, and `foreach` skip
+  it. On its own, it causes no change to commit in the parent: `git submodule
+  init` and `git submodule update` bring the submodule back.
+* `git rm` removes the submodule from the working tree and the index, and its
+  section from `.gitmodules`. Without a prior `deinit`, its entry in
+  `.git/config` remains.
+* Git keeps the submodule's repository in `.git/modules/`, in case you check
+  out an older commit that still has the submodule. Delete it to free the
+  space.
+
 == Moving a submodule
 
-To move a submodule to a new path:
+Since Git 1.8.5, `git mv` moves a submodule and updates `.gitmodules` for you:
+
+[source,sh]
+----
+git mv <old-path> <new-path>
+git commit -m "Move <submodule-name> submodule"
+----
+
+To move a submodule to a new path by hand:
 
 [source,sh]
 ----

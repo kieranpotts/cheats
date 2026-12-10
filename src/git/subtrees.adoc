@@ -1,0 +1,45 @@
+= Subtrees
+
+`git subtree` copies another repository's history into a subdirectory of your
+repository. Unlike a submodule, the files are committed in the parent
+repository, so a plain clone contains everything and nobody needs to run extra
+commands.
+
+== Adding a subtree
+
+[source,sh]
+----
+git remote add plugin https://example.com/plugin.git
+git subtree add --prefix=plugins/demo plugin main
+----
+
+`--prefix` is the directory to put the subtree in. `plugin` is the remote, and
+`main` is the branch to copy from it. Add `--squash` to import the subtree's
+history as a single commit.
+
+== Pulling updates
+
+[source,sh]
+----
+git subtree pull --prefix=plugins/demo plugin main
+----
+
+== Contributing changes back
+
+Split the commits that touched the prefix into a branch of their own, and push
+it to the subtree's repository:
+
+[source,sh]
+----
+git subtree push --prefix=plugins/demo plugin <branch>
+----
+
+Or backport specific commits by cherry-picking them with the subtree strategy:
+
+[source,sh]
+----
+git commit -am "New changes to be backported"
+git switch -c backport plugin/main
+git cherry-pick -x --strategy=subtree main
+git push plugin backport:main
+----

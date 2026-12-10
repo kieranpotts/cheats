@@ -1,0 +1,227 @@
+= Ignoring files
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Where ignore rules live
+
+[cols="1,3",options="header"]
+|===
+| File | Scope
+
+| `.gitignore`
+| Committed and shared. Rules apply to the directory that contains the file and
+  everything below it. A repository can have one in any directory.
+
+| `.git/info/exclude`
+| This clone only. Not committed. Same syntax.
+
+| Global excludes file
+| Every repository for the current user. Set with
+  `git config --global core.excludesFile ~/.gitignore_global`.
+|===
+
+Ignored files are not tracked, not reported by `git status` or `git diff`, and
+not staged by `git add -A`. Ignore rules only affect untracked files. A file
+that is already tracked stays tracked until you remove it from the index. See
+<<stop-tracking-a-committed-file>>.
+
+Use the global excludes file for personal and platform clutter, eg. macOS
+`.DS_Store`, Windows `Thumbs.db`, or editor swap files. Keep project-specific
+rules, such as build output, in the committed `.gitignore`, so that every clone
+gets them.
+
+== Pattern syntax
+
+[source,plaintext]
+----
+# Lines starting with # are comments.
+# A # later in a line is part of the pattern, not a comment.
+
+# Ignore file.ext in any directory.
+file.ext
+
+# A leading slash anchors the pattern to this .gitignore's directory.
+/file.ext
+# So does a slash in the middle.
+dir/file.ext
+
+# A trailing slash matches directories only, with their contents.
+bin/
+# Without it, files and directories named "bin" both match.
+bin
+
+# Every .class file, at any depth.
+*.class
+# Only at the top level.
+/*.class
+# Only directly inside java/.
+java/*.apk
+
+# Character class: build/ and Build/.
+[bB]uild/
+
+# Any directory called DirectoryA, at any depth.
+**/DirectoryA/
+# DirectoryB anywhere below DirectoryA.
+DirectoryA/**/DirectoryB/
+
+# Ignore all .txt files, except important.txt.
+*.txt
+!important.txt
+
+# A backslash escapes a leading # or !.
+\#*#
+\!excludethis
+----
+
+== Exceptions in ignored directories
+
+A `!` rule cannot re-include a file if a parent directory is excluded, because
+Git does not look inside excluded directories. Ignore the directory's contents
+rather than the directory itself, then re-include what you need:
+
+[source,plaintext]
+----
+# Does not work: folder/*.txt stays ignored.
+folder/
+!folder/*.txt
+
+# Works.
+folder/*
+!folder/*.txt
+----
+
+== Checking why a file is ignored
+
+[source,sh]
+----
+git check-ignore <path>...             # Print the paths that are ignored
+git check-ignore -v <path>...          # ...with the source file, line number, and pattern
+git status --ignored                   # List ignored files and directories
+git status --ignored --untracked-files=all   # List ignored files inside ignored directories too
+----
+
+[source,plaintext]
+----
+$ git check-ignore -v example.o Readme.md
+.gitignore:1:*.o        example.o
+----
+
+[#stop-tracking-a-committed-file]
+== Stop tracking a committed file
+
+[source,sh]
+----
+git rm --cached <file>      # Remove from the index, keep on disk
+echo "<file>" >> .gitignore
+git commit -m "Stop tracking <file>"
+----
+
+The file's old content remains in history. Other clones delete their copy of
+the file when they pull this commit.
+
+To untrack everything that a newly added `.gitignore` rule now covers:
+
+[source,sh]
+----
+git rm -r --cached .        # Remove everything from the index; files stay on disk
+git add .                   # Re-add everything that is not ignored
+git commit -m "Remove files that are now in .gitignore"
+----
+
+Do this with no other pending changes, so the commit contains only the
+deletions.
+
+[#ignoring-changes-to-tracked-files]
+== Ignoring changes to tracked files
+
+Sometimes a file must be tracked, eg. a config template, but you need local
+edits to it that must never be committed. Two index flags can hide those edits.
+
+[source,sh]
+----
+git update-index --skip-worktree <file>       # Hide local changes to <file>
+git update-index --no-skip-worktree <file>    # Undo
+
+git update-index --assume-unchanged <file>    # Tell Git not to check <file> for changes
+git update-index --no-assume-unchanged <file> # Undo
+
+git ls-files -v | grep '^S'                   # List skip-worktree files
+git ls-files -v | grep '^[[:lower:]]'         # List assume-unchanged files
+----
+
+* *`--skip-worktree`* is the right choice for files you change locally on
+  purpose, eg. environment-specific configuration. Git keeps your version. If
+  the file changes upstream, Git refuses to overwrite it, and you must deal
+  with that by hand. It also interferes with stashing.
+* *`--assume-unchanged`* is a performance hint, for large files you promise not
+  to change. Git may drop the flag, and your local changes, when the file is
+  updated by a pull or a stash.
+
+If both are set, skip-worktree takes precedence.
+
+Convenience aliases:
+
+[source,ini]
+----
+[alias]
+    hide = update-index --skip-worktree
+    unhide = update-index --no-skip-worktree
+    hidden = "!git ls-files -v | grep '^S' | cut -c 3-"
+----
+
+== Ignoring part of a file
+
+A `clean` filter can strip lines from a file before Git sees it, so they never
+appear in diffs or commits. For example, to hide every line marked
+`// NOCOMMIT`:
+
+[source,ini]
+----
+# .git/config
+[filter "nocommit"]
+    clean = grep -v NOCOMMIT
+----
+
+[source,plaintext]
+----
+# .git/info/attributes (local) or .gitattributes (shared)
+file1.c filter=nocommit
+----
+
+Caveats: filters slow Git down, especially on Windows, and the hidden lines can
+disappear from the working tree file when Git rewrites it, eg. on checkout. A
+matching `smudge` filter can restore them, but that is trickier.
+
+== Empty directories
+
+Git tracks files, not directories, so it cannot commit an empty directory. The
+convention is to add an empty placeholder file, often called `.gitkeep`:
+
+[source,sh]
+----
+mkdir -p build
+touch build/.gitkeep
+git add build/.gitkeep
+----
+
+The name has no special meaning to Git. To keep a directory whose contents are
+generated, ignore everything inside it except the placeholder:
+
+[source,plaintext]
+----
+# build/.gitignore
+*
+!.gitignore
+----
+
+== Templates
+
+Start from a ready-made `.gitignore` for your language and tools:
+
+* https://github.com/github/gitignore
+* https://www.toptal.com/developers/gitignore (formerly gitignore.io)
+
+Most hosting services also offer a template when you create a repository.

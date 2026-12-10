@@ -1,0 +1,199 @@
+= Remotes
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Listing remotes
+
+[source,sh]
+----
+git remote                          # Names only
+git remote -v                       # Names with fetch and push URLs (`--verbose`)
+git remote show <remote>            # Details: URLs, HEAD branch, tracked branches
+git remote get-url <remote>         # The URL only
+----
+
+[#adding-remotes]
+== Adding remotes
+
+[source,sh]
+----
+git remote add <name> <url>
+git fetch <name>                    # Create the <name>/<branch> remote-tracking branches
+----
+
+When you work on a fork, add the original repository as a second remote, by
+convention called `upstream`, so you can fetch its changes:
+
+[source,sh]
+----
+git remote add upstream https://github.com/<owner>/<repo>.git
+git fetch upstream
+git merge upstream/main             # Or rebase onto it
+----
+
+== Changing remote URLs
+
+[source,sh]
+----
+git remote set-url <remote> <url>
+git remote set-url --add <remote> <url>   # Add a further URL, rather than replace
+git remote set-url --push <remote> <url>  # Change the push URL only
+----
+
+Change the URL when the repository moves, when it is renamed on the host
+(otherwise you get "repository not found"), or to switch from HTTPS to SSH:
+
+[source,sh]
+----
+git remote set-url origin git@github.com:<owner>/<repo>.git
+----
+
+For SSH keys, see link:../ssh/key-generation.adoc[SSH key generation] and
+link:../ssh/github-authentication.adoc[GitHub authentication].
+
+== Renaming and removing remotes
+
+[source,sh]
+----
+git remote rename <old> <new>       # Remote-tracking branches and config are updated too
+git remote remove <name>            # Or `rm`. Removes its remote-tracking branches and config.
+----
+
+== Fetching
+
+[source,sh]
+----
+git fetch                           # The upstream remote, usually origin
+git fetch <remote>
+git fetch --all                     # Every remote
+git fetch --prune                   # Also delete remote-tracking branches that are gone (`-p`)
+git fetch --all --prune
+git config --global fetch.prune true   # Always prune
+----
+
+== Querying a remote without fetching
+
+`git ls-remote` lists the references in a remote repository without cloning or
+fetching it.
+
+[source,sh]
+----
+git ls-remote <remote-or-url>
+git ls-remote --heads <remote>     # Branches only
+git ls-remote --tags <remote>      # Tags only
+git ls-remote --refs <remote>      # Omit the peeled ^{} entries
+git ls-remote --get-url <remote>   # Effective URL, after insteadOf rewriting
+----
+
+An entry such as `refs/tags/v0.1.6^{}` is the commit that the annotated tag
+`v0.1.6` points to.
+
+== Pulling
+
+`git pull` is `git fetch` followed by `git merge` (or `git rebase`) of the
+upstream branch.
+
+[source,sh]
+----
+git pull                            # From the upstream of the current branch
+git pull <remote> <branch>          # From a specific remote and branch, or a URL and commit
+git pull --rebase                   # Rebase local commits onto upstream, instead of merging
+git pull --no-rebase                # Merge, overriding a rebase config
+git pull --ff-only                  # Fail unless a fast-forward is possible
+git pull --rebase --autostash       # Stash local changes around the rebase
+git pull --recurse-submodules       # Also update submodules
+----
+
+To inspect incoming changes before integrating them, fetch and merge
+separately:
+
+[source,sh]
+----
+git fetch origin
+git log --oneline ..origin/<branch>  # What's incoming?
+git merge origin/<branch>
+----
+
+To make pulls rebase by default:
+
+[source,sh]
+----
+git config --global pull.rebase true               # All branches
+git config branch.<branch>.rebase true             # One existing branch
+git config --global branch.autosetuprebase always  # Every newly created branch
+----
+
+To discard local commits and changes and match the remote exactly:
+
+[source,sh]
+----
+git fetch
+git reset --hard origin/<branch>
+----
+
+[WARNING]
+======
+Uncommitted changes discarded by `git reset --hard` cannot be recovered.
+Discarded commits can be recovered from the reflog.
+======
+
+[TIP]
+======
+If a pull fails with "permission denied" on files inside `.git`, another user
+(often `root`) has written to the repository. Restore your ownership with
+`sudo chown -R <user>:<group> .git/`.
+======
+
+== Pushing
+
+[source,sh]
+----
+git push                                 # The current branch to its upstream
+git push <remote> <branch>               # A branch to the same-named remote branch
+git push -u <remote> <branch>            # ...and set it as the upstream (`--set-upstream`)
+git push <remote> <local>:<remote-branch>  # A local branch to a differently named remote branch
+git push <remote> <commit>:<remote-branch> # One commit and its ancestors, not the whole branch
+git push <remote> --delete <branch>      # Delete a remote branch
+git push <remote> :<branch>              # Same, by pushing "nothing" to it
+git push --tags                          # All local tags missing from the remote
+----
+
+To push to a new, empty repository, create it on the host, then:
+
+[source,sh]
+----
+git remote add origin <url>
+git push -u origin main
+----
+
+[#force-pushing]
+== Force pushing
+
+A force push is needed after rewriting history that was already pushed, eg.
+after a rebase or an amend. It overwrites the remote branch with your local
+one.
+
+[source,sh]
+----
+git push --force-with-lease     # Fails if the remote has commits you have not fetched
+git push --force                # Overwrites unconditionally (`-f`)
+----
+
+Prefer `--force-with-lease`, which protects other people's recent pushes. Only
+force push when nobody else has pulled the commits you are replacing, or
+coordinate with them first: their next pull fails, because their history has
+diverged from the remote.
+
+== Default push behavior
+
+`push.default` controls what `git push` does with no arguments.
+
+[source,sh]
+----
+git config --global push.default simple    # Push to the upstream, only if the names match (the default)
+git config --global push.default current   # Push to the same-named remote branch, upstream or not
+git config --global push.default upstream  # Push to the upstream, whatever it is called
+git config --global push.default matching  # Push every branch that exists on both sides
+----

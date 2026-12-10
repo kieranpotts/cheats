@@ -1,0 +1,155 @@
+= Diffs
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== What to compare
+
+[source,sh]
+----
+git diff                    # Working tree vs the index: unstaged changes
+git diff --staged           # Index vs HEAD: staged changes (`--cached` is a synonym)
+git diff HEAD               # Working tree vs HEAD: staged and unstaged changes
+git diff <commit>           # Working tree vs <commit>
+git diff <a> <b>            # Commit <a> vs commit <b>
+git diff <a>..<b>           # Same as above; the dots are optional
+git diff @~3..@             # Changes made in the last 3 commits
+git diff HEAD^ HEAD         # Changes made in the last commit
+----
+
+`git diff` with no arguments shows only what you could still `git add`. If a
+file was staged and then edited again, it shows the difference between the
+staged version and the working tree.
+
+== Comparing branches
+
+[source,sh]
+----
+git diff main feature       # Tip of main vs tip of feature (same as main..feature)
+git diff main...feature     # Changes on feature since it branched from main
+----
+
+Three dots compare against the merge base, ie.
+`git diff $(git merge-base main feature) feature`. This is usually what you
+want when reviewing a feature branch.
+
+== Limiting to paths
+
+[source,sh]
+----
+git diff <path>                       # One file or directory
+git diff <commit> <path>              # Working tree vs <commit>, for <path> only
+git diff <a> <b> <path>               # Between two commits, for <path> only
+git diff <a> <b> -- <path>            # Use -- if a path could be mistaken for a revision
+----
+
+== Output formats
+
+[source,sh]
+----
+git diff --stat <commit>              # Summary of changed files and line counts
+git diff --name-only <commit>         # Changed file names only
+git diff --name-status <commit>       # Names with status: M (modified), A (added), D (deleted), R (renamed)
+git diff --summary                    # Creations, renames, and mode changes
+git diff --raw                        # Raw format
+git diff --word-diff                  # Show changes within lines: [-old-]{+new+}
+git diff --word-diff=color            # Same, marked with color only
+git diff --color-words                # Shorthand for the above
+git diff --color=always | less -R     # Keep colors when piping
+git diff --check                      # Warn about conflict markers and whitespace errors
+git diff --diff-algorithm=histogram   # Or myers (default), minimal, patience
+git diff --full-index --binary        # A patch that includes binary changes
+git diff -a                           # Treat all files as text (`--text`)
+----
+
+`--word-diff` is invaluable for prose and long lines. `--check` exits with a
+non-zero status if it finds problems, which suits a pre-commit hook. What
+counts as a whitespace error is controlled by `core.whitespace`.
+
+== Patches for the patch command
+
+By default, `git diff` prefixes paths with `a/` and `b/`, so its output applies
+with `patch -p1`. To produce a patch that applies with `patch -p0`:
+
+[source,sh]
+----
+git diff --no-prefix > <file>.patch
+patch -p0 < <file>.patch
+----
+
+To exchange commits rather than raw diffs, see link:./patches.adoc[Patches].
+
+== Diffing non-text files
+
+A `textconv` driver converts files to text before diffing. Define the driver in
+your Git config, then assign it to file patterns in `.gitattributes`.
+
+UTF-16 files, eg. iOS and macOS `.strings` files:
+
+[source,ini]
+----
+# ~/.gitconfig
+[diff "utf16"]
+    textconv = "iconv -f utf-16 -t utf-8"
+----
+
+[source,plaintext]
+----
+# .gitattributes
+*.strings diff=utf16
+----
+
+Binary property list files:
+
+[source,ini]
+----
+# ~/.gitconfig
+[diff "plist"]
+    textconv = plutil -convert xml1 -o -
+----
+
+[source,plaintext]
+----
+# .gitattributes
+*.plist diff=plist
+----
+
+== Comparing trees with diff-tree
+
+`git diff-tree` is the plumbing command that compares two tree objects. It is
+handy in scripts.
+
+[source,sh]
+----
+git diff-tree --no-commit-id --name-only -r <commit>   # Files changed in a commit
+git diff-tree -r --root <commit>                      # Include the root commit, diffed against an empty tree
+----
+
+[cols="1,3",options="header"]
+|===
+| Option | Effect
+
+| `-r` | Recurse into subdirectories.
+| `--root` | Show the initial commit as a diff against an empty tree.
+| `-p`, `-u` | Output in patch format.
+| `--stat`, `--numstat` | Output a diffstat, human-readable or numeric.
+| `--name-only`, `--name-status`
+| Output changed file names, without or with status.
+| `-M`, `-C` | Detect renames, and copies.
+| `-S<string>` | Find file pairs where only one side contains the string.
+| `--pickaxe-all`
+| With `-S`, show all files in the change, not only the matching ones.
+| `-R` | Swap the two inputs.
+| `-z` | Terminate lines with NUL, for safe parsing.
+|===
+
+== Graphical diffs
+
+[source,sh]
+----
+git difftool -t meld --dir-diff                # Whole working tree
+git difftool -t meld --dir-diff <a> <b>        # Between two commits
+----
+
+See link:./mergetool.adoc[Merge tools].

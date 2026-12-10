@@ -1,0 +1,121 @@
+= Repositories
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Creating a repository
+
+[source,sh]
+----
+git init              # Turn the current directory into a repository
+git init <directory>  # Create a new directory and initialize it
+----
+
+This creates a hidden `.git` directory that holds the whole repository. A
+typical first commit:
+
+[source,sh]
+----
+git init
+git status             # Check what Git would add before adding anything
+git add <path>...      # Or `git add .` to add everything
+git commit -m "Initial commit"
+----
+
+Create a `.gitignore` file before the first `git add .`, so build output and
+secrets never enter the history. See link:./ignore.adoc[Ignoring files].
+
+== Sharing a repository via a bare remote
+
+A bare repository has no working tree, only the contents of `.git`. Use one as
+the central copy that others push to and fetch from.
+
+[source,sh]
+----
+# On the server.
+git init --bare /path/to/repo.git
+
+# On the local machine.
+git remote add origin ssh://<user>@<server>/path/to/repo.git
+git push --set-upstream origin <branch>
+----
+
+`--set-upstream` (or `-u`) records `origin/<branch>` as the upstream branch, so
+later argument-less commands like `git pull` and `git push` know where to go.
+
+== Cloning
+
+[source,sh]
+----
+git clone <url>                # Clone into a directory named after the repo
+git clone <url> <directory>    # Clone into a named directory
+git clone <url> .              # Clone into the current directory
+----
+
+The target directory must be empty or not yet exist. Most hosts offer both
+HTTPS and SSH URLs, which are equivalent apart from authentication:
+
+[source,sh]
+----
+git clone https://github.com/<owner>/<repo>.git
+git clone git@github.com:<owner>/<repo>.git
+----
+
+== Cloning one branch
+
+[source,sh]
+----
+git clone --branch <branch> <url>                   # Check out <branch> instead of the default
+git clone --branch <branch> --single-branch <url>   # Fetch only <branch>'s history
+----
+
+`-b` is short for `--branch`. Without `--single-branch`, every branch is still
+fetched. To undo `--single-branch` later and fetch all branches:
+
+[source,sh]
+----
+git remote set-branches origin '*'
+git fetch origin
+----
+
+This is equivalent to resetting the fetch refspec by hand:
+
+[source,sh]
+----
+git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
+----
+
+== Shallow clones
+
+A shallow clone fetches only recent history. It is much faster for large
+repositories, eg. in CI.
+
+[source,sh]
+----
+git clone --depth 1 <url>     # Latest commit only
+git clone --depth 50 <url>    # Last 50 commits
+
+git fetch --depth=1000        # Deepen an existing shallow clone
+git fetch --unshallow         # Fetch the rest of the history
+----
+
+You may not be able to resolve merges in a shallow clone. Fetch at least as
+much history as you need to reach the merge base.
+
+== Cloning with submodules
+
+[source,sh]
+----
+git clone --recurse-submodules <url>
+----
+
+`--recursive` is an older alias. See link:./submodules.adoc[Submodules].
+
+== Finding repositories on disk
+
+[source,sh]
+----
+find "$HOME" -type d -name .git
+locate -ber '\.git$'    # Much faster, if mlocate or plocate is installed
+----

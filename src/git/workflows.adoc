@@ -1,0 +1,84 @@
+= Workflows
+:toc: macro
+:toc-title: Contents
+
+toc::[]
+
+== Centralized workflow
+
+Everyone commits directly to `main` in one shared repository. This is the
+classic model of centralized version control systems such as Subversion and
+CVS.
+
+Because `main` changes rapidly, everyone must pull the latest changes before
+pushing, and much time can go into resolving conflicts. Git supports this
+model, but it was designed as a distributed system so that teams have more
+flexible options.
+
+== Feature branch workflow
+
+All feature development happens in dedicated branches, never directly on
+`main`.
+
+* Several developers can work on a feature without disturbing the main code
+  base.
+* `main` never contains broken code, which suits continuous integration.
+* Feature branches can be discussed and reviewed in pull requests before they
+  are merged. A pull request can also be opened early, to ask colleagues for
+  help.
+
+== Gitflow
+
+Gitflow, proposed by Vincent Driessen, is a special case of the feature branch
+workflow, with several long-lived branches with defined roles.
+
+[cols="1,3",options="header"]
+|===
+| Branch | Role
+
+| `main`
+| Always the latest production code. Each release is tagged with its version
+  number, eg. following semantic versioning, for reference and rollback.
+
+| `develop`
+| The latest development work. Feature branches are merged here.
+
+| `feature/*`
+| One branch per larger feature, branched from and merged back into `develop`.
+  Finished features can be integrated independently of each other.
+
+| `release/*`
+| Prepares a release: branched from `develop`, used for last-minute changes
+  such as bumping version numbers, then merged into both `main` and `develop`.
+
+| `hotfix/*`
+| Urgent fixes that cannot wait for the next release. Branched from `main` and
+  merged back into both `main` and `develop`.
+|===
+
+== GitHub flow
+
+A lightweight workflow, popular in open source, that suits teams that deploy
+continuously. Scott Chacon's original rules:
+
+. Anything in `main` is deployable.
+. To work on something new, create a descriptively named branch off `main`, eg.
+  `new-oauth2-scopes`.
+. Commit to that branch locally, and regularly push your work to the
+  same-named branch on the server.
+. When you need feedback or help, or you think the branch is ready to merge,
+  open a pull request.
+. After someone else has reviewed and approved the feature, merge it into
+  `main`.
+. Once it is merged and pushed to `main`, deploy immediately.
+
+== Forking workflow
+
+Instead of one shared repository, each developer has their own fork of the main
+repository on the server. Developers push to their own forks, and open pull
+requests from their forks to the main repository. Only the maintainers can push
+to the main repository, and they integrate contributions when appropriate.
+
+Contributors keep their forks up to date by fetching from the main repository,
+added as a remote called `upstream`. See
+link:./remotes.adoc#adding-remotes[Adding remotes].
