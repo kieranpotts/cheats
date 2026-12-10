@@ -225,9 +225,25 @@ them in the regex, eg. `(?i)`.
 | `(?x)`
 | Ignores whitespace in the regex, and comments that start with `#`.
 
+| `UNICODE_CASE`
+| `(?u)`
+| With `CASE_INSENSITIVE`, ignores case for all Unicode letters, not only ASCII ones.
+
 | `UNICODE_CHARACTER_CLASS` (7)
 | `(?U)`
-| Makes `\d`, `\w`, and similar syntax use Unicode instead of ASCII.
+| Makes `\d`, `\w`, and similar syntax use Unicode instead of ASCII. It also turns on `UNICODE_CASE`.
+
+| `UNIX_LINES`
+| `(?d)`
+| Treats only `\n` as a line break, for `.`, `^`, and `$`.
+
+| `CANON_EQ`
+| None
+| Treats characters as equal if they have the same canonical form in Unicode, eg. `é` as one character, and `e` followed by a combining accent. It's slow.
+
+| `LITERAL`
+| None
+| Treats the whole regex as plain text, like `Pattern.quote()`. Only `CASE_INSENSITIVE` and `UNICODE_CASE` still have an effect.
 |===
 
 [source,java]

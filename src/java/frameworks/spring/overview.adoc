@@ -113,6 +113,67 @@ more than one of them in the same application.
 Spring Boot creates the container for you when you call
 `SpringApplication.run()`.
 
+Without Spring Boot, you can also tell the container which packages to scan. Add
+`@ComponentScan("com.example")` to a configuration class, or call `scan()`
+before `refresh()`. The container isn't ready until `refresh()` has been called.
+The constructors that take classes or packages call it for you.
+
+[source,java]
+----
+var context = new AnnotationConfigApplicationContext();
+context.scan("com.example");
+context.refresh();
+
+/* The same, in one step. */
+var context2 = new AnnotationConfigApplicationContext("com.example");
+----
+
+Your classes don't need to extend Spring's classes or implement its interfaces.
+They're usually plain Java objects, with some annotations. This makes them easy
+to test without Spring.
+
+== Modules
+
+Spring Framework is divided into modules, which are separate JAR files. Add only
+the ones that you need. Most of them depend on the core container.
+
+[cols="1,3"]
+|===
+| Module | Contents
+
+| `spring-core`, `spring-beans`
+| Basic utilities, and the `BeanFactory`.
+
+| `spring-context`
+| `ApplicationContext`, annotations such as `@Component`, events, scheduling, and validation. It also brings in `spring-core`, `spring-beans`, `spring-aop`, and `spring-expression`.
+
+| `spring-aop`
+| Aspect-oriented programming (AOP), which adds behavior to beans using proxies, eg. for transactions.
+
+| `spring-expression`
+| The Spring Expression Language (SpEL). See link:./spel.adoc[SpEL].
+
+| `spring-jdbc`
+| `JdbcTemplate` and `JdbcClient`. See link:./jdbc-template.adoc[JdbcTemplate].
+
+| `spring-tx`
+| Transaction management, such as `@Transactional`.
+
+| `spring-orm`
+| Support for JPA and Hibernate. See link:../hibernate/overview.adoc[Hibernate].
+
+| `spring-web`, `spring-webmvc`
+| HTTP clients, and Spring MVC for web applications. See link:./web-mvc.adoc[Spring MVC].
+
+| `spring-webflux`
+| Reactive web applications.
+
+| `spring-test`
+| Support for tests, such as a container for each test class.
+|===
+
+To create a container using annotations, `spring-context` is enough.
+
 == Spring Framework and Spring Boot
 
 Spring Boot is built on Spring Framework, and doesn't replace it. It uses the

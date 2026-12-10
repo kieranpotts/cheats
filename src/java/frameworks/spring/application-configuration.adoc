@@ -11,3 +11,199 @@ behaviors of the application, such as:
 * *Database parameters*: Connection properties and connection pool size.
 
 * *Logging levels*: Adjust logging detail between environments.
+
+For the format of properties files, see
+link:../../apis/io/properties.adoc[Properties files].
+
+== The environment
+
+Spring's `Environment` gets properties from several *property sources*, such as
+system properties, environment variables, and properties files. If more than one
+source has the same property, the first source wins.
+
+In Spring Boot, the following are some of the main sources, from highest to
+lowest priority.
+
+1. Command-line arguments, eg. `--server.port=9090`.
+2. Java system properties, eg. `-Dserver.port=9090`.
+3. Environment variables, eg. `SERVER_PORT=9090`.
+4. Profile-specific files, eg. `application-dev.properties`.
+5. `application.properties` and `application.yml`.
+6. Files added with `@PropertySource`.
+
+Spring Boot matches names loosely. For example, the environment variable
+`SPRING_DATASOURCE_URL` sets the property `spring.datasource.url`.
+
+You can inject the `Environment` and get properties from it. But it's usually
+better to inject the values themselves.
+
+[source,java]
+----
+@Component
+class Mailer {
+  Mailer(Environment env) {
+    String host = env.getProperty("mail.host", "localhost");
+    String user = env.getRequiredProperty("mail.user"); // Throws if missing.
+  }
+}
+----
+
+== Injecting values
+
+Use `@Value` with a `${...}` placeholder to inject a property into a field or a
+constructor parameter. Spring converts the text to the parameter's type. Add a
+default after a colon. If there's no default and the property is missing, the
+application won't start.
+
+[source,properties]
+----
+mail.host=smtp.example.com
+mail.port=587
+mail.recipients=ada@example.com,alan@example.com
+----
+
+[source,java]
+----
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+class MailSettings {
+  private final String host;
+  private final int port;
+  private final List<String> recipients;
+  private final boolean tls;
+
+  MailSettings(
+    @Value("${mail.host}") String host,
+    @Value("${mail.port}") int port,
+    @Value("${mail.recipients}") List<String> recipients, // Spring Boot splits it.
+    @Value("${mail.tls:true}") boolean tls // The default is true.
+  ) {
+    this.host = host;
+    this.port = port;
+    this.recipients = recipients;
+    this.tls = tls;
+  }
+}
+----
+
+`${...}` is a property placeholder. `#{...}` is a SpEL expression, which can
+contain placeholders. See link:./spel.adoc[SpEL].
+
+For groups of related properties, Spring Boot's `@ConfigurationProperties` is
+often better than many `@Value` annotations. It binds all the properties with a
+prefix to one object, such as a record.
+
+[source,java]
+----
+@ConfigurationProperties("mail")
+record MailProperties(String host, int port, List<String> recipients) {}
+----
+
+Register it with `@ConfigurationPropertiesScan` or
+`@EnableConfigurationProperties(MailProperties.class)`.
+
+== Loading properties files
+
+Spring Boot loads `application.properties` automatically. Without Spring Boot,
+or to load other files, add `@PropertySource` to a configuration class. It
+doesn't support YAML files.
+
+Without Spring Boot, also register a `PropertySourcesPlaceholderConfigurer`
+using a `static` `@Bean` method. Otherwise, a placeholder that can't be found is
+injected as the text itself, eg. `"${mail.host}"`, instead of stopping the
+application from starting.
+
+[source,java]
+----
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.PropertySource;
+import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
+
+@Configuration
+@PropertySource("classpath:mail.properties")
+@PropertySource(value = "file:/etc/app/mail.properties", ignoreResourceNotFound = true)
+class AppConfig {
+  @Bean
+  static PropertySourcesPlaceholderConfigurer placeholders() {
+    return new PropertySourcesPlaceholderConfigurer();
+  }
+}
+----
+
+In XML, use `<context:property-placeholder>`. Older applications use a
+`PropertyPlaceholderConfigurer` bean instead. It's deprecated since Spring
+Framework 5.2.
+
+[source,xml]
+----
+<context:property-placeholder location="classpath:mail.properties"/>
+----
+
+[#profiles]
+== Profiles
+
+A *profile* is a named group of beans, which are only created when the profile
+is active. Use profiles for beans that differ between environments, eg. a
+`DataSource` for tests and one for production.
+
+Add `@Profile` to a `@Component` class, a `@Configuration` class, or a `@Bean`
+method. You can use `!`, `&`, and `|` in the name.
+
+[source,java]
+----
+@Configuration
+@Profile("production")
+class ProductionConfig {}
+
+@Bean
+@Profile("!production") // When the production profile isn't active.
+DataSource testDataSource() {
+  return new EmbeddedDatabaseBuilder().build();
+}
+----
+
+If no profiles are active, the `default` profile is active. Beans without
+`@Profile` are always created.
+
+[cols="2,3"]
+|===
+| Where | How to activate profiles
+
+| `application.properties`
+| `spring.profiles.active=dev,hsqldb`
+
+| Command line
+| `--spring.profiles.active=dev` or `-Dspring.profiles.active=dev`
+
+| Environment variable
+| `SPRING_PROFILES_ACTIVE=dev`
+
+| Code, with Spring Boot
+| `app.setAdditionalProfiles("dev")`, before `app.run()`
+
+| Code, without Spring Boot
+| `context.getEnvironment().setActiveProfiles("dev")`, before `context.refresh()`
+
+| Tests
+| `@ActiveProfiles("dev")` on the test class
+|===
+
+Spring Boot also loads `application-<profile>.properties` for each active
+profile. Its properties override those in `application.properties`.
+
+In XML, put the beans for a profile in a nested `<beans>` element. It MUST come
+after any other elements in the file.
+
+[source,xml]
+----
+<beans profile="dev">
+  <bean id="dataSource" class="com.example.TestDataSource"/>
+</beans>
+----
+
+Profiles are one type of condition. For other conditions, eg. a property's
+value, see link:./conditional-beans.adoc[Conditional beans].

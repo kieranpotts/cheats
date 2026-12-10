@@ -56,3 +56,52 @@ Commonly used annotations in Spring Boot include:
   repository. Beyond encapsulating data access logic, Spring uses this
   annotation to translate specific persistence exceptions into its own generic,
   unchecked data access exception hierarchy.
+
+== Other annotations
+
+The following annotations are covered on other pages.
+
+[cols="2,3,2"]
+|===
+| Annotation | Use | See
+
+| `@Component`, `@Bean`, `@Configuration`
+| Define beans.
+| link:./overview.adoc[Overview]
+
+| `@Qualifier`, `@Primary`, `@Fallback`
+| Choose between beans of the same type.
+| link:./dependency-injection.adoc[Dependency injection]
+
+| `@Inject`, `@Named`
+| Jakarta alternatives to `@Autowired` and `@Component`.
+| link:./dependency-injection.adoc[Dependency injection]
+
+| `@Scope`, `@Lazy`, `@Lookup`
+| Control when beans are created, and how many.
+| link:./bean-scopes.adoc[Bean scopes and lifecycle]
+
+| `@PostConstruct`, `@PreDestroy`
+| Run code after a bean is created, and before it's destroyed.
+| link:./bean-scopes.adoc[Bean scopes and lifecycle]
+
+| `@Value`, `@PropertySource`, `@Profile`
+| Inject properties, load properties files, and choose beans for each environment.
+| link:./application-configuration.adoc[Application configuration]
+
+| `@Conditional`, `@ConditionalOnProperty`
+| Register beans only if a condition is true.
+| link:./conditional-beans.adoc[Conditional beans]
+
+| `@Valid`, `@Validated`
+| Validate objects and method parameters.
+| link:./validation.adoc[Bean validation]
+
+| `@EnableScheduling`, `@Scheduled`
+| Run methods at fixed intervals or times.
+| link:./scheduling.adoc[Scheduling tasks]
+
+| `@EnableWebMvc`
+| Configure Spring MVC without Spring Boot.
+| link:./web-mvc.adoc[Spring MVC]
+|===

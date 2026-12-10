@@ -1,0 +1,167 @@
+= Spring: Spring Expression Language (SpEL)
+
+The *Spring Expression Language (SpEL)* calculates values while the application
+runs. It can get properties, call methods, refer to other beans, and work with
+collections. It's in the `spring-expression` module.
+
+Spring uses SpEL in several places, such as `@Value`, XML configuration,
+`@ConditionalOnExpression`, Spring Security's `@PreAuthorize`, and caching
+annotations.
+
+== Expressions in annotations
+
+In `@Value` and XML, put the expression in `#{...}`. This is different from
+`${...}`, which is a property placeholder. Spring replaces the placeholders
+first, so an expression can contain them. See
+link:./application-configuration.adoc[Application configuration].
+
+[source,java]
+----
+@Component
+class Settings {
+  /* A system property. */
+  @Value("#{systemProperties['user.home']}")
+  String home;
+
+  /* An environment variable. */
+  @Value("#{systemEnvironment['HOME']}")
+  String homeVariable;
+
+  /* Calculates a value from a property. */
+  @Value("#{${server.port:8080} + 1}")
+  int adminPort;
+
+  /* Splits a property at the commas. */
+  @Value("#{'${mail.recipients}'.split(',')}")
+  List<String> recipients;
+
+  /* Calls a static method. */
+  @Value("#{T(java.time.Duration).ofSeconds(30)}")
+  Duration timeout;
+
+  /* Calls a method on another bean, named "greeter". */
+  @Value("#{@greeter.greet('Ada')}")
+  String greeting;
+}
+----
+
+== Syntax
+
+[cols="2,2,3"]
+|===
+| Syntax | Example | Result
+
+| Strings
+| `'Hello'`
+| Use single quotes. Write `''` for a quote inside a string.
+
+| Numbers, booleans, and null
+| `3.14`, `0x7F`, `true`, `null`
+| A literal value.
+
+| Inline lists
+| `{1, 2, 3}`
+| A list. `{{'a', 'b'}, {'x', 'y'}}` is a list of lists.
+
+| Inline maps
+| `{name: 'Ada', born: 1815}`
+| A map. Values can be maps too.
+
+| Method calls
+| `'abc'.length()`
+| `3`
+
+| Properties and indexes
+| `person.name`, `list[0]`, `map['key']`
+| Calls `getName()`, or gets an element.
+
+| Types
+| `T(java.lang.Math).PI`
+| Refers to a class, to use its static fields and methods. Classes in `java.lang` don't need the package name.
+
+| Constructors
+| `new java.util.Locale('fr')`
+| Creates an object.
+
+| Beans
+| `@greeter`
+| The bean named `greeter`. Only works if the expression has access to the container.
+
+| Variables
+| `#name`, `#this`, `#root`
+| A variable that you've set, the current object, or the root object.
+|===
+
+=== Operators
+
+[cols="2,3"]
+|===
+| Operator | Use
+
+| `+`, `-`, `*`, `/`, `%`, `^`
+| Arithmetic. `^` raises a number to a power. `+` also joins strings.
+
+| `==`, `!=`, `<`, `<=`, `>`, `>=`
+| Comparisons. You can also write `eq`, `ne`, `lt`, `le`, `gt`, and `ge`, which are easier to use in XML.
+
+| `and`, `or`, `not` or `!`
+| Logical operators. You can also write `&&` and `\|\|`.
+
+| `matches`
+| Checks a string against a regular expression, eg. `'123' matches '\d+'`.
+
+| `a ? b : c`
+| The conditional operator.
+
+| `a ?: b`
+| The *Elvis operator*. Returns `a`, unless it's `null`, then returns `b`. It also treats an empty string as missing.
+
+| `a?.b`
+| *Safe navigation*. Returns `null` if `a` is `null`, instead of throwing an exception.
+
+| `list.?[condition]`
+| *Selection*. Returns the elements for which the condition is true. Use `.^[...]` for the first, and `.$[...]` for the last.
+
+| `list.![expression]`
+| *Projection*. Returns a new list, with the result of the expression for each element.
+|===
+
+== Evaluating expressions in code
+
+You can also use SpEL directly, with a `SpelExpressionParser`.
+
+[source,java]
+----
+import java.util.List;
+import org.springframework.expression.ExpressionParser;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+
+class Demo {
+  public static void main(String[] args) {
+    ExpressionParser parser = new SpelExpressionParser();
+
+    System.out.println(parser.parseExpression("'Hello World'.length()").getValue()); // 11
+    System.out.println(parser.parseExpression("2 ^ 10").getValue()); // 1024
+    System.out.println(parser.parseExpression("T(Math).max(3, 7)").getValue()); // 7
+    System.out.println(parser.parseExpression("null ?: 'unknown'").getValue()); // "unknown"
+
+    List<?> names = parser
+      .parseExpression("{'ada', 'alan', 'grace'}.?[length() > 3]")
+      .getValue(List.class);
+    System.out.println(names); // [alan, grace]
+
+    List<?> upper = parser
+      .parseExpression("{'ada', 'alan'}.![toUpperCase()]")
+      .getValue(List.class);
+    System.out.println(upper); // [ADA, ALAN]
+  }
+}
+----
+
+[WARNING]
+====
+Don't evaluate expressions from users, eg. from a web request. By default, an
+expression can create objects and call any method, so it could run any code.
+If you need to, use a `SimpleEvaluationContext`, which only allows a limited set
+of features.
+====

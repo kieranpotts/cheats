@@ -1,0 +1,157 @@
+= Spring: Spring MVC and the DispatcherServlet
+
+Spring MVC is Spring's framework for web applications that use the Jakarta
+Servlet API. It's in the `spring-webmvc` module. Spring Framework 7 needs
+Jakarta Servlet 6.1, eg. Tomcat 11. For the annotations used in controllers, see
+link:./annotations.adoc[Annotations].
+
+== The front controller
+
+Spring MVC uses one servlet, the `DispatcherServlet`, to receive every request.
+This is called the *front controller* pattern. It passes each request to the
+right controller, and then sends the response.
+
+1. The `DispatcherServlet` receives the request.
+
+2. A `HandlerMapping` finds the controller method for the request, eg. using its
+   `@GetMapping`.
+
+3. A `HandlerAdapter` calls the method, and passes in its parameters.
+
+4. If the method returns a view name, a `ViewResolver` finds the view, eg. a JSP
+   or Thymeleaf template, which creates the HTML.
+
+5. If the class has `@RestController`, or the method has `@ResponseBody`, there's
+   no view. An `HttpMessageConverter` writes the returned object to the response,
+   eg. as JSON.
+
+The `DispatcherServlet` has its own `WebApplicationContext`, which contains the
+controllers and other web beans. It can have a parent context, called the *root
+context*, which contains the beans that are shared, such as services.
+
+== Spring Boot
+
+Spring Boot registers the `DispatcherServlet` for you, at the path `/`, and
+configures Spring MVC. You don't need `web.xml` or any of the configuration
+below. To change the path, set `spring.mvc.servlet.path`.
+
+[source,properties]
+----
+spring.mvc.servlet.path=/app
+----
+
+Avoid JSPs in Spring Boot. They don't work in an executable JAR file. Use a
+template engine instead, such as Thymeleaf.
+
+== Java configuration
+
+Without Spring Boot, extend `AbstractAnnotationConfigDispatcherServletInitializer`.
+The servlet container finds this class when the application starts, so you don't
+need `web.xml`.
+
+[source,java]
+----
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.springframework.web.servlet.config.annotation.ViewResolverRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.support.AbstractAnnotationConfigDispatcherServletInitializer;
+
+class WebInitializer extends AbstractAnnotationConfigDispatcherServletInitializer {
+  @Override
+  protected Class<?>[] getRootConfigClasses() {
+    return new Class<?>[] {}; // Shared beans, such as services.
+  }
+
+  @Override
+  protected Class<?>[] getServletConfigClasses() {
+    return new Class<?>[] {WebConfig.class};
+  }
+
+  @Override
+  protected String[] getServletMappings() {
+    return new String[] {"/"};
+  }
+}
+
+@Configuration
+@EnableWebMvc
+@ComponentScan("com.example.web")
+class WebConfig implements WebMvcConfigurer {
+  /* A view named "home" uses /WEB-INF/views/home.jsp. */
+  @Override
+  public void configureViewResolvers(ViewResolverRegistry registry) {
+    registry.jsp("/WEB-INF/views/", ".jsp");
+  }
+}
+----
+
+== XML configuration
+
+Older applications register the `DispatcherServlet` in `WEB-INF/web.xml`.
+
+[source,xml]
+----
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+      https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+    version="6.0">
+
+  <servlet>
+    <servlet-name>dispatcher</servlet-name>
+    <servlet-class>org.springframework.web.servlet.DispatcherServlet</servlet-class>
+    <!-- Creates the servlet at startup, instead of on the first request. -->
+    <load-on-startup>1</load-on-startup>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>dispatcher</servlet-name>
+    <url-pattern>/</url-pattern>
+  </servlet-mapping>
+
+</web-app>
+----
+
+The `url-pattern` chooses which requests the servlet handles. `/` means all the
+requests that no other servlet handles. A pattern such as `*.html` means only the
+paths that end with `.html`.
+
+By default, the servlet loads its beans from `WEB-INF/<servlet-name>-servlet.xml`,
+so the example above uses `WEB-INF/dispatcher-servlet.xml`. To use a different
+file, set the servlet's `contextConfigLocation` parameter.
+
+[source,xml]
+----
+<!-- WEB-INF/dispatcher-servlet.xml -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:context="http://www.springframework.org/schema/context"
+    xmlns:mvc="http://www.springframework.org/schema/mvc"
+    xsi:schemaLocation="http://www.springframework.org/schema/beans
+      https://www.springframework.org/schema/beans/spring-beans.xsd
+      http://www.springframework.org/schema/context
+      https://www.springframework.org/schema/context/spring-context.xsd
+      http://www.springframework.org/schema/mvc
+      https://www.springframework.org/schema/mvc/spring-mvc.xsd">
+
+  <!-- Finds the controllers. -->
+  <context:component-scan base-package="com.example.web"/>
+
+  <!-- The same as @EnableWebMvc. -->
+  <mvc:annotation-driven/>
+
+  <bean class="org.springframework.web.servlet.view.InternalResourceViewResolver">
+    <property name="prefix" value="/WEB-INF/views/"/>
+    <property name="suffix" value=".jsp"/>
+  </bean>
+
+</beans>
+----
+
+`InternalResourceViewResolver` adds the prefix and suffix to the view name that
+the controller returns. For example, `"home"` becomes `/WEB-INF/views/home.jsp`.
+Files in `WEB-INF` can't be requested directly, so users can only see the views
+through a controller.

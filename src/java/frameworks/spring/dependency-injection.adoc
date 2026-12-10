@@ -228,3 +228,243 @@ component scanning.
 Alternatively, add `@Fallback` (Spring Framework 6.2) to the beans that Spring
 should use only if there are no others. If only one other bean matches, Spring
 chooses it.
+
+To choose a bean's name, pass it to the annotation, eg.
+`@Component("cardGateway")` or `@Bean("cardGateway")`.
+
+=== Generic types
+
+If an interface has a type parameter, Spring uses it to choose a bean. You don't
+need a qualifier.
+
+[source,java]
+----
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.stereotype.Component;
+
+interface Validator<T> {
+  boolean isValid(T value);
+}
+
+@Component
+class EmailValidator implements Validator<String> {
+  @Override
+  public boolean isValid(String value) {
+    return value.contains("@");
+  }
+}
+
+@Component
+class AgeValidator implements Validator<Integer> {
+  @Override
+  public boolean isValid(Integer value) {
+    return value >= 18;
+  }
+}
+
+@Component
+class SignupForm {
+  private final Validator<String> emailValidator;
+  private final Validator<Integer> ageValidator;
+
+  SignupForm(Validator<String> emailValidator, Validator<Integer> ageValidator) {
+    this.emailValidator = emailValidator;
+    this.ageValidator = ageValidator;
+  }
+
+  boolean check(String email, int age) {
+    return emailValidator.isValid(email) && ageValidator.isValid(age);
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (
+      var context = new AnnotationConfigApplicationContext(
+        EmailValidator.class, AgeValidator.class, SignupForm.class
+      )
+    ) {
+      SignupForm form = context.getBean(SignupForm.class);
+      System.out.println(form.check("ada@example.com", 36)); // true
+      System.out.println(form.check("ada", 36)); // false
+    }
+  }
+}
+----
+
+== Optional dependencies
+
+By default, the application won't start if a dependency is missing. There are
+several ways to make a dependency optional.
+
+[cols="2,3"]
+|===
+| Type or annotation | If there's no matching bean
+
+| `Optional<T>`
+| Spring injects `Optional.empty()`.
+
+| `ObjectProvider<T>`
+| `getIfAvailable()` returns `null`, and `ifAvailable()` does nothing. You can also use it to get a new prototype bean each time. See link:./bean-scopes.adoc[Bean scopes and lifecycle].
+
+| A `@Nullable` parameter
+| Spring injects `null`. It accepts any annotation named `Nullable`, such as JSpecify's.
+
+| `@Autowired(required = false)`
+| Spring doesn't call the setter, or set the field. On constructors, it means something different. Spring uses it to choose between several constructors.
+|===
+
+[source,java]
+----
+@Component
+class Checkout {
+  private final Optional<DiscountService> discounts;
+
+  Checkout(Optional<DiscountService> discounts) {
+    this.discounts = discounts;
+  }
+
+  int price(int amount) {
+    return discounts.map(service -> service.apply(amount)).orElse(amount);
+  }
+}
+----
+
+== Jakarta annotations
+
+Spring also supports the standard annotations from Jakarta Dependency Injection,
+in the `jakarta.inject` package. They need the `jakarta.inject-api` library.
+Some developers use them so that their classes don't depend on Spring's
+annotations.
+
+[cols="1,1"]
+|===
+| Jakarta | Spring
+
+| `@Inject`
+| `@Autowired`
+
+| `@Named` on a class
+| `@Component`
+
+| `@Named` on a parameter or field
+| `@Qualifier`
+
+| `Provider<T>`
+| `ObjectProvider<T>`
+|===
+
+`@Inject` has no `required` attribute. Use `Optional<T>` or `@Nullable` instead.
+
+== Java configuration
+
+`@Bean` methods can also have parameters. Spring injects them in the same way as
+constructor parameters.
+
+In a `@Configuration` class, a `@Bean` method can also call another one. Spring
+creates a subclass of the class, which returns the existing singleton bean
+instead of running the method again. So, both of the following cars use the same
+engine.
+
+[source,java]
+----
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+class Engine {}
+
+record Car(Engine engine) {}
+
+@Configuration
+class AppConfig {
+  @Bean
+  Engine engine() {
+    return new Engine();
+  }
+
+  /* Uses a parameter. Prefer this style. */
+  @Bean
+  Car car(Engine engine) {
+    return new Car(engine);
+  }
+
+  /* Calls the other @Bean method. */
+  @Bean
+  Car spareCar() {
+    return new Car(engine());
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+      Car car = context.getBean("car", Car.class);
+      Car spareCar = context.getBean("spareCar", Car.class);
+      System.out.println(car.engine() == spareCar.engine()); // true
+    }
+  }
+}
+----
+
+This doesn't happen in `@Bean` methods in a `@Component` class, or in a class with
+`@Configuration(proxyBeanMethods = false)`. A call to another `@Bean` method is
+then a normal method call, and creates a new object. Spring Boot's own
+configuration classes use `proxyBeanMethods = false`, because they start faster.
+Using parameters works in both cases.
+
+== FactoryBean
+
+A `FactoryBean` is a bean that creates another bean. Spring calls its
+`getObject()` method, and uses the result as the bean. Code that uses the bean
+doesn't need to know that it came from a factory. It's useful when creating the
+object is complicated, eg. when it depends on a file or other settings. Many of
+Spring's own classes use it.
+
+`AbstractFactoryBean` has some of the code that you need. By default, the bean is
+a singleton. Override `isSingleton()` to return `false` to create a new object
+each time. This applies to the objects that the factory creates, not to the
+factory itself.
+
+To get the factory itself, add `&` to the start of the bean's name.
+
+[source,java]
+----
+import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.factory.config.AbstractFactoryBean;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+class GreetingFactory extends AbstractFactoryBean<String> {
+  /* Spring uses this type to inject the bean. */
+  @Override
+  public Class<?> getObjectType() {
+    return String.class;
+  }
+
+  @Override
+  protected String createInstance() {
+    return "Hello from a factory";
+  }
+}
+
+@Configuration
+class AppConfig {
+  @Bean
+  GreetingFactory greeting() {
+    return new GreetingFactory();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+      System.out.println(context.getBean("greeting")); // "Hello from a factory"
+
+      Object factory = context.getBean("&greeting");
+      System.out.println(factory instanceof FactoryBean); // true
+    }
+  }
+}
+----

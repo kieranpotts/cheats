@@ -19,3 +19,69 @@ A convention is to flip your domain name, so "google.com" becomes "com.google".
 ----
 package com.google.java;
 ----
+
+== Common packages
+
+The JDK's own classes are in packages that start with `java` or `javax`. The
+following are some of the most commonly used. Only `java.lang` is imported
+automatically.
+
+[cols="2,3"]
+|===
+| Package | Contents
+
+| `java.lang`
+| Basic classes, such as `Object`, `String`, `Math`, `Thread`, and the wrapper classes.
+
+| `java.util`
+| Collections, such as `ArrayList` and `HashMap`, and utilities, such as `Optional`, `Objects`, and `Scanner`.
+
+| `java.util.function`
+| Built-in functional interfaces, such as `Function` and `Predicate` (8).
+
+| `java.util.stream`
+| The Stream API (8).
+
+| `java.util.concurrent`
+| Executors, concurrent collections, locks, and atomic classes.
+
+| `java.util.regex`
+| Regular expressions, using `Pattern` and `Matcher`.
+
+| `java.util.logging`
+| The JDK's logging framework.
+
+| `java.io`
+| Input and output using streams, readers, and writers, and serialization.
+
+| `java.nio`, `java.nio.file`
+| Buffers and channels, and `Path` and `Files` for working with files (7).
+
+| `java.net`, `java.net.http`
+| Networking, such as `URI` and sockets, and `HttpClient` (11).
+
+| `java.time`
+| Dates and times, such as `LocalDate` and `Instant` (8).
+
+| `java.text`
+| Formatting and parsing text, such as `NumberFormat` and `MessageFormat`.
+
+| `java.math`
+| `BigInteger` and `BigDecimal`.
+
+| `java.security`, `javax.crypto`
+| Security features, such as hashing, random numbers, keys, and encryption.
+
+| `java.sql`
+| JDBC, for working with databases.
+
+| `javax.xml`
+| Parsing, validating, and transforming XML.
+
+| `java.awt`, `javax.swing`
+| Desktop GUIs. JavaFX is a newer alternative, but it isn't part of the JDK.
+|===
+
+Some `javax` packages, such as `javax.servlet` and `javax.persistence`, are part
+of Java EE, not the JDK. Java EE became Jakarta EE. Since Jakarta EE 9, these
+packages have names that start with `jakarta`, eg. `jakarta.servlet`.

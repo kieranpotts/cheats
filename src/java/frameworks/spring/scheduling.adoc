@@ -1,0 +1,195 @@
+= Spring: Scheduling tasks
+
+Spring can run a bean's method at fixed intervals, or at times given by a cron
+expression.
+
+== Turning on scheduling
+
+Add `@EnableScheduling` to a configuration class. You need to do this in Spring
+Boot too. Then add `@Scheduled` to the methods that you want to run. They MUST
+not have any parameters, and usually return `void`.
+
+[source,java]
+----
+import java.time.LocalTime;
+import java.util.concurrent.TimeUnit;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@Configuration
+@EnableScheduling
+class SchedulingConfig {}
+
+@Component
+class Jobs {
+  /* Every 5 seconds, measured from the start of each run. */
+  @Scheduled(fixedRate = 5000)
+  void sendHeartbeat() {
+    System.out.println("Heartbeat at " + LocalTime.now());
+  }
+
+  /* 10 seconds after each run ends. The first run is after 1 minute. */
+  @Scheduled(fixedDelay = 10, initialDelay = 60, timeUnit = TimeUnit.SECONDS)
+  void pollQueue() {}
+
+  /* At 2:30 every morning, in London. */
+  @Scheduled(cron = "0 30 2 * * *", zone = "Europe/London")
+  void cleanUp() {}
+}
+----
+
+[cols="2,3"]
+|===
+| Attribute | Use
+
+| `fixedRate`
+| Runs the method at fixed intervals, measured from the start of each run. If a run takes longer than the interval, the next one starts late. Runs of the same method don't overlap.
+
+| `fixedDelay`
+| Waits for a fixed time after each run ends, before starting the next one.
+
+| `initialDelay`
+| Waits before the first run.
+
+| `timeUnit` (5.3)
+| The unit for the other attributes. The default is milliseconds.
+
+| `cron`
+| A cron expression. See <<cron-expressions>>.
+
+| `zone`
+| The time zone for the cron expression. The default is the server's time zone.
+|===
+
+Each attribute also has a version that takes a string, eg. `fixedDelayString`.
+It can contain a property placeholder, or a `Duration` such as `PT30S`. `cron`
+can contain placeholders too.
+
+[source,java]
+----
+@Scheduled(fixedDelayString = "${jobs.poll-interval:PT30S}")
+void pollQueue() {}
+
+@Scheduled(cron = "${jobs.cleanup-cron}")
+void cleanUp() {}
+----
+
+To turn off a cron task using a property, set its value to `-`.
+
+[#cron-expressions]
+== Cron expressions
+
+A Spring cron expression has six fields, separated by spaces.
+
+----
+┌───────────── second (0-59)
+│ ┌───────────── minute (0-59)
+│ │ ┌───────────── hour (0-23)
+│ │ │ ┌───────────── day of the month (1-31)
+│ │ │ │ ┌───────────── month (1-12, or JAN-DEC)
+│ │ │ │ │ ┌───────────── day of the week (0-7, or MON-SUN, where 0 and 7 are Sunday)
+│ │ │ │ │ │
+* * * * * *
+----
+
+[WARNING]
+====
+The Unix `cron` command and many other tools use five fields, without seconds.
+If you copy a five-field expression, add a `0` at the start, or it means
+something different.
+====
+
+[cols="1,2,2"]
+|===
+| Syntax | Meaning | Example
+
+| `*`
+| Every value
+| `* * * * * *`, every second
+
+| `*/n`, `a/n`
+| Every `n`, starting at 0, or at `a`
+| `*/5 * * * * *`, every 5 seconds
+
+| `a-b`
+| A range, inclusive
+| `0 0 8-10 * * *`, at 8, 9, and 10 o'clock
+
+| `a,b`
+| A list of values
+| `0 0 9,17 * * *`, at 9 and 17 o'clock
+
+| `?`
+| Any value. You can use it in either of the day fields.
+| `0 0 0 25 12 ?`, at midnight every Christmas Day
+
+| `L`
+| The last day of the month, or the last of a day of the week
+| `0 0 0 L * *`, at midnight on the last day of each month
+
+| `W`
+| The nearest weekday to a day of the month
+| `0 0 9 1W * *`, at 9 o'clock on the first weekday of each month
+
+| `#`
+| The nth day of the week in the month
+| `0 0 9 * * MON#1`, at 9 o'clock on the first Monday of each month
+|===
+
+[cols="2,3"]
+|===
+| Expression | When
+
+| `0 0 * * * *`
+| At the start of every hour.
+
+| `*/10 * * * * *`
+| Every 10 seconds.
+
+| `0 0/30 8-10 * * *`
+| At 8:00, 8:30, 9:00, 9:30, 10:00, and 10:30 every day.
+
+| `0 0 9-17 * * MON-FRI`
+| On the hour, from 9 to 17 o'clock, on weekdays.
+
+| `0 0 0 * * FRI#2`
+| At midnight on the second Friday of each month.
+|===
+
+You can also use the macros `@yearly`, `@monthly`, `@weekly`, `@daily`, and
+`@hourly`. To check an expression, use `CronExpression.parse(expression).next(dateTime)`.
+
+== Threads
+
+By default, all scheduled methods share one thread. So, a slow method delays
+the others. In Spring Boot, set the number of threads using a property. Without
+Spring Boot, define your own `TaskScheduler` bean, eg. a
+`ThreadPoolTaskScheduler`.
+
+[source,properties]
+----
+spring.task.scheduling.pool.size=4
+
+# Or, in Spring Boot, use virtual threads for scheduled methods.
+spring.threads.virtual.enabled=true
+----
+
+If you run several instances of the application, each one runs the scheduled
+methods. To run a method on only one instance at a time, use a lock, eg. with a
+library such as ShedLock.
+
+== XML configuration
+
+[source,xml]
+----
+<task:scheduler id="scheduler" pool-size="4"/>
+
+<task:scheduled-tasks scheduler="scheduler">
+  <task:scheduled ref="jobs" method="cleanUp" cron="0 30 2 * * *"/>
+  <task:scheduled ref="jobs" method="sendHeartbeat" fixed-rate="5000"/>
+</task:scheduled-tasks>
+----
+
+The elements need the `task` namespace, `http://www.springframework.org/schema/task`.

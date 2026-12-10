@@ -68,6 +68,7 @@ javac -d out $(find src -name "*.java")
 java -cp out com.example.Main
 ----
 
+[#classpath]
 == Classpath
 
 The *classpath* tells `javac` and `java` where to find compiled classes. It's a
@@ -92,6 +93,7 @@ If a class was available when the code was compiled, but can't be found at
 runtime, Java usually throws a `NoClassDefFoundError`. If the class was loaded
 by name, eg. using `Class.forName()`, it throws a `ClassNotFoundException`.
 
+[#compiling-for-older-versions]
 == Compiling for older versions
 
 Use `--release` (9) to compile code that also runs on an older version of Java.
@@ -137,3 +139,117 @@ To use other JARs, add them to the `Class-Path` entry in the manifest, or use
 `-cp` instead of `-jar`. A JAR that also contains all its dependencies is called
 a *fat JAR* or *uber JAR*. Build tools such as Maven and Gradle can create
 these, usually with a plugin.
+
+== Compiler options
+
+The following are some of the most useful options for `javac`. Run
+`javac --help` for the standard options, and `javac -X` for the extra ones.
+
+[cols="2,3"]
+|===
+| Option | Use
+
+| `-d <directory>`
+| Sets the directory for the compiled classes.
+
+| `-cp <path>`, `--source-path <path>`
+| Sets where to find compiled classes, and source files.
+
+| `--release <version>` (9)
+| Compiles for an older version of Java. See <<compiling-for-older-versions>>.
+
+| `-encoding <charset>`
+| Sets the character encoding of the source files. Since Java 18, the default is UTF-8.
+
+| `-Xlint`
+| Shows all the recommended warnings. Use `-Xlint:<key>` to show one type of warning, eg. `-Xlint:unchecked`, or `-Xlint:-<key>` to hide one.
+
+| `-deprecation`
+| Shows each use of a deprecated class or method. It's the same as `-Xlint:deprecation`.
+
+| `-Werror`
+| Treats warnings as errors, so the code doesn't compile if there are any warnings.
+
+| `-nowarn`
+| Hides most warnings. It's the same as `-Xlint:none`.
+
+| `-g`
+| Includes all debugging information, including the names of local variables. Use `-g:none` to leave it out. See link:../../tools/debuggers.adoc[Debuggers].
+
+| `-parameters`
+| Stores the names of method parameters in the class files, so that reflection can get them. Some frameworks, such as Spring, use them.
+
+| `-Xmaxerrs <number>`, `-Xmaxwarns <number>`
+| Sets the maximum number of errors and warnings to show. The default for each is 100.
+
+| `-verbose`
+| Shows what the compiler is doing, eg. which classes it loads.
+|===
+
+[source,sh]
+----
+# Fails if there are any warnings.
+javac -Xlint:all -Werror -d out --source-path src src/com/example/Main.java
+----
+
+== Launcher options
+
+The following are some of the most useful options for `java`. Run
+`java --help` for the standard options, and `java -X` for the extra ones. For
+options that set the size of the heap and stacks, see
+link:./platform.adoc#memory[Memory].
+
+[cols="2,3"]
+|===
+| Option | Use
+
+| `-cp <path>`
+| Sets the classpath. See <<classpath>>.
+
+| `-D<name>=<value>`
+| Sets a system property. Read it with `System.getProperty("<name>")`.
+
+| `-ea`, `-da`
+| Enables or disables assertions. See link:./keywords.adoc[Other keywords].
+
+| `--version`, `-version`
+| Shows the version of Java, and exits. `--version` writes to standard output, and `-version` writes to standard error.
+
+| `-showversion`
+| Shows the version of Java, then runs the program.
+
+| `-verbose:class`
+| Shows each class as it's loaded. `-Xlog:class+load` shows more detail.
+
+| `-verbose:gc`
+| Shows each garbage collection. It's the same as `-Xlog:gc`.
+
+| `-XX:+<option>`, `-XX:-<option>`
+| Turns on or turns off an advanced option, eg. `-XX:+HeapDumpOnOutOfMemoryError`.
+
+| `-XX:<option>=<value>`
+| Sets an advanced option, eg. `-XX:MaxRAMPercentage=75`.
+
+| `-XX:+PrintFlagsFinal`
+| Shows the value of every advanced option.
+|===
+
+Options that start with `-X` aren't standard, and options that start with
+`-XX` can change between versions without warning.
+
+[source,sh]
+----
+java -Dapp.mode=test -ea -cp out com.example.Main
+----
+
+You can also put options in the `JDK_JAVA_OPTIONS` environment variable (9).
+They're added to the options for every `java` command.
+
+[NOTE]
+====
+Older articles use some options that no longer work. `-Xrunhprof` was removed
+in Java 9. Use Java Flight Recorder instead. See
+link:../../tools/profilers.adoc[Profilers]. `-Xdebug` does nothing, and
+`-Xrunjdwp` is replaced by `-agentlib:jdwp`. See
+link:../../tools/debuggers.adoc[Debuggers].
+====

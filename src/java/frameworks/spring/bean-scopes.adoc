@@ -196,11 +196,70 @@ class Demo {
 }
 ----
 
+There are other ways to get a new instance each time.
+
+* *Lookup methods.* Add `@Lookup` to a method that returns the bean. Spring
+  creates a subclass that overrides the method, and gets the bean from the
+  container each time. The method's body is never run. This doesn't work for
+  beans that are created by `@Bean` methods. In XML, use `<lookup-method>`.
+
+* *`jakarta.inject.Provider`.* Inject a `Provider<Task>` and call `get()`. It
+  works like `ObjectProvider`, but it's a standard Jakarta interface. See
+  link:./dependency-injection.adoc[Dependency injection].
+
+* *The container.* Implement `ApplicationContextAware`, and call `getBean()`.
+  Avoid this, because it ties your class to Spring.
+
+[source,java]
+----
+@Component
+class Worker {
+  Task process() {
+    Task task = newTask(); // A new instance each time.
+    return task;
+  }
+
+  @Lookup
+  Task newTask() {
+    return null; // Never runs.
+  }
+}
+----
+
+[source,xml]
+----
+<bean id="task" class="com.example.Task" scope="prototype"/>
+
+<bean id="worker" class="com.example.Worker">
+  <lookup-method name="newTask" bean="task"/>
+</bean>
+----
+
+A prototype bean is created each time that it's injected or requested, not each
+time that a method is called, or for each thread. If it's only injected into one
+singleton, there's only ever one instance.
+
 Web scopes have a similar problem, because there might be no request or session
 when the singleton is created. `@RequestScope`, `@SessionScope`, and
 `@ApplicationScope` solve this using a *scoped proxy*. Spring injects the proxy,
 which passes each method call to the correct instance. If you use `@Scope` for a
 web scope instead, you need to set its `proxyMode`.
+
+[source,java]
+----
+@Component
+@Scope(scopeName = "websocket", proxyMode = ScopedProxyMode.TARGET_CLASS)
+class ChatState {}
+----
+
+`TARGET_CLASS` creates the proxy by subclassing the class. Use `INTERFACES` to
+create a proxy that only implements the bean's interfaces.
+
+[NOTE]
+====
+Older applications might use the `globalSession` scope, for portlets. Spring
+Framework 5 removed it, along with support for portlets.
+====
 
 == Lazy beans
 

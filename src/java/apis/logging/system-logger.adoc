@@ -148,3 +148,30 @@ java -Djava.util.logging.config.file=logging.properties com.example.Main
 
 By default, `ConsoleHandler` writes to `System.err`. Use a `FileHandler` to
 write to a file.
+
+.logging.properties
+[source,properties]
+----
+# Writes to the console and to files.
+handlers = java.util.logging.ConsoleHandler, java.util.logging.FileHandler
+
+# %h is the user's home directory, %g is the number of the file, and %u makes
+# the name unique if another program is using the file.
+java.util.logging.FileHandler.pattern = %h/logs/app-%g-%u.log
+
+# Starts a new file after about 10 MB, and keeps up to 5 files.
+java.util.logging.FileHandler.limit = 10000000
+java.util.logging.FileHandler.count = 5
+
+# The default is XMLFormatter.
+java.util.logging.FileHandler.formatter = java.util.logging.SimpleFormatter
+java.util.logging.FileHandler.level = ALL
+java.util.logging.FileHandler.encoding = UTF-8
+----
+
+The directory in the pattern MUST already exist. Each handler also has a
+`filter` property, for a class that decides which messages to write.
+
+If the `java.util.logging.config.file` property isn't set, Java uses
+`conf/logging.properties` in the Java installation. Before Java 9, it was
+`jre/lib/logging.properties`.

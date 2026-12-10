@@ -1,0 +1,102 @@
+= Java: Popular libraries
+
+The following third-party libraries are widely used in Java projects. Add them
+as dependencies using a build tool. See link:../../tools/maven.adoc[Maven] and
+link:../../tools/gradle.adoc[Gradle]. Spring Boot manages the versions of many
+of them for you.
+
+[cols="2,3,3"]
+|===
+| Library | Use | Group and artifact
+
+| Apache Commons Lang
+| Utilities for strings, objects, arrays, and more, eg. `StringUtils`.
+| `org.apache.commons:commons-lang3`
+
+| Apache Commons IO
+| Utilities for files and streams, eg. `FileUtils` and `IOUtils`.
+| `commons-io:commons-io`
+
+| Guava
+| Google's utilities, such as extra collections, caches, and preconditions.
+| `com.google.guava:guava`
+
+| Jackson
+| Converts between Java objects and JSON. Modules add other formats, such as YAML and XML.
+| `tools.jackson.core:jackson-databind`
+
+| SLF4J
+| A logging API, which can use different logging frameworks, such as Logback or Log4j 2.
+| `org.slf4j:slf4j-api`
+
+| Log4j 2
+| A logging framework.
+| `org.apache.logging.log4j:log4j-core`
+
+| JUnit
+| Writes and runs tests.
+| `org.junit.jupiter:junit-jupiter`
+
+| Mockito
+| Creates mock objects for tests.
+| `org.mockito:mockito-core`
+
+| Lombok
+| Generates code, such as getters, setters, and constructors, from annotations.
+| `org.projectlombok:lombok`
+
+| Apache HttpClient
+| Sends HTTP requests.
+| `org.apache.httpcomponents.client5:httpclient5`
+
+| Jakarta RESTful Web Services
+| A standard API for writing REST services. It's implemented by libraries such as Jersey and RESTEasy.
+| `jakarta.ws.rs:jakarta.ws.rs-api`
+|===
+
+For the Spring Framework and Hibernate, see link:../../README.adoc[Frameworks and
+libraries].
+
+== JDK alternatives
+
+Newer versions of Java can do some of the work that these libraries were often
+added for. Prefer the JDK, unless you need a feature that only the library has.
+
+[cols="1,3"]
+|===
+| Library | JDK alternative
+
+| Commons Lang
+| `String.isBlank()` and `strip()` (11), `String.repeat()` (11), and the link:../../apis/utilities/objects.adoc[Objects class] (7).
+
+| Commons IO
+| The link:../../apis/io/files.adoc[Files] class (7), and `InputStream.transferTo()` and `readAllBytes()` (9).
+
+| Guava
+| link:../../apis/structs/unmodifiable-collections.adoc[Unmodifiable collections], such as `List.of()` (9).
+
+| SLF4J
+| link:../../apis/logging/system-logger.adoc[System.Logger] (9), for libraries that want to avoid dependencies.
+
+| Lombok
+| link:../../language/structs/record-classes.adoc[Record classes] (16), for classes that only hold data.
+
+| Apache HttpClient
+| link:../../apis/net/http-client.adoc[HttpClient] (11).
+|===
+
+== Notes
+
+* *Jackson.* Jackson 3 renamed its group and packages from `com.fasterxml.jackson`
+  to `tools.jackson`, apart from the annotations. Jackson 2 is still common.
+  Spring Boot 4 uses Jackson 3.
+
+* *Log4j.* Log4j 1 reached its end of life in 2015. Log4j 2 versions before
+  2.17.1 have serious security vulnerabilities, including Log4Shell
+  (CVE-2021-44228). Use a current version.
+
+* *JUnit.* JUnit 5 and later use the Jupiter API, in `org.junit.jupiter`. JUnit
+  4 uses `org.junit`, and its tests look similar, so check the imports.
+
+* *Lombok.* Lombok changes how the compiler works, so it can break when you
+  update Java. Update Lombok at the same time. It also needs support in your IDE.

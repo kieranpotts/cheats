@@ -1,0 +1,190 @@
+= Java: Properties files
+
+A *properties file* stores settings as keys and values, as text. It usually has
+the `.properties` extension. Java uses properties files for configuration,
+logging settings, and translated messages. Frameworks such as Spring Boot also
+read them, eg. `application.properties`.
+
+== Format
+
+[source,properties]
+----
+# A comment. Lines that start with "!" are comments too.
+app.name = Demo
+app.port: 8080
+app.mode test
+
+# A backslash at the end of a line joins it to the next line.
+app.servers = alpha, \
+              beta
+
+# Escape "=", ":", and spaces in keys with a backslash.
+first\ name = Ada
+
+# This isn't a comment. The value is "blue # the default".
+app.color = blue # the default
+----
+
+* Each line contains a key and a value. Separate them with `=`, `:`, or
+  whitespace. Whitespace before the key, and around the separator, is ignored.
+
+* Whitespace at the end of a value is kept. This can cause bugs that are hard to
+  see.
+
+* A comment MUST be on its own line. `#` after a value is part of the value.
+
+* Keys are case-sensitive. If a key appears more than once, the last value
+  wins.
+
+* You can use the escape sequences `\t`, `\n`, `\r`, `\f`, `\\`, and `\uXXXX`.
+  A backslash before any other character is removed.
+
+== The Properties class
+
+`java.util.Properties` reads and writes properties files. It extends
+`Hashtable<Object, Object>`, but use only `getProperty()` and `setProperty()`,
+which work with strings. `getProperty()` returns `null` if a key is missing, or
+if its value isn't a string.
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `load(Reader)`
+| Reads properties. Use a reader, so that you can choose the encoding.
+
+| `load(InputStream)`
+| Reads properties as ISO-8859-1. Other characters MUST be written as `\uXXXX`.
+
+| `getProperty(key)`
+| Returns the value, or `null`.
+
+| `getProperty(key, default)`
+| Returns the value, or the default if there isn't one.
+
+| `setProperty(key, value)`
+| Adds or replaces a value.
+
+| `stringPropertyNames()`
+| Returns the keys, including those from the defaults.
+
+| `store(Writer, comment)`
+| Writes the properties, with a comment and the date at the top. Since Java 18, the entries are sorted by key.
+|===
+
+[source,java]
+----
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+class Demo {
+  public static void main(String[] args) throws IOException {
+    Path path = Path.of("config.properties");
+    Files.writeString(path, "app.name = Demo\napp.port = 8080\n");
+
+    Properties props = new Properties();
+    try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+      props.load(reader);
+    }
+
+    System.out.println(props.getProperty("app.name")); // "Demo"
+    System.out.println(props.getProperty("app.mode")); // null
+    System.out.println(props.getProperty("app.mode", "live")); // "live"
+
+    int port = Integer.parseInt(props.getProperty("app.port"));
+    System.out.println(port); // 8080
+
+    props.setProperty("app.mode", "test");
+    try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+      props.store(writer, "Demo settings");
+    }
+  }
+}
+----
+
+To read a properties file from the classpath, eg. from inside a JAR, use
+`getResourceAsStream()`. A path that starts with `/` is relative to the root of
+the classpath. It returns `null` if the file can't be found.
+
+[source,java]
+----
+try (var in = Demo.class.getResourceAsStream("/config.properties")) {
+  props.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+}
+----
+
+=== Defaults
+
+Pass another `Properties` object to the constructor to use it for defaults.
+`getProperty()` checks the defaults if a key is missing. They aren't copied, and
+`store()` doesn't write them.
+
+[source,java]
+----
+Properties defaults = new Properties();
+defaults.setProperty("app.mode", "live");
+
+Properties props = new Properties(defaults);
+System.out.println(props.getProperty("app.mode")); // "live"
+----
+
+== Resource bundles
+
+A `ResourceBundle` loads translated messages from properties files, eg.
+`messages.properties` and `messages_fr.properties`. Since Java 9, these files
+are read as UTF-8. If a file isn't valid UTF-8, Java reads it as ISO-8859-1
+instead.
+
+[source,java]
+----
+ResourceBundle bundle = ResourceBundle.getBundle("messages", Locale.FRENCH);
+System.out.println(bundle.getString("greeting"));
+----
+
+== System properties
+
+The JVM has its own set of properties, which describe the platform and the
+program. Use `-D` to set them when the program starts. See
+link:../../language/basics/compilation-execution.adoc[Compilation and execution].
+
+[cols="1,3"]
+|===
+| Property | Value
+
+| `java.version`
+| The version of Java, eg. `21.0.5`.
+
+| `os.name`
+| The name of the operating system, eg. `Linux`.
+
+| `user.home`
+| The user's home directory.
+
+| `user.dir`
+| The directory in which the program was started.
+
+| `java.io.tmpdir`
+| The directory for temporary files.
+
+| `line.separator`
+| The line separator, eg. `\n` on Linux. `System.lineSeparator()` returns the same value.
+|===
+
+[source,sh]
+----
+java -Dapp.mode=test com.example.Main
+----
+
+[source,java]
+----
+System.out.println(System.getProperty("app.mode")); // "test"
+System.out.println(System.getProperty("app.region", "eu")); // "eu"
+----
+
+For values that come from outside the program, such as passwords, environment
+variables are often a better choice. Use `System.getenv("<NAME>")` to read them.

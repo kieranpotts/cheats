@@ -163,6 +163,7 @@ without installing any third-party libraries.
 * link:./apis/io/console-input.adoc[Console input]
 * link:./apis/io/files.adoc[Files] (7)
 * link:./apis/io/character-encodings.adoc[Character encodings]
+* link:./apis/io/properties.adoc[Properties files]
 * link:./apis/io/serialization.adoc[Serialization]
 
 === Networking
@@ -233,7 +234,18 @@ usually added to a project as dependencies.
 * link:./frameworks/spring/bean-scopes.adoc[Bean scopes and lifecycle]
 * link:./frameworks/spring/annotations.adoc[Annotations]
 * link:./frameworks/spring/application-configuration.adoc[Application configuration]
+* link:./frameworks/spring/conditional-beans.adoc[Conditional beans]
+* link:./frameworks/spring/spel.adoc[Spring Expression Language (SpEL)]
 * link:./frameworks/spring/xml-configuration.adoc[XML configuration]
+* link:./frameworks/spring/validation.adoc[Bean validation]
+* link:./frameworks/spring/jdbc-template.adoc[JdbcTemplate]
+* link:./frameworks/spring/http-clients.adoc[HTTP clients]
+* link:./frameworks/spring/scheduling.adoc[Scheduling tasks]
+* link:./frameworks/spring/web-mvc.adoc[Spring MVC and the DispatcherServlet]
 
 See also the https://spring.io/projects/spring-boot#learn[Spring Boot
 documentation].
+
+=== Other libraries
+
+* link:./frameworks/libraries/popular-libraries.adoc[Popular libraries]

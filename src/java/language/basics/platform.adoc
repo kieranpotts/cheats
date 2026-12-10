@@ -68,6 +68,55 @@ with `jlink` contains a JVM and only the modules it needs.
 └──────────────────────────────────────────────┘
 ----
 
+== JVM architecture
+
+A JVM has three main parts.
+
+* *Class loader subsystem.* Finds class files, loads them into memory, and
+  prepares them for use. See <<class-loading>>.
+
+* *Runtime data areas.* The memory that the JVM uses while the program runs,
+  such as the heap and the thread stacks. See <<memory>>.
+
+* *Execution engine.* Runs the bytecode. It includes the interpreter, the JIT
+  compilers, and the garbage collector. See <<jit-compilation>> and
+  <<garbage-collection>>.
+
+The execution engine uses the *Java Native Interface (JNI)* to call native
+libraries, eg. code written in C.
+
+----
+ .class files
+      │
+      ▼
+┌───────────────────────────────────────────────────┐
+│ Class loader subsystem                            │
+│   Loading ─▶ Linking ─▶ Initialization            │
+└───────────────────────────────────────────────────┘
+      │
+      ▼
+┌───────────────────────────────────────────────────┐
+│ Runtime data areas                                │
+│   Shared:     heap, method area                   │
+│   Per thread: stack, PC register, native stack    │
+└───────────────────────────────────────────────────┘
+      │
+      ▼
+┌───────────────────────────────────────────────────┐
+│ Execution engine                                  │
+│   Interpreter, JIT compilers, garbage collector   │
+└───────────────────────────────────────────────────┘
+      │
+      ▼
+ Native libraries (JNI)
+----
+
+The interpreter starts running a method straight away, but each bytecode
+instruction is slow to run. It has to be interpreted again every time the
+method is called. The JIT compilers turn hot code into native code once, and
+the JVM then reuses it.
+
+[#jit-compilation]
 == JIT compilation
 
 HotSpot looks for frequently used methods and loops, known as *hot* code, and
@@ -111,6 +160,7 @@ java -XX:SharedArchiveFile=app.jsa -cp app.jar <ClassName>
 The last two commands use *class data sharing (CDS)*. It makes classes faster to
 load, but in Java 21 it doesn't store JIT-compiled code.
 
+[#class-loading]
 == Class loading
 
 The JVM normally loads each class when it's first needed. There are three main
@@ -119,11 +169,23 @@ steps.
 1. *Loading.* A class loader finds the bytecode, and the JVM creates the class
    from it.
 
-2. *Linking.* The JVM checks that the bytecode is valid, and creates the static
-   fields with their default values. References to other classes, methods, and
-   fields can be found now or when they're first used.
+2. *Linking.* This has three parts.
++
+--
+* *Verification.* The JVM checks that the bytecode is valid and safe to run,
+  eg. that it doesn't use the wrong type for a value. If it isn't, the JVM
+  throws a `VerifyError`. This protects the JVM from class files that are
+  damaged, or that weren't created by a Java compiler.
+* *Preparation.* The JVM creates the static fields, with their default values,
+  such as `0` or `null`.
+* *Resolution.* The JVM replaces symbolic references to other classes, methods,
+  and fields with direct references. This can happen now, or when each
+  reference is first used.
+--
 
-3. *Initialization.* The JVM runs the static initializers.
+3. *Initialization.* The JVM assigns the static fields their initial values,
+   and runs the static initializer blocks, in the order that they appear in the
+   source code.
 
 There are three built-in class loaders.
 
@@ -136,6 +198,16 @@ There are three built-in class loaders.
 * The *application* class loader, also known as the *system* class loader, loads
   classes from the classpath and module path. It also loads some of the JDK's
   tools.
+
+[NOTE]
+====
+Before Java 9, the bootstrap class loader loaded the core classes from
+`jre/lib/rt.jar`. Instead of the platform class loader, there was an
+*extension* class loader, which loaded JAR files from `jre/lib/ext`, or from
+the directories in the `java.ext.dirs` system property. Java 9 removed
+`rt.jar`, `jre/lib/ext`, and `java.ext.dirs`. Older books and articles still
+describe them.
+====
 
 A class loader usually asks its parent to load a class before it tries to load
 the class itself. This is called *delegation*. It helps to stop other code from
@@ -167,27 +239,92 @@ class Demo {
 java -Xlog:class+load <ClassName>
 ----
 
+[#memory]
 == Memory
 
 The JVM divides its memory into several areas. The following are the main ones
 in HotSpot.
 
-[cols="1,3"]
+[cols="1,1,3"]
 |===
-| Area | Contents
+| Area | Shared by | Contents
 
 | Heap
-| Objects and arrays. It's shared by all threads, and managed by the garbage collector.
-
-| Stacks
-| Each thread has its own stack. Each method call adds a *frame*, which contains its local variables. The frame is removed when the method ends. Local variables contain primitives or references. The objects themselves are normally on the heap.
+| All threads
+| Objects and arrays. It's managed by the garbage collector.
 
 | Metaspace
-| Information about classes. It isn't part of the heap. By default, there's no limit on its size, apart from the memory available.
+| All threads
+| Information about classes, such as their methods, fields, and constant pools. It isn't part of the heap. By default, there's no limit on its size, apart from the memory available.
 
 | Code cache
+| All threads
 | Code that has been compiled by the JIT compilers.
+
+| Stacks
+| One for each thread
+| Each method call adds a *frame*, which is removed when the method ends. See <<stack-frames>>.
+
+| PC registers
+| One for each thread
+| The address of the bytecode instruction that the thread is running. It's undefined while the thread runs a native method.
+
+| Native method stacks
+| One for each thread
+| Frames for native methods, eg. those called using JNI. In HotSpot, they use the same stack as Java methods.
 |===
+
+The Java Virtual Machine Specification calls the place where class information
+is stored the *method area*. Metaspace is how HotSpot implements it. Before Java
+8, HotSpot used the *permanent generation* (PermGen), which had a fixed maximum
+size. It was set with `-XX:MaxPermSize`, and running out of it threw an
+`OutOfMemoryError` with the message "PermGen space".
+
+Areas that are shared by all threads need synchronization if the data in them
+can change. See link:../../apis/concurrency/synchronization.adoc[Synchronization].
+Each thread's stack is private, so local variables are never shared with other
+threads. The objects that they refer to can be shared, though.
+
+[#stack-frames]
+=== Stack frames
+
+Each frame contains the following.
+
+* *Local variables.* An array of the method's parameters and local variables,
+  including `this` for instance methods. They contain primitives or references.
+  The objects themselves are normally on the heap. A `long` or `double` uses
+  two entries.
+
+* *Operand stack.* A work area for the bytecode instructions. For example, to
+  add two numbers, the JVM pushes them onto the operand stack, then the `iadd`
+  instruction pops them and pushes the result.
+
+* *Frame data.* A reference to the class's constant pool, the information
+  needed to return to the calling method, and a reference to the method's
+  exception table, which shows which `catch` block handles each exception.
+
+[source,java]
+----
+class Demo {
+  public static void main(String[] args) {
+    int a = 10;
+    String message = "Hello";
+    System.out.println(message + a);
+  }
+}
+----
+
+----
+Metaspace:  Demo class, main() method, constant pool
+Heap:       String object "Hello"
+Stack:      main() frame
+              args    → String[] on the heap
+              a       = 10
+              message → String on the heap
+----
+
+To see the bytecode, including each method's local variables and stack size,
+use `javap -c -v Demo.class`.
 
 The stack of a platform thread is in native memory. While a virtual thread is
 unmounted, its stack is stored on the heap.
@@ -221,6 +358,7 @@ or "Metaspace".
 | Saves the contents of the heap to a file if the JVM runs out of heap memory or metaspace. The file can contain sensitive data, such as passwords.
 |===
 
+[#garbage-collection]
 == Garbage collection
 
 The *garbage collector (GC)* frees the memory of objects that can no longer be

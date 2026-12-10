@@ -1,0 +1,279 @@
+= Spring: Bean validation
+
+*Jakarta Validation*, also known as Bean Validation, checks objects using
+constraint annotations, such as `@NotBlank` and `@Size`. This keeps the
+validation rules next to the data, and separate from the business logic. Spring
+uses it to validate request bodies, form data, and method parameters.
+
+Jakarta Validation is a standard API, in the `jakarta.validation` package. The
+most common implementation is Hibernate Validator. In Spring Boot, add
+`spring-boot-starter-validation`, which includes it.
+
+[NOTE]
+====
+Older versions were called JSR 303 (1.0), JSR 349 (1.1), and JSR 380 (2.0), and
+used the `javax.validation` package. Since version 3.0, the package is
+`jakarta.validation`.
+====
+
+== Constraints
+
+The following are some of the built-in constraints, in the
+`jakarta.validation.constraints` package. Most of them treat `null` as valid. Add
+`@NotNull` if the value is required.
+
+[cols="2,3"]
+|===
+| Annotation | The value MUST
+
+| `@NotNull`
+| Not be `null`.
+
+| `@NotEmpty`
+| Not be `null` or empty. It works with strings, collections, maps, and arrays.
+
+| `@NotBlank`
+| Not be `null`, and contain at least one character that isn't whitespace. It only works with strings.
+
+| `@Size(min = 2, max = 3)`
+| Have a length or size in the range, inclusive.
+
+| `@Min(18)`, `@Max(120)`
+| Be a number in the range, inclusive.
+
+| `@Positive`, `@PositiveOrZero`, `@Negative`
+| Be a number greater than, or less than, zero.
+
+| `@Email`
+| Look like an email address.
+
+| `@Pattern(regexp = "[A-Z]{2}")`
+| Match a regular expression. The whole value MUST match.
+
+| `@Past`, `@Future`, `@PastOrPresent`
+| Be a date or time in the past or future.
+
+| `@Valid`
+| Be valid itself. See <<nested-objects>>.
+|===
+
+Each constraint has a `message` attribute, to change the error message.
+
+[source,java]
+----
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+record SignupRequest(
+  @NotBlank(message = "Enter your name") String name,
+  @NotBlank @Email(message = "Enter a valid email address") String email,
+  @Size(min = 8) String password,
+  @Min(18) int age
+) {}
+----
+
+[#nested-objects]
+=== Nested objects
+
+Constraints aren't checked in a field's own object unless you add `@Valid` to the
+field. This is called *cascading*. It also works with the elements of a
+collection, eg. `List<@Valid Address>`.
+
+[source,java]
+----
+record Address(@NotEmpty @Size(min = 2, max = 3) String countryCode) {}
+
+record User(
+  @NotEmpty @Email String email,
+  @Valid @NotNull Address address
+) {}
+----
+
+== Validating in code
+
+Use a `Validator` to check an object yourself. It returns a set of violations,
+which is empty if the object is valid. In Spring, you can inject a
+`jakarta.validation.Validator` instead of creating one.
+
+[source,java]
+----
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
+import java.util.Set;
+
+class Demo {
+  public static void main(String[] args) {
+    try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+      Validator validator = factory.getValidator();
+      var request = new SignupRequest("", "ada", "secret", 16);
+
+      Set<ConstraintViolation<SignupRequest>> violations = validator.validate(request);
+      System.out.println(violations.size()); // 4
+
+      for (ConstraintViolation<SignupRequest> violation : violations) {
+        System.out.println(violation.getPropertyPath() + ": " + violation.getMessage());
+        // eg. "name: Enter your name"
+      }
+    }
+  }
+}
+----
+
+== Validating in Spring MVC
+
+Add `@Valid` to a controller method's parameter. Spring's `@Validated` also
+works here. If the object isn't valid, Spring throws a
+`MethodArgumentNotValidException`, and the response has the status 400 Bad
+Request.
+
+[source,java]
+----
+@RestController
+class SignupController {
+  @PostMapping("/signup")
+  ResponseEntity<String> signup(@Valid @RequestBody SignupRequest request) {
+    return ResponseEntity.ok("Welcome, " + request.name());
+  }
+}
+----
+
+To handle the errors yourself, add a `BindingResult` parameter. It MUST come
+straight after the parameter that's validated. Spring then calls the method even
+if there are errors.
+
+[source,java]
+----
+@PostMapping("/signup")
+ResponseEntity<?> signup(
+  @Valid @RequestBody SignupRequest request,
+  BindingResult result
+) {
+  if (result.hasErrors()) {
+    List<String> errors = result.getFieldErrors().stream()
+      .map(error -> error.getField() + ": " + error.getDefaultMessage())
+      .toList();
+    return ResponseEntity.badRequest().body(errors);
+  }
+  return ResponseEntity.ok("Welcome, " + request.name());
+}
+----
+
+Constraints directly on simple parameters, such as `@RequestParam @Min(1) int
+page`, also work (Spring Framework 6.1). An error throws a
+`HandlerMethodValidationException`.
+
+== Validating other beans
+
+To validate the parameters and return values of a bean's methods, add
+`@Validated` to the class. Spring creates a proxy that checks them. If a value
+isn't valid, it throws a `ConstraintViolationException`. Spring Boot sets this up
+automatically. Without Spring Boot, register a `MethodValidationPostProcessor`
+bean.
+
+[source,java]
+----
+@Service
+@Validated
+class AccountService {
+  void open(@Valid SignupRequest request, @Positive int initialDeposit) {
+    // ...
+  }
+}
+----
+
+As with other Spring proxies, this only works for calls from other beans. If the
+class calls its own method, the parameters aren't checked.
+
+== Custom constraints
+
+To create your own constraint, write an annotation with `@Constraint`, and a
+class that implements `ConstraintValidator`. The annotation MUST have the
+`message`, `groups`, and `payload` attributes.
+
+A constraint on a class can compare several fields, eg. to check that two
+passwords match.
+
+[source,java]
+----
+import jakarta.validation.Constraint;
+import jakarta.validation.ConstraintValidator;
+import jakarta.validation.ConstraintValidatorContext;
+import jakarta.validation.Payload;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@Constraint(validatedBy = PasswordsMatchValidator.class)
+@interface PasswordsMatch {
+  String message() default "The passwords don't match";
+  Class<?>[] groups() default {};
+  Class<? extends Payload>[] payload() default {};
+}
+
+class PasswordsMatchValidator
+  implements ConstraintValidator<PasswordsMatch, NewPassword> {
+
+  @Override
+  public boolean isValid(NewPassword value, ConstraintValidatorContext context) {
+    /* Leave null values to @NotNull. */
+    return value == null || value.password().equals(value.confirmation());
+  }
+}
+
+@PasswordsMatch
+record NewPassword(@NotBlank String password, @NotBlank String confirmation) {}
+----
+
+The validator can override `initialize()` to read the annotation's attributes.
+Spring creates validators as beans, so they can have dependencies.
+
+== Error messages
+
+The default messages come from the implementation. A `message` attribute can
+contain a key in braces, which is looked up in `ValidationMessages.properties`.
+It can also use the constraint's attributes, eg. `{min}`.
+
+[source,java]
+----
+@Size(min = 5, message = "{username.size}")
+String username;
+----
+
+[source,properties]
+----
+# ValidationMessages.properties
+username.size=The username needs at least {min} characters.
+----
+
+In Spring Boot, these keys are also looked up in `messages.properties`, the
+application's `MessageSource`. Without Spring Boot, create a
+`LocalValidatorFactoryBean` bean and call `setValidationMessageSource()`.
+
+Spring also gives each error in a `BindingResult` a list of *codes*, from the most
+specific to the least specific. When an error's message is resolved using a
+`MessageSource`, eg. in a template, the first code that has a message is used.
+For a `@NotEmpty` error on the `name` field of a `userDTO` object, the codes are
+as follows.
+
+1. `NotEmpty.userDTO.name`
+2. `NotEmpty.name`
+3. `NotEmpty.java.lang.String`
+4. `NotEmpty`
+
+[source,properties]
+----
+# messages.properties
+NotEmpty=This field can't be empty.
+Min.int=The number is too small.
+----
+
+The first line changes the message for every `@NotEmpty` error. The second
+changes it for every `@Min` error on an `int`. Add files such as
+`messages_fr.properties` to translate the messages.

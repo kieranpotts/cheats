@@ -1,0 +1,241 @@
+= Spring: HTTP clients
+
+Spring has several clients for sending HTTP requests. They convert request and
+response bodies to and from Java objects, eg. using Jackson for JSON. They're in
+the `spring-web` module. For the JDK's own client, see
+link:../../apis/net/http-client.adoc[HttpClient].
+
+[cols="1,3"]
+|===
+| Client | Use
+
+| `RestClient` (6.1)
+| A fluent API that blocks until the response arrives. Prefer it for new code.
+
+| `RestTemplate`
+| The original client. It's in maintenance mode, so it gets bug fixes, but no new features.
+
+| `WebClient`
+| A reactive client, in `spring-webflux`. Use it in reactive applications.
+
+| HTTP interfaces
+| An interface with annotations such as `@GetExchange`. Spring creates an implementation that uses one of the other clients.
+|===
+
+In Spring Boot, inject a `RestClient.Builder` or a `RestTemplateBuilder` to create
+a client. They're already set up, eg. with the application's JSON settings.
+
+== RestClient
+
+[source,java]
+----
+import java.util.List;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.RestClient;
+
+record User(int id, String name) {}
+
+class Demo {
+  public static void main(String[] args) {
+    RestClient client = RestClient.builder()
+      .baseUrl("https://api.example.com")
+      .defaultHeader("User-Agent", "demo")
+      .build();
+
+    /* Gets the body as an object. */
+    User user = client.get()
+      .uri("/users/{id}", 42)
+      .accept(MediaType.APPLICATION_JSON)
+      .retrieve()
+      .body(User.class);
+
+    /* For generic types, use a ParameterizedTypeReference. */
+    List<User> users = client.get()
+      .uri("/users")
+      .retrieve()
+      .body(new ParameterizedTypeReference<List<User>>() {});
+
+    /* Gets the status and headers too. */
+    ResponseEntity<User> created = client.post()
+      .uri("/users")
+      .contentType(MediaType.APPLICATION_JSON)
+      .body(new User(0, "Ada"))
+      .retrieve()
+      .toEntity(User.class);
+    System.out.println(created.getStatusCode());
+  }
+}
+----
+
+`retrieve()` throws a `RestClientResponseException` if the status is 4xx or 5xx.
+Use `onStatus()` to handle these statuses yourself.
+
+To migrate from `RestTemplate`, use `RestClient.create(restTemplate)`. The new
+client uses the same settings, such as the interceptors.
+
+== RestTemplate
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `getForObject(url, Type.class, vars...)`
+| Sends a `GET` request, and returns the body.
+
+| `getForEntity(url, Type.class, vars...)`
+| Sends a `GET` request, and returns a `ResponseEntity`, with the status, headers, and body.
+
+| `postForObject(url, body, Type.class)`, `postForEntity()`
+| Sends a `POST` request.
+
+| `put(url, body)`, `delete(url)`
+| Sends a `PUT` or `DELETE` request.
+
+| `exchange(url, method, entity, Type.class)`
+| Sends any request. Use it to set the headers, or for generic types.
+
+| `execute(url, method, callback, extractor)`
+| Gives you full control of the request and response, eg. to stream the body.
+|===
+
+[source,java]
+----
+RestTemplate restTemplate = new RestTemplate();
+
+User user = restTemplate.getForObject(
+  "https://api.example.com/users/{id}", User.class, 42
+);
+
+/* Sets the headers using an HttpEntity. */
+HttpHeaders headers = new HttpHeaders();
+headers.set("User-Agent", "demo");
+ResponseEntity<List<User>> response = restTemplate.exchange(
+  "https://api.example.com/users",
+  HttpMethod.GET,
+  new HttpEntity<>(headers),
+  new ParameterizedTypeReference<List<User>>() {}
+);
+List<User> users = response.getBody();
+----
+
+=== Headers for every request
+
+To add the same headers to every request, add a `ClientHttpRequestInterceptor`.
+It's a functional interface. `RestClient.Builder` has a `requestInterceptor()`
+method for the same purpose.
+
+[source,java]
+----
+restTemplate.getInterceptors().add((request, body, execution) -> {
+  request.getHeaders().set("User-Agent", "demo");
+  return execution.execute(request, body);
+});
+----
+
+=== Basic authentication
+
+The following add an `Authorization` header to every request. This is called
+*preemptive* authentication, because the client doesn't wait for the server to
+reply with the status 401 Unauthorized. It saves a round trip. Only send
+credentials over HTTPS.
+
+[source,java]
+----
+restTemplate.getInterceptors().add(new BasicAuthenticationInterceptor("user", "secret"));
+
+/* In Spring Boot. */
+RestTemplate restTemplate = builder.basicAuthentication("user", "secret").build();
+
+/* With RestClient. */
+RestClient client = RestClient.builder()
+  .defaultHeaders(headers -> headers.setBasicAuth("user", "secret"))
+  .build();
+----
+
+=== Large responses
+
+`getForObject()`, `getForEntity()`, and `exchange()` read the whole body into
+memory. For a large file, use `execute()` with a `ResponseExtractor`, which reads
+the body as a stream. You can't return the stream itself, because it's closed
+when `execute()` returns.
+
+[source,java]
+----
+restTemplate.execute(
+  URI.create("https://example.com/big.zip"),
+  HttpMethod.GET,
+  request -> request.getHeaders().setAccept(List.of(MediaType.APPLICATION_OCTET_STREAM)),
+  response -> {
+    Files.copy(response.getBody(), Path.of("big.zip"));
+    return null;
+  }
+);
+
+/* With RestClient. */
+client.get().uri("https://example.com/big.zip").exchange((request, response) -> {
+  Files.copy(response.getBody(), Path.of("big.zip"));
+  return null;
+});
+----
+
+== Request factories
+
+The clients send requests using a `ClientHttpRequestFactory`. You can choose
+which library it uses, eg. to set timeouts, or to use a connection pool.
+
+[cols="2,3"]
+|===
+| Factory | Library
+
+| `JdkClientHttpRequestFactory` (6.1)
+| The JDK's `HttpClient`.
+
+| `HttpComponentsClientHttpRequestFactory`
+| Apache HttpClient 5. It supports connection pools, and more ways to authenticate.
+
+| `SimpleClientHttpRequestFactory`
+| The JDK's older `HttpURLConnection`.
+|===
+
+[source,java]
+----
+var factory = new JdkClientHttpRequestFactory();
+factory.setReadTimeout(Duration.ofSeconds(10));
+
+RestTemplate restTemplate = new RestTemplate(factory);
+RestClient client = RestClient.builder().requestFactory(factory).build();
+----
+
+== SOAP web services
+
+Spring Web Services has a `WebServiceTemplate` for calling SOAP services. It's a
+separate project, in the `spring-ws-core` library. It converts objects to and from
+XML using a marshaller, eg. with JAXB.
+
+[source,java]
+----
+GetUserResponse response = (GetUserResponse) webServiceTemplate
+  .marshalSendAndReceive("https://example.com/ws", new GetUserRequest(42));
+----
+
+To use basic authentication, override the message sender's `prepareConnection()`
+method, and add the header yourself. Use `java.util.Base64` (8) to encode the
+credentials. Older examples use `sun.misc.BASE64Encoder`, which was removed in
+Java 9.
+
+[source,java]
+----
+class BasicAuthMessageSender extends HttpUrlConnectionMessageSender {
+  @Override
+  protected void prepareConnection(HttpURLConnection connection) throws IOException {
+    String credentials = Base64.getEncoder()
+      .encodeToString("user:secret".getBytes(StandardCharsets.UTF_8));
+    connection.setRequestProperty("Authorization", "Basic " + credentials);
+    super.prepareConnection(connection);
+  }
+}
+
+webServiceTemplate.setMessageSender(new BasicAuthMessageSender());
+----

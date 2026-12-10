@@ -1,0 +1,146 @@
+= Spring: Conditional beans
+
+A *conditional* bean is only registered if a condition is true, eg. if a
+property is set, or a library is on the classpath. Spring Boot's
+auto-configuration is built on conditions.
+
+== Custom conditions
+
+Implement `Condition`, and add `@Conditional` to a `@Bean` method, a
+`@Component` class, or a `@Configuration` class. If you list several
+conditions, all of them MUST be true. Keep each condition small, and combine
+them, instead of checking several things in one class.
+
+[source,java]
+----
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.type.AnnotatedTypeMetadata;
+
+class AuditEnabled implements Condition {
+  @Override
+  public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+    return context.getEnvironment().getProperty("audit.enabled") != null;
+  }
+}
+
+class AuditLog {}
+
+@Configuration
+class AppConfig {
+  @Bean
+  @Conditional(AuditEnabled.class)
+  AuditLog auditLog() {
+    return new AuditLog();
+  }
+}
+
+class Demo {
+  public static void main(String[] args) {
+    try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+      System.out.println(context.getBeanNamesForType(AuditLog.class).length); // 0
+    }
+
+    System.setProperty("audit.enabled", "true");
+    try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+      System.out.println(context.getBeanNamesForType(AuditLog.class).length); // 1
+    }
+  }
+}
+----
+
+`ConditionContext` also gives you the bean factory, the class loader, and the
+resource loader. `AnnotatedTypeMetadata` describes the annotations on the class
+or method.
+
+`@Profile` is also a condition. See
+link:./application-configuration.adoc#profiles[Profiles].
+
+== Spring Boot conditions
+
+Spring Boot has annotations for the most common conditions. They're in the
+`org.springframework.boot.autoconfigure.condition` package.
+
+[cols="2,3"]
+|===
+| Annotation | Registers the bean if
+
+| `@ConditionalOnClass`, `@ConditionalOnMissingClass`
+| A class is, or isn't, on the classpath.
+
+| `@ConditionalOnBean`, `@ConditionalOnMissingBean`
+| A bean is, or isn't, already registered. Use `value` or `type` to match by type, and `name` to match by name. `search` sets whether to check parent containers too.
+
+| `@ConditionalOnProperty`
+| A property has a value. See <<property-conditions>>.
+
+| `@ConditionalOnBooleanProperty` (Spring Boot 3.5)
+| A property is `true`, or `false` if you set `havingValue = false`.
+
+| `@ConditionalOnResource`
+| A resource exists, eg. `@ConditionalOnResource(resources = "classpath:init-db.sql")`.
+
+| `@ConditionalOnWebApplication`, `@ConditionalOnNotWebApplication`
+| The application is, or isn't, a web application. You can also choose the type, eg. servlet or reactive.
+
+| `@ConditionalOnExpression`
+| A SpEL expression is true, eg. `@ConditionalOnExpression("${rest.security.enabled} == false")`. See link:./spel.adoc[SpEL].
+
+| `@ConditionalOnJava`
+| The version of Java is in a range.
+
+| `@ConditionalOnThreading`
+| Virtual threads are, or aren't, turned on.
+|===
+
+[source,java]
+----
+@Bean
+@ConditionalOnWebApplication
+@ConditionalOnClass(name = "com.example.db.Client")
+@ConditionalOnMissingBean(DbWebConfigurer.class)
+DbWebConfigurer dbWebConfigurer() {
+  return new DbWebConfigurer();
+}
+----
+
+Use the `name` attribute of `@ConditionalOnClass` if the class might not be on the
+classpath when your code is compiled. Using `value` with a class literal is only
+safe on a configuration class, not on a `@Bean` method.
+
+`@ConditionalOnBean` and `@ConditionalOnMissingBean` only see the beans that have
+been registered so far. So, use them in auto-configuration classes, which Spring
+Boot processes after your own configuration. In your own configuration, the result
+can depend on the order in which the classes are processed.
+
+[#property-conditions]
+=== Property conditions
+
+`@ConditionalOnProperty` checks a property in the `Environment`. Use `prefix` and
+`name` to choose the property.
+
+* By default, the condition is true if the property exists, and isn't `false`.
+
+* `havingValue` sets the value that the property MUST have.
+
+* `matchIfMissing = true` makes the condition true if the property isn't set.
+  Use it for features that are on by default.
+
+[source,java]
+----
+/* Registered if search.enabled is "yes", or isn't set. */
+@Bean
+@ConditionalOnProperty(
+  prefix = "search", name = "enabled", havingValue = "yes", matchIfMissing = true
+)
+SearchService searchService() {
+  return new SearchService();
+}
+----
+
+To see which conditions passed or failed, start a Spring Boot application with
+`--debug`. The *condition evaluation report* lists them.

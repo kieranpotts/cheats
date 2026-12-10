@@ -1,0 +1,288 @@
+= Spring: JdbcTemplate
+
+`JdbcTemplate` runs SQL using JDBC, but does most of the repetitive work for you.
+It gets and closes connections, statements, and result sets, and loops through
+the rows. You write the SQL, set the parameters, and map each row to an object.
+It's in the `spring-jdbc` module. For plain JDBC, see
+link:../../apis/jdbc/overview.adoc[JDBC overview].
+
+It also converts each `SQLException` to an unchecked exception in Spring's
+`DataAccessException` hierarchy, such as `DuplicateKeyException`. These are
+easier to handle, and don't depend on the database.
+
+A `JdbcTemplate` is thread-safe once it's created, so you can share one instance.
+Spring Boot creates one for you if there's a `DataSource`. It also creates a
+`NamedParameterJdbcTemplate` and a `JdbcClient`.
+
+== Queries and updates
+
+[cols="2,3"]
+|===
+| Method | Returns
+
+| `queryForObject(sql, Integer.class, args...)`
+| One value. It throws `EmptyResultDataAccessException` if there are no rows, and `IncorrectResultSizeDataAccessException` if there's more than one.
+
+| `queryForObject(sql, rowMapper, args...)`
+| One row, as an object.
+
+| `queryForList(sql, String.class, args...)`
+| A list of values, from one column.
+
+| `queryForList(sql, args...)`
+| A list of rows. Each row is a `Map`, with the column names as keys.
+
+| `queryForMap(sql, args...)`
+| One row, as a `Map`.
+
+| `query(sql, rowMapper, args...)`
+| A list of rows, as objects.
+
+| `queryForRowSet(sql, args...)`
+| An `SqlRowSet`. See <<row-sets>>.
+
+| `update(sql, args...)`
+| The number of rows that were changed. Use it for `INSERT`, `UPDATE`, and `DELETE`.
+
+| `batchUpdate(sql, batchArgs)`
+| The number of rows changed by each statement. See <<batches>>.
+
+| `execute(sql)`
+| Nothing. Use it for other SQL, eg. `CREATE TABLE`.
+|===
+
+Pass the values as parameters, using `?` in the SQL. Don't add them to the SQL
+yourself, because this allows SQL injection.
+
+A `RowMapper` creates an object from the current row. It's a functional
+interface, so you can use a lambda. `DataClassRowMapper` (5.3) maps columns to
+the components of a record, or a constructor's parameters. `BeanPropertyRowMapper`
+uses setters. Both match names such as `first_name` to `firstName`.
+
+[source,java]
+----
+import java.util.List;
+import org.springframework.jdbc.core.DataClassRowMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+
+record Customer(int id, String name, String city) {}
+
+class Demo {
+  public static void main(String[] args) {
+    var db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).build();
+    var jdbc = new JdbcTemplate(db);
+
+    jdbc.execute("CREATE TABLE customer (id INT PRIMARY KEY, name VARCHAR(50), city VARCHAR(50))");
+    jdbc.update("INSERT INTO customer VALUES (?, ?, ?)", 1, "Ada", "London");
+    jdbc.update("INSERT INTO customer VALUES (?, ?, ?)", 2, "Alan", "London");
+    jdbc.update("INSERT INTO customer VALUES (?, ?, ?)", 3, "Grace", "New York");
+
+    Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM customer", Integer.class);
+    System.out.println(count); // 3
+
+    String name = jdbc.queryForObject(
+      "SELECT name FROM customer WHERE id = ?", String.class, 1
+    );
+    System.out.println(name); // "Ada"
+
+    List<String> names = jdbc.queryForList(
+      "SELECT name FROM customer WHERE city = ? ORDER BY id", String.class, "London"
+    );
+    System.out.println(names); // [Ada, Alan]
+
+    /* A lambda as a RowMapper. */
+    List<String> labels = jdbc.query(
+      "SELECT name, city FROM customer ORDER BY id",
+      (rs, rowNum) -> rs.getString("name") + " (" + rs.getString("city") + ")"
+    );
+    System.out.println(labels); // [Ada (London), Alan (London), Grace (New York)]
+
+    List<Customer> customers = jdbc.query(
+      "SELECT * FROM customer WHERE city = ?",
+      new DataClassRowMapper<>(Customer.class),
+      "New York"
+    );
+    System.out.println(customers); // [Customer[id=3, name=Grace, city=New York]]
+
+    int changed = jdbc.update("UPDATE customer SET city = ? WHERE city = ?", "Paris", "London");
+    System.out.println(changed); // 2
+
+    db.shutdown();
+  }
+}
+----
+
+To get a key that the database generated, eg. an auto-increment ID, pass a
+`KeyHolder` to `update()`.
+
+[NOTE]
+====
+Older code might use `queryForInt()` and `queryForLong()`. They were removed.
+Use `queryForObject(sql, Integer.class, args...)` instead.
+====
+
+== Named parameters
+
+`NamedParameterJdbcTemplate` lets you use names such as `:city`, instead of `?`.
+This is easier to read when there are many parameters. It uses a `JdbcTemplate`
+to do most of its work.
+
+[source,java]
+----
+var named = new NamedParameterJdbcTemplate(dataSource);
+
+Integer count = named.queryForObject(
+  "SELECT COUNT(*) FROM customer WHERE city = :city",
+  Map.of("city", "London"),
+  Integer.class
+);
+
+/* A collection becomes a list of values, eg. for IN. */
+List<String> names = named.queryForList(
+  "SELECT name FROM customer WHERE id IN (:ids)",
+  Map.of("ids", List.of(1, 3)),
+  String.class
+);
+----
+
+You can also pass the parameters as a `MapSqlParameterSource`, or get them from
+an object's properties with `SimplePropertySqlParameterSource` (6.1), which also
+works with records.
+
+== JdbcClient
+
+`JdbcClient` (6.1) has a shorter, fluent API. It supports both `?` and named
+parameters. Prefer it for new code.
+
+[source,java]
+----
+var client = JdbcClient.create(dataSource);
+
+List<Customer> customers = client
+  .sql("SELECT * FROM customer WHERE city = :city")
+  .param("city", "London")
+  .query(Customer.class)
+  .list();
+
+Optional<String> name = client
+  .sql("SELECT name FROM customer WHERE id = ?")
+  .param(1)
+  .query(String.class)
+  .optional();
+----
+
+[#batches]
+== Batch operations
+
+A *batch* sends many statements to the database together, which is much faster
+than sending them one by one. Pass a list of parameter arrays, or a
+`BatchPreparedStatementSetter`.
+
+[source,java]
+----
+List<Object[]> rows = List.of(
+  new Object[] {4, "Edsger", "Austin"},
+  new Object[] {5, "Barbara", "Boston"}
+);
+int[] counts = jdbc.batchUpdate("INSERT INTO customer VALUES (?, ?, ?)", rows);
+
+/* Sets the parameters yourself, eg. to choose their types. */
+List<Customer> customers = loadCustomers();
+jdbc.batchUpdate(
+  "UPDATE customer SET name = ?, city = ? WHERE id = ?",
+  new BatchPreparedStatementSetter() {
+    @Override
+    public void setValues(PreparedStatement ps, int i) throws SQLException {
+      Customer customer = customers.get(i);
+      ps.setString(1, customer.name());
+      ps.setString(2, customer.city());
+      ps.setInt(3, customer.id());
+    }
+
+    @Override
+    public int getBatchSize() {
+      return customers.size();
+    }
+  }
+);
+----
+
+For a very large list, use the version of `batchUpdate()` that takes a batch size
+and a `ParameterizedPreparedStatementSetter`. It sends the rows in several
+batches.
+
+[#row-sets]
+== Row sets
+
+An `SqlRowSet` is like a `ResultSet`, but it holds a copy of all the rows. So, you
+can use it after the connection is closed. Its methods throw an unchecked
+`InvalidResultSetAccessException`, instead of `SQLException`. All the rows are
+held in memory, so don't use it for very large results.
+
+[source,java]
+----
+SqlRowSet rows = jdbc.queryForRowSet("SELECT * FROM customer");
+while (rows.next()) {
+  System.out.println(rows.getString("name") + ", " + rows.getString("city"));
+}
+----
+
+== Stored procedures
+
+`SimpleJdbcCall` calls a stored procedure or function. It reads the procedure's
+parameters from the database's metadata, so you usually only need to give its
+name. Create it once, eg. in a constructor, and reuse it. It's thread-safe once
+it's compiled, which happens on the first call.
+
+[source,java]
+----
+@Service
+class ReportService {
+  private final SimpleJdbcCall call;
+
+  ReportService(DataSource dataSource, @Value("${db.schema}") String schema) {
+    this.call = new SimpleJdbcCall(dataSource)
+      .withSchemaName(schema)
+      .withCatalogName("reports") // The package, in Oracle.
+      .withProcedureName("monthly_sales")
+      .declareParameters(
+        new SqlOutParameter("result", Types.REF_CURSOR, new SqlRowSetResultSetExtractor())
+      );
+  }
+
+  SqlRowSet monthlySales(int month) {
+    Map<String, Object> out = call.execute(Map.of("month", month));
+    return (SqlRowSet) out.get("result");
+  }
+}
+----
+
+[cols="2,3"]
+|===
+| Method | Use
+
+| `withFunctionName()`
+| Calls a function, instead of a procedure. Use `executeFunction()` to get the result.
+
+| `withReturnValue()`
+| Gets a procedure's return value. The first declared parameter is the return value.
+
+| `withoutProcedureColumnMetaDataAccess()`
+| Doesn't read the metadata. Use it if the procedure is overloaded, or the metadata isn't available. You then need to declare all the parameters.
+
+| `useInParameterNames()`
+| Sets which input parameters to use, and their order.
+
+| `withNamedBinding()`
+| Passes the parameters by name, instead of by position.
+|===
+
+[TIP]
+====
+Some versions of Oracle's JDBC driver don't support `Types.REF_CURSOR`. The error
+is "Invalid column type: 2012". Use `OracleTypes.CURSOR` instead. Oracle-specific
+column types, such as `TIMESTAMPTZ`, can also fail in an `SqlRowSet`, because they
+need a connection to read the value.
+====

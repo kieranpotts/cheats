@@ -60,6 +60,69 @@ java --module-path libs --module com.example.app
 Check JAR files from untrusted sources before you extract them, because existing
 files can be overwritten.
 
+Older scripts use short options, which are grouped together without a dash, like
+the `tar` command. For example, `jar cvfe libs/app.jar com.example.app.Main -C out .` is
+the same as the first command above, but with `--verbose`. The values for `f`
+and `e` follow in the same order as the letters.
+
+[cols="1,2,3"]
+|===
+| Short | Long | Use
+
+| `c`
+| `--create`
+| Creates a JAR file.
+
+| `t`
+| `--list`
+| Lists the files.
+
+| `x`
+| `--extract`
+| Extracts the files.
+
+| `u`
+| `--update`
+| Adds or replaces files.
+
+| `f <file>`
+| `--file <file>`
+| Sets the JAR file.
+
+| `v`
+| `--verbose`
+| Shows more detail.
+
+| `e <class>`
+| `--main-class <class>`
+| Sets the main class in the manifest.
+
+| `m <file>`
+| `--manifest <file>`
+| Adds the entries from a manifest file.
+
+| `M`
+| `--no-manifest`
+| Doesn't create a manifest.
+
+| `0`
+| `--no-compress`
+| Stores the files without compressing them.
+
+| `-C <directory>`
+| `-C <directory>`
+| Changes to the directory before adding the files that follow.
+|===
+
+To sign a JAR file, or to check its signature, use `jarsigner`. It uses a key
+from a keystore, which you can create with `keytool`.
+
+[source,sh]
+----
+jarsigner -keystore keystore.p12 libs/app.jar <alias>
+jarsigner -verify -verbose libs/app.jar
+----
+
 A *multi-release JAR* (9) can contain different versions of a class for
 different versions of Java. Java uses the newest version of each class that it
 supports. The public API SHOULD be the same in all the versions. In the
