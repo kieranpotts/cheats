@@ -350,24 +350,26 @@ Remove a network.
 == Compose commands
 
 `docker compose up` +
-Create, then run, all the containers defined in the `docker-compose.yml` file in
-the current working directory.
+Build missing images as needed, then create and start the project's services.
+Recreate containers whose configuration or image has changed.
 
 `docker compose up -d` +
 Start all the defined containers in the background (detached mode).
 
 `docker compose up --build` +
-Rebuild the containers from the images, before starting them.
+Build service images before starting the containers.
 
 `docker compose start` +
-Start existing containers.
+Start existing stopped containers. This never creates new containers.
 
 `docker compose stop` +
 Stop all running containers, without removing them.
 
 `docker compose down` +
-Stop and remove all containers, images, networks and volumes as defined in the
-`docker compose.yml` file in the current working directory.
+Stop and remove the project's service containers and networks. Images and
+named volumes are kept by default. Add `--volumes` to delete the project's
+declared named volumes and attached anonymous volumes. External volumes
+are always preserved.
 
 `docker compose build` +
 Build (or rebuild) the images of all services that have a `build` key. A common

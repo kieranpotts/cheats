@@ -1,12 +1,16 @@
 = Docker Compose
 
-When working with multiple containers that need to communicate with each other,
-it's easier to use Docker Compose. This is a tool for defining and running
-multi-container applications.
+Docker Compose runs multi-container applications on a single host. It's useful
+for local development, automated tests, and small deployments that don't need
+a cluster orchestrator.
 
-With Docker Compose, you use a YAML file to configure your application's
-services, networks, and volumes. Then, with a single command, you create and
-start all the containers ("services") from your configuration.
+A link:./dockerfile.adoc[Dockerfile] describes how to build an image. A Compose
+file describes how the services run together. For each service, specify a
+ready-made image or point Compose at the directory containing its Dockerfile.
+Declare the networks and volumes the services share, then run `docker compose up`.
+
+Use `compose.yaml` for new projects. Compose also recognizes the older filename
+`docker-compose.yml` used in the examples below.
 
 The manual configuration described in the link:./networking.adoc[networking]
 section can be mapped to a static configuration like this:
@@ -59,7 +63,7 @@ If you change the name of the `docker-compose.yml` file, or if it exists in
 another directory, you will need to specify the file name in the command, eg.:
 
 ----
-docker compose -d -f mongo.yml up
+docker compose -f mongo.yml up -d
 ----
 
 Environment variables can be used in the `docker-compose.yml` file. If a `.env`
@@ -257,6 +261,79 @@ Compose file's directory.
 
 For the full reference, see https://docs.docker.com/reference/compose-file/.
 
+== Startup order and readiness
+
+With `depends_on: [db]`, Compose starts the database container before the web
+container. PostgreSQL may still be initializing when the web application tries
+to connect. To wait until PostgreSQL accepts connections, give `db` a health
+check and use `condition: service_healthy` on the dependency.
+
+.compose.yaml
+[source,yaml]
+----
+services:
+  web:
+    build: .
+    ports:
+      - "8080:80"
+    environment:
+      DATABASE_URL: "postgres://postgres:${DB_PASSWORD:?Set DB_PASSWORD}@db/app"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+----
+
+Set `DB_PASSWORD` in the environment before running this example. Use a
+URL-safe password because the example interpolates it into `DATABASE_URL`.
+
+The startup check only helps when the services first start. The database can
+restart later, so the application should retry failed connections with a
+delay between attempts.
+
+== Environment-specific configuration
+
+Keep shared settings in `compose.yaml`. By default, Compose automatically
+merges in `compose.override.yaml` if it exists. For example, to mount the
+local source tree into the web container during development, put this in the
+override file.
+
+.compose.override.yaml
+[source,yaml]
+----
+services:
+  web:
+    volumes:
+      - .:/app
+----
+
+To select a different set of files, pass each one with `-f`. Check the merged
+configuration with `config` before starting the services.
+
+[source,sh]
+----
+docker compose -f compose.yaml -f compose.test.yaml config
+docker compose -f compose.yaml -f compose.test.yaml up -d
+----
+
+Compose applies the files in order. A later `image` replaces the earlier
+value. Distinct `ports` mappings accumulate, so adding `"8081:80"` in a later
+file leaves `"8080:80"` in place too.
+
 == Networking in Compose
 
 Compose creates a default network for each project, named
@@ -288,6 +365,9 @@ networks:
 ----
 
 == Volumes in Compose
+
+A named volume such as `pgdata` above survives `docker compose down`. Running
+`docker compose up` again for the same project reuses the data.
 
 When Compose recreates a service's container (eg. after you change its
 configuration or pull a newer image), it carefully reuses the volumes the old
