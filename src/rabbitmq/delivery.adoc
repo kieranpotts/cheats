@@ -1,0 +1,38 @@
+= RabbitMQ acknowledgments, retries, and prefetch
+
+== Tracking a delivery
+
+A *publisher confirm* tells the producer that the broker has handled the
+publish. A *consumer acknowledgment* tells the broker that a worker has
+finished processing a delivery. These are independent. An unroutable message
+can still be confirmed, so publish with `mandatory` and handle returns if
+you need to detect missing routes.
+
+For jobs that must survive a broker restart, use a durable queue, publish
+persistent messages, and wait for publisher confirms. Use a quorum queue
+to replicate the queue across cluster nodes.
+
+== Manual acknowledgments
+
+* On success, send `basic.ack` on the channel that received the delivery.
+  RabbitMQ can then remove the message from the queue.
+* If the channel or connection closes first, RabbitMQ requeues the
+  unacknowledged delivery. A worker may have completed the job just before
+  disconnecting, so make it safe to run the job again.
+* For a transient failure, `basic.nack` with `requeue=true` makes the message
+  available again. Limit retries to avoid a tight redelivery loop.
+* For a permanent failure, reject with `requeue=false`. Configure a
+  dead-letter exchange and bind a queue to it for inspection and replay.
+  Without a dead-letter exchange, RabbitMQ discards the rejected message.
+
+== Limiting work in progress
+
+With manual acknowledgments, use `basic.qos` to set a consumer's *prefetch*
+count. For jobs that take anywhere from seconds to minutes, start with
+`prefetch_count=1`. While a worker has one outstanding delivery, the broker
+can send the next job to another available worker.
+
+Increase prefetch for short jobs if workers spend time waiting for deliveries.
+A count of zero requests no limit. AMQP 1.0 uses link credit for flow control.
+
+See https://www.rabbitmq.com/docs/confirms[Consumer acknowledgments and publisher confirms].

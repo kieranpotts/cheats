@@ -1,0 +1,14 @@
+= RabbitMQ
+
+RabbitMQ is an open-source message broker written in Erlang. Use a queue to
+absorb bursts of work or distribute jobs of varying duration among workers.
+Use exchanges to route messages to different sets of queues.
+
+* link:./routing.adoc[Exchanges, bindings, and routing]
+* link:./delivery.adoc[Acknowledgments, retries, and prefetch]
+
+These examples use AMQP 0-9-1. RabbitMQ also supports AMQP 1.0, MQTT, and
+STOMP.
+
+For independent consumers that need to rewind and replay the same history,
+see link:../kafka/README.adoc[Kafka].

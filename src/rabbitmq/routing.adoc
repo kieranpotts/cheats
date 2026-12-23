@@ -1,0 +1,40 @@
+= RabbitMQ exchanges, bindings, and routing
+
+A *producer* publishes a message to an *exchange*. A *binding* connects an
+exchange to a queue and supplies a routing rule. The exchange sends a copy
+to each matching queue. A *consumer* takes work from a queue.
+
+image::./_/rabbitmq-message-routing.svg[An exchange routing messages to two queues with three consumers]
+
+== Choosing an exchange
+
+[cols="1,2,3",options="header"]
+|===
+|Type |Rule |Example
+
+|Direct
+|Exact match on routing key.
+|`orders.created` matches only the binding key `orders.created`.
+
+|Fanout
+|Send to every bound queue, ignoring the routing key.
+|Give billing and shipping separate queues so each receives every message.
+
+|Topic
+|Match dot-separated words. `*` matches one word and `#` matches zero or more.
+|`orders.*` matches `orders.created`. Use `orders.#` to also match `orders.eu.created` and `orders`.
+
+|Headers
+|Match message headers.
+|Route on `region=eu` and `format=pdf` regardless of the routing key.
+|===
+
+To address a queue by name, publish to the default exchange (the empty
+string) with the queue name as the routing key. RabbitMQ binds each queue
+to this direct exchange automatically.
+
+== Sharing work
+
+For two workers sharing a backlog, subscribe both to one queue. For two
+services that each need a copy, bind two queues to the exchange. Each
+service can then scale its own pool of workers independently.
