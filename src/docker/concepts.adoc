@@ -52,7 +52,9 @@ application.
 
 Docker is a client-server application.
 
-* The *Docker Engine*, aka. the Docker daemon (`dockerd`), receives and
+image::./_/docker-architecture.svg[Docker client communicating with the daemon on a host connected to a registry]
+
+* The *Docker daemon* (`dockerd`) receives and
   processes requests made to the Docker API. It builds images, and it runs and
   manages containers.
 
@@ -117,6 +119,12 @@ Images can share layers. This saves disk space, network transfer time, and
 memory. When an image is updated, only the layers that changed need to be
 shipped.
 
+A union filesystem presents these layers as one directory tree. In this
+example, images for different Java applications can reuse the Ubuntu and JDK
+layers. Only the outer layer contains the VoltDB application.
+
+image::./_/docker-union-filesystem.svg[VoltDB layered over a JDK and Ubuntu]
+
 === Copy-on-write
 
 To make container startup fast, Docker does not copy an image's filesystem when
@@ -131,8 +139,40 @@ the new layer on top of the old image produces a new image. This is what
 `docker commit` does manually, and what `docker build` does repeatably, once for
 each instruction in a Dockerfile. See link:./images.adoc[Images].
 
-Changes made in a container's writable layer are lost when the container is
-removed. Use link:./volumes.adoc[volumes] for data that must persist.
+Stopping and restarting a container preserves its writable layer. Removing
+the container deletes that layer. For data that must survive replacement,
+use a Docker-managed volume or bind mount a host directory. See
+link:./volumes.adoc[Volumes].
+
+== Security
+
+Containers share the host kernel. A compromised container with excessive
+privileges can put other workloads and the host at risk.
+
+* Run the application as a non-root user. Grant only the capabilities it
+  needs. Restrict access to the daemon socket.
+* Set CPU and memory limits so a busy container cannot starve its neighbors.
+* Start with a minimal base image from a trusted registry. Verify signatures
+  where available and scan images for vulnerabilities.
+* Keep credentials out of image layers. Deleting a secret in a later layer
+  leaves the original copy in the image.
+
+See https://docs.docker.com/engine/security/[Docker Engine security].
+
+== Podman
+
+Podman can run containers without a central daemon and supports rootless
+operation. Docker Engine also supports rootless mode.
+
+* Try `podman build`, `podman run`, and `podman ps` for familiar Docker CLI
+  workflows. Check compatibility before aliasing `docker` to `podman`.
+* Use systemd to supervise containers. Use `podman kube generate my-app`
+  to generate Kubernetes YAML from a container named `my-app`.
+* Related tools include Buildah for building images and Skopeo for inspecting
+  and copying images between registries.
+
+Desktop alternatives include Podman Desktop, Rancher Desktop, and OrbStack.
+Colima provides a command-line alternative.
 
 == Use cases
 

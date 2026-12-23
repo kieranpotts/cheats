@@ -18,6 +18,10 @@ Display the versions of the Docker client and server (daemon).
 Display system-wide information, such as the number of containers and images,
 the storage driver, and the location of Docker's data directory.
 
+`docker events` +
+Stream events from the daemon. To check why a container disappeared, look for
+`die` and `destroy` events, eg. `docker events --since 1h --filter container=web`.
+
 == Image commands
 
 `docker build .` +
@@ -192,6 +196,10 @@ writable.
 
 `docker run --network <network> <image-name>` | `--net` +
 Connect the container to a network. See link:./networking.adoc[Networking].
+
+`docker stats` +
+Stream CPU, memory, network, and disk usage for running containers.
+Use `docker stats --no-stream web` for a single sample from container `web`.
 
 `docker logs <container-id|name>` +
 Show logs for a running container. This is useful especially for containers that

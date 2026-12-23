@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="560px" height="250px" viewBox="-0.5 -0.5 560 250">
+    <title>Docker's client-server architecture: the Docker client sends commands to the Docker daemon on a host, which manages images and containers and pulls images from a registry</title>
+    <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+        </marker>
+    </defs>
+    <g>
+        <rect x="1" y="71" width="110" height="60" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="56" y="101" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="inherit" font-weight="bold" fill="currentColor">Docker client</text>
+        <rect x="171" y="1" width="230" height="240" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="286" y="19" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="inherit" font-weight="bold" fill="currentColor">Docker host</text>
+        <rect x="191" y="41" width="190" height="50" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="286" y="66" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="inherit" font-weight="bold" fill="currentColor">Docker daemon</text>
+        <rect x="191" y="121" width="85" height="50" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="233" y="146" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="inherit" font-weight="bold" fill="currentColor">Images</text>
+        <rect x="296" y="121" width="85" height="50" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="338" y="146" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="inherit" font-weight="bold" fill="currentColor">Containers</text>
+        <text x="286" y="206" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="inherit" fill="currentColor">container engine</text>
+        <rect x="451" y="71" width="108" height="60" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="505" y="101" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="inherit" font-weight="bold" fill="currentColor">Registry</text>
+        <line x1="111" y1="101" x2="189" y2="66" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)"/>
+        <text x="130" y="76" text-anchor="middle" dominant-baseline="central" font-size="12" font-family="inherit" fill="currentColor">REST API</text>
+        <line x1="233" y1="91" x2="233" y2="119" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)"/>
+        <line x1="338" y1="91" x2="338" y2="119" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)"/>
+        <line x1="381" y1="66" x2="449" y2="101" stroke="currentColor" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+        <text x="440" y="60" text-anchor="middle" dominant-baseline="central" font-size="12" font-family="inherit" fill="currentColor">pull / push</text>
+    </g>
+</svg>
