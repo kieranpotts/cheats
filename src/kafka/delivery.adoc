@@ -1,0 +1,59 @@
+= Kafka replication, offsets, and delivery guarantees
+
+== Producer acknowledgments
+
+The *replication factor* sets the number of copies of each partition. Spread
+replicas across brokers and failure zones. The leader accepts writes and
+followers copy its log. The *in-sync replicas* (ISR) include the leader and
+followers keeping up with it.
+
+[cols="1,3",options="header"]
+|===
+|Producer setting |When the producer considers a send successful
+
+|`acks=0`
+|After sending, without waiting for a broker response.
+
+|`acks=1`
+|After the leader writes the record locally. A leader failure before replication can lose the record.
+
+|`acks=all`
+|After all in-sync replicas acknowledge the write. The broker rejects the write if the ISR falls below `min.insync.replicas`.
+|===
+
+For example, with three replicas, `min.insync.replicas=2`, and `acks=all`,
+writes can continue with two in sync. If only one remains, writes fail.
+Allowing an out-of-sync replica to take over (*unclean leader election*) can
+lose acknowledged records.
+
+== Consumer offsets
+
+In a standard consumer group, at most one member reads a given partition at
+a time. Kafka stores the group's committed position for each partition in
+`__consumer_offsets`. This is the offset to read next.
+
+Suppose a consumer reads offsets 40 through 49 and finishes processing only
+40 through 44. Commit 45. If the consumer fails, its replacement can resume
+at 45. Committing 50 would skip the unfinished work.
+
+When members join or leave, the group rebalances partition assignments.
+Cooperative rebalancing lets members keep working on unaffected partitions.
+
+== Retries and transactions
+
+* *At most once.* Commit before processing. A crash can skip work.
+* *At least once.* Commit after processing. A crash between processing and
+  committing can repeat work. Make the operation idempotent.
+* *Idempotent producer.* Kafka uses producer IDs, epochs, and sequence numbers
+  to suppress duplicates from producer retries. This does not deduplicate
+  separate application requests.
+* *Exactly once within Kafka.* In a read-process-write loop, commit output
+  records and input offsets in one transaction. Downstream consumers should
+  use `isolation.level=read_committed`. External effects such as charging a
+  card need their own protection against duplicates.
+
+For a record that repeatedly fails, publish it to a dead-letter topic with
+the error and original topic, partition, and offset. Confirm the write before
+advancing past the failed record.
+
+See https://kafka.apache.org/41/design/design/[Kafka design].

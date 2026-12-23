@@ -1,0 +1,33 @@
+= Kafka
+
+https://kafka.apache.org/[Apache Kafka] stores event streams in a distributed
+log. Independent consumers can read the same events at different speeds and
+replay retained history.
+
+* link:./topics.adoc[Topics, partitions, and retention]
+* link:./delivery.adoc[Replication, offsets, and delivery guarantees]
+
+== When to use Kafka
+
+Suppose a payment triggers both an inventory update and an email. Give each
+service its own consumer group. The email service can catch up after an outage
+without delaying inventory updates. If it needs to replay payments, make sure
+it can recognize emails it already sent.
+
+Use a request and response when the caller needs an immediate answer. For a
+pool of workers taking long-running jobs one at a time, consider a
+link:../rabbitmq/README.adoc[RabbitMQ queue].
+
+Before running a cluster, estimate the peak rate per key, how long consumers
+can fall behind, and how much replicated storage that history requires.
+Agree on an event schema and how it will evolve. Even a durable log leaves
+the services responsible for keeping their own data consistent.
+
+== Tools
+
+* *Kafka Connect* moves records between Kafka and external systems. Debezium
+  source connectors capture changes from database transaction logs.
+* *Kafka Streams* runs joins, aggregations, and time windows inside an
+  application. Apache Flink can process streams in a separate cluster.
+* Managed services include Amazon MSK and Confluent Cloud. Kafka-compatible
+  alternatives include https://www.warpstream.com/[WarpStream] and Redpanda.

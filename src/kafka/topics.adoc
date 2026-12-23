@@ -1,0 +1,45 @@
+= Kafka topics, partitions, and retention
+
+A *topic* groups related records. Each topic has one or more *partitions*,
+each an ordered, append-only log. An *offset* identifies a position within
+one partition. Two partitions can both have a record at offset 42.
+
+== Routing and ordering
+
+The producer selects a partition for each record. To preserve the order of
+events for an order, use the order ID as the key and keep the partitioning
+scheme and partition count stable. Kafka orders records within each partition.
+There is no single ordering across partitions.
+
+image::./_/kafka-message-routing.svg[Two groups reading partition 0 and one reading partition 1]
+
+Here, two consumers in group A split the partitions. A consumer in group B
+also reads partition 0, independently of group A.
+
+Adding partitions lets more consumers in a group work in parallel. A single
+hot key can still overload one partition. Check the distribution of traffic
+by key before adding brokers.
+
+== Storage
+
+*Brokers* store partitions as segment files. Sequential writes, the operating
+system's page cache, and zero-copy transfers where available reduce disk and
+copying overhead. Producers can compress whole batches using GZIP, Snappy,
+LZ4, or Zstandard to save network bandwidth at the cost of CPU time.
+
+KRaft controllers maintain a quorum for cluster metadata, including broker
+registrations and partition leadership. Older clusters used ZooKeeper.
+
+== Retention policies
+
+Reading a record leaves it in the log. The topic's cleanup policy determines
+what a new or recovering consumer can replay.
+
+* `delete` removes old segments when the time or size limit is reached.
+  Allow enough history for the longest outage plus catch-up time.
+* `compact` keeps the latest value for each key as it cleans older segments.
+  This suits lookup tables and configuration. Several versions of a key can
+  coexist until compaction runs. A keyed record with a null value marks a
+  deletion (a *tombstone*).
+* `compact,delete` also expires old segments, so even the last value for a
+  key can age out.

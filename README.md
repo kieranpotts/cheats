@@ -21,6 +21,7 @@ Cheat sheets and study notes for various tools, technologies, and languages.
 - [iptables](./src/iptables)
 - [Java](./src/java)
 - [JSON Schema](./src/json-schema)
+- [Kafka](./src/kafka)
 - [Kubernetes](./src/kubernetes)
 - [Laravel](./src/laravel)
 - [LaTeX](./src/latex)
