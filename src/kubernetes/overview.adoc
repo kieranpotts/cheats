@@ -6,8 +6,11 @@ originally developed by Google. It is commonly abbreviated to K8s.
 
 image::./_/k8s-cluster.drawio.svg[]
 
-Setting up a K8s cluster is a bit of work, but most public cloud providers
-automate the process.
+Running a cluster involves securing and upgrading the control plane and
+managing networking and storage. Managed services such as Amazon EKS, Google
+Kubernetes Engine (GKE), and Azure Kubernetes Service (AKS) take on much of
+the control plane work. For a few containers on one host,
+link:../docker/compose.adoc[Docker Compose] may be sufficient.
 
 Kubernetes and Docker both build on container technology, but they solve
 different problems. Docker focuses on packaging and distributing applications as
@@ -64,20 +67,53 @@ consistently across different environments.
 Kubernetes has a client-server architecture. A cluster is made up of a control
 plane and a set of worker nodes where the containers run.
 
-The control plane is made up of the following components.
+image::./_/kubernetes-architecture.svg[Control plane components and worker nodes communicating through the API server]
 
-* *API server.* The front end of the control plane. Every client, including
-  `kubectl`, talks to the cluster via the Kubernetes API.
+=== Control plane
 
-* *etcd.* A consistent, highly-available key-value store that holds all cluster
-  data.
+* *API server* (`kube-apiserver`). Clients such as `kubectl` and CI/CD tools
+  submit manifests over HTTPS. The server authenticates and authorizes
+  requests, validates objects, and persists changes in `etcd`.
 
-* *Scheduler.* Watches for newly created pods that have no node assigned, and
-  selects a node for each of them to run on.
+* *etcd.* A distributed key-value store for cluster state. Controllers and
+  the scheduler watch the API server for changes instead of querying
+  `etcd` directly.
+
+* *Scheduler* (`kube-scheduler`). Selects a node for each unassigned pod,
+  taking account of resource requests, placement constraints, and affinity
+  rules.
 
 * *Controller manager.* Runs the controllers that continuously reconcile the
   actual state of the cluster with the desired state, eg. the ReplicaSet
   controller that keeps the right number of pods running.
+
+* *Cloud controller manager.* Connects to a cloud provider's API to manage
+  resources such as load balancers and detect removed machines.
+
+=== Worker nodes
+
+* The `kubelet` watches for pods assigned to its node, starts and monitors
+  their containers, and reports status to the API server. It communicates
+  with a runtime such as containerd or CRI-O through the Container Runtime
+  Interface (CRI).
+* A Container Network Interface (CNI) plugin configures pod networking.
+  `kube-proxy` maintains rules that route Service traffic to pods unless
+  the network plugin implements this itself.
+
+Common cluster add-ons include CoreDNS for service discovery and Metrics
+Server for resource usage data.
+
+=== Reconciliation
+
+If you change a Deployment from two replicas to three, the Deployment
+controller updates the ReplicaSet. The ReplicaSet controller creates a pod,
+the scheduler selects a node, and the node's `kubelet` starts the containers.
+If a pod disappears, the controllers work to restore the desired count.
+
+With GitOps, a controller reconciles cluster state with manifests stored in
+version control. A CustomResourceDefinition (CRD) adds a new kind of object
+to the API. An operator pairs custom resources with a controller that knows
+how to manage the application.
 
 == Containerization best practices
 
@@ -103,6 +139,10 @@ The control plane is made up of the following components.
 
 == Further reading
 
+* https://kubernetes.io/docs/concepts/architecture/[Cluster architecture]
+* https://www.redhat.com/en/technologies/cloud-computing/openshift[OpenShift] – an application platform built on Kubernetes
+* https://knative.dev/[Knative] – serverless workloads and event routing
+* https://www.rancher.com/[Rancher] and https://www.portainer.io/[Portainer] – cluster management tools
 * https://kubernetes.io/docs/[Kubernetes documentation]
 * https://kubernetes.io/docs/reference/kubectl/quick-reference/[kubectl quick reference]
 * https://kubernetes.io/blog/[Kubernetes blog]
