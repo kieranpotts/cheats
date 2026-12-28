@@ -14,9 +14,12 @@
 *.class
 
 # Managed packages.
-node_modules/
-venv/
+node_modules/*
+venv/*
 
 # Managed dependencies for custom GitHub actions DO need to be check in
 # to source control, so they are available in the GitHub Actions CI/CD system.
 !.github/actions/**/node_modules/
+
+# Temporary files.
+tmp/*
