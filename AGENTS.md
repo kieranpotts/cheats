@@ -20,7 +20,8 @@ various tools, technologies, and languages.
 
 ## Tools
 
-None.
+- **`make format`** — Format the Markdown files, in place. To format only some
+  files, run `./run/format <file>...` directly.
 
 ## Rules
 
